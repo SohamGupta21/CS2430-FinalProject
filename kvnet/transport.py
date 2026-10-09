@@ -13,7 +13,7 @@ import time
 
 _LENS = struct.Struct("!QQ")
 MAX_HEADER = 1 << 20
-MAX_PAYLOAD = 8 << 30  # 8 GiB; full KV at 2k tokens is ~0.25 GB
+MAX_PAYLOAD = 2 << 30  # 2 GiB; full KV at 2k tokens is ~0.25 GB (fp16) / ~0.5 GB (fp32)
 
 
 def listen(port: int, host: str = "127.0.0.1") -> socket.socket:
@@ -57,12 +57,12 @@ def recv(sock: socket.socket) -> tuple[dict, bytes]:
 
 
 def _recv_exact(sock: socket.socket, n: int) -> bytes:
-    buf = bytearray(n)
-    view = memoryview(buf)
-    got = 0
+    # grow as bytes arrive: a lying length prefix can't force a big allocation up front
+    chunks, got = [], 0
     while got < n:
-        k = sock.recv_into(view[got:], min(n - got, 1 << 20))
-        if k == 0:
+        chunk = sock.recv(min(n - got, 1 << 20))
+        if not chunk:
             raise ConnectionError(f"closed after {got}/{n} bytes")
-        got += k
-    return bytes(buf)
+        chunks.append(chunk)
+        got += len(chunk)
+    return b"".join(chunks)

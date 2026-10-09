@@ -5,6 +5,7 @@ kv_full  : every layer's K/V, native dtype (bf16 on CUDA, fp32 on CPU/MPS), raw 
 Compressed formats (kv_int8, kv_int4, kv_latent_only, kv_topk) land in T5.
 """
 
+import math
 import time
 
 import torch
@@ -39,7 +40,11 @@ def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
         out = payload.decode()
     elif fmt == "kv_full":
         dtype = DTYPES[header["dtype"]]  # KeyError on anything else
-        kv = torch.frombuffer(bytearray(payload), dtype=torch.uint8).view(dtype).reshape(header["shape"])
+        shape = header["shape"]
+        if not (len(shape) == 6 and all(type(d) is int and d > 0 for d in shape)
+                and math.prod(shape) * dtype.itemsize == len(payload)):  # fmt: skip
+            raise ValueError(f"bad kv shape {shape} for {len(payload)} bytes")
+        kv = torch.frombuffer(bytearray(payload), dtype=torch.uint8).view(dtype).reshape(shape)
         kv = kv.to(device)
         out = DynamicCache.from_legacy_cache(tuple((layer[0], layer[1]) for layer in kv))
     else:

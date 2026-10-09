@@ -22,21 +22,21 @@
    "owner": "Soham",
    "est_h": 2,
    "deps": [],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T3",
-   "title": "codec.py: text + kv_fp16 encode/decode",
+   "title": "codec.py: text + kv_full encode/decode",
    "owner": "Soham",
    "est_h": 3,
    "deps": [
     "T1"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T4",
-   "title": "agent.py sender/receiver over loopback; kv_fp16 parity test vs in-process",
+   "title": "agent.py sender/receiver over loopback; kv_full parity test vs in-process",
    "owner": "Soham",
    "est_h": 4,
    "deps": [

@@ -25,13 +25,13 @@ Everything else (prompts, GSM8K loader, answer grading, latent realign) = reuse 
 
 ## Formats (codec)
 1. `text` — sender decodes reasoning, receiver re-prefills (text_mas path)
-2. `kv_fp16` — raw cache tensors (LatentMAS path)
+2. `kv_full` — raw cache tensors, native dtype (LatentMAS path)
 3. `kv_int8` / `kv_int4` — per-token-per-head quant (reuse `quantize()` from HW1 server)
 4. `kv_latent_only` — keep only latent-step KV (LatentMAS `--latent_only` already does this; = "latent compression" Minlan asked for)
 5. `kv_topk` — importance eviction (port `ImportanceCache` scoring from HW1)
 - each KV format optionally + zstd (lossless) — flag, not a separate format
 
-Sanity check: `kv_fp16` must give identical judger output to in-process LatentMAS (greedy). That test = the infra's correctness gate.
+Sanity check: `kv_full` must give identical judger output to in-process LatentMAS (greedy). That test = the infra's correctness gate.
 
 ## Shared contract (integration point for all 3)
 One JSONL line per message, written by receiver:
@@ -71,3 +71,7 @@ Total infra ≈ 3 days solo, then the other two only extend their files.
 2. ~~Model~~ → Qwen3-1.7B main, Qwen3-0.6B dev (decided).
 3. ~~Jev~~ → have access. Cost-model controller = baseline; Jev = 2nd controller, call latency counted in E2E (decided).
 4. ~~Task~~ → GSM8K only for midterm (decided).
+
+## Risks
+- T4 has no native bf16; LatentMAS loads bf16 on CUDA → slow on T4. Likely need fp16 load for T7 (check LatentMAS quality in fp16).
+- `t_xfer` measured sender-side (send → ack) = one-way + ~RTT/2. Subtract measured RTT when reporting.

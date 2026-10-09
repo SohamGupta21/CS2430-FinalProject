@@ -43,7 +43,7 @@
     "T2",
     "T3"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T5",
@@ -57,13 +57,13 @@
   },
   {
    "id": "T6",
-   "title": "JSONL record schema written by receiver",
+   "title": "JSONL record schema (written by sender)",
    "owner": "Soham",
    "est_h": 1,
    "deps": [
     "T4"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T7",

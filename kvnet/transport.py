@@ -12,9 +12,12 @@ import struct
 import time
 
 _LENS = struct.Struct("!QQ")
+MAX_HEADER = 1 << 20
+MAX_PAYLOAD = 8 << 30  # 8 GiB; full KV at 2k tokens is ~0.25 GB
 
 
-def listen(port: int, host: str = "0.0.0.0") -> socket.socket:
+def listen(port: int, host: str = "127.0.0.1") -> socket.socket:
+    """No auth/encryption: bind non-loopback only inside a locked-down security group."""
     return socket.create_server((host, port), reuse_port=True)
 
 
@@ -45,6 +48,8 @@ def send(sock: socket.socket, header: dict, payload: bytes) -> float:
 def recv(sock: socket.socket) -> tuple[dict, bytes]:
     """Receive one frame and ack it. Raises ConnectionError on clean close."""
     h_len, p_len = _LENS.unpack(_recv_exact(sock, _LENS.size))
+    if h_len > MAX_HEADER or p_len > MAX_PAYLOAD:
+        raise ConnectionError(f"frame too large: header {h_len}, payload {p_len}")
     header = json.loads(_recv_exact(sock, h_len))
     payload = _recv_exact(sock, p_len)
     sock.sendall(b"\x01")

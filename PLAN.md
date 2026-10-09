@@ -34,11 +34,11 @@ Everything else (prompts, GSM8K loader, answer grading, latent realign) = reuse 
 Sanity check: `kv_full` must give identical judger output to in-process LatentMAS (greedy). That test = the infra's correctness gate.
 
 ## Shared contract (integration point for all 3)
-One JSONL line per message, written by receiver:
+One JSONL line per message, written by **sender** (holds t_encode/t_xfer; receiver replies with answer + its timings → no cross-machine clocks):
 ```
 {item_id, task, model, fmt, bw_mbps, rtt_ms, n_ctx_tokens, payload_bytes,
- t_sender_gen, t_encode, t_xfer, t_decode, t_recv_prefill, t_recv_gen, t_e2e,
- correct, answer, controller}
+ t_sender_gen, t_encode, t_xfer, t_decode, t_recv_gen, t_e2e,
+ correct, pred, gold, answer, controller}
 ```
 Yash reads it to fit the cost model. Dhruv reads it to plot. Nobody touches the other's code.
 
@@ -55,7 +55,7 @@ Yash reads it to fit the cost model. Dhruv reads it to plot. Nobody touches the 
 - Dev loop: both roles on 1 machine over loopback, Qwen3-0.6B, CPU/MPS OK.
 
 ## Expected headline result (what midterm figure shows)
-KV beats text when `bytes_per_token / bw < prefill_ms_per_token`. Plot E2E latency vs bandwidth (10 Mbps → 10 Gbps), one line per format, crossover marked. Second panel: accuracy per format.
+KV beats text when `payload/bw < (sender_gen_text - sender_gen_latent) + (recv_gen_text - recv_gen_kv)`. T4 loopback run: text's big cost is the **sender generating text** (8–13 s) not receiver prefill; KV msg ~0.23 MB/token in fp32 (Mac). Plot E2E latency vs bandwidth (10 Mbps → 10 Gbps), one line per format, crossover marked. Second panel: accuracy per format.
 
 ## Phases + estimates
 1. Local loopback, `text` + `kv_fp16`, parity test passes — ~1 day

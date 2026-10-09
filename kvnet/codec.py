@@ -11,6 +11,7 @@ import torch
 from transformers import DynamicCache
 
 FORMATS = ("text", "kv_full")
+DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 
 
 def encode(msg, fmt: str) -> tuple[dict, bytes, float]:
@@ -37,7 +38,7 @@ def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
     if fmt == "text":
         out = payload.decode()
     elif fmt == "kv_full":
-        dtype = getattr(torch, header["dtype"])
+        dtype = DTYPES[header["dtype"]]  # KeyError on anything else
         kv = torch.frombuffer(bytearray(payload), dtype=torch.uint8).view(dtype).reshape(header["shape"])
         kv = kv.to(device)
         out = DynamicCache.from_legacy_cache(tuple((layer[0], layer[1]) for layer in kv))

@@ -10,6 +10,7 @@ dependencies = [
     "numpy",
     "tqdm",
     "matplotlib",  # imported by LatentMAS models.py
+    "zstandard>=0.25.0",
 ]
 
 [tool.uv]

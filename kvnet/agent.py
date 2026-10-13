@@ -97,12 +97,12 @@ def run_sender(model, args, sock, items):
         sync(model.device)
         t_sender_gen = time.perf_counter() - t0
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-        header, payload, t_encode = codec.encode(msg, args.fmt)
+        header, payload, t_encode = codec.encode(msg, args.fmt, args.latent_steps, args.keep_ratio)
         t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
         reply = transport.recv(sock)[0]
         pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
         yield {
-            "item_id": i, "task": args.task, "model": args.model_name, "fmt": args.fmt,
+            "item_id": i, "task": args.task, "model": args.model_name, "fmt": args.fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
             "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": len(payload),
             "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
             "t_decode": reply["t_decode"], "t_recv_gen": reply["t_recv_gen"],
@@ -124,6 +124,7 @@ def parse_args(argv=None):
     p.add_argument("--max_samples", type=int, default=5)
     p.add_argument("--max_new_tokens", type=int, default=512)
     p.add_argument("--latent_steps", type=int, default=10)
+    p.add_argument("--keep_ratio", type=float, default=0.25, help="kv_topk: fraction of positions kept")
     p.add_argument("--temperature", type=float, default=0.6)
     p.add_argument("--top_p", type=float, default=0.95)
     p.add_argument("--seed", type=int, default=42)

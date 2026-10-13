@@ -15,9 +15,30 @@ def roundtrip(msg, fmt):
 def test_codec():
     assert roundtrip("héllo 42", "text") == "héllo 42"
     for dtype in (torch.bfloat16, torch.float32):
-        layers = tuple((torch.randn(1, 8, 5, 128, dtype=dtype), torch.randn(1, 8, 5, 128, dtype=dtype)) for _ in range(3))
-        out = roundtrip(DynamicCache.from_legacy_cache(layers), "kv_full").to_legacy_cache()
-        assert all(torch.equal(a, b) for la, lb in zip(layers, out) for a, b in zip(la, lb)), dtype
+        layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
+        full = torch.stack([torch.stack(layer) for layer in layers]).float()
+        for fmt in codec.FORMATS[1:]:
+            header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
+            out = codec.decode(header, payload)[0].to_legacy_cache()
+            got = torch.stack([torch.stack(layer) for layer in out]).float()
+            base = fmt.removesuffix("+zstd")
+            if base == "kv_full":
+                assert torch.equal(got, full), fmt
+            elif base in codec.QUANT:  # relative error of the reconstruction
+                err = ((got - full).norm() / full.norm()).item()
+                assert err < {"kv_int8": 0.01, "kv_int4": 0.15}[base], (fmt, err)
+            elif base == "kv_latent_only":
+                assert torch.equal(got, full[..., -10:, :]), fmt
+            elif base == "kv_topk":
+                assert got.shape[-2] == 16 and torch.equal(got[..., :4, :], full[..., :4, :]) and torch.equal(got[..., -8:, :], full[..., -8:, :]), fmt
+            if dtype == torch.bfloat16 and "+zstd" not in fmt:
+                print(f"  {fmt:15s} {len(payload) / 1e3:7.1f} KB  zstd {len(codec.encode(layers, fmt + '+zstd')[1]) / len(payload):.2f}x")
+    for bad in ({"fmt": "kv_full", "dtype": "int64", "shape": [1] * 6}, {"fmt": "kv_int4", "dtype": "float32", "shape": [1] * 6}):
+        try:
+            codec.decode(bad, b"\0" * 8)
+            raise AssertionError(f"accepted {bad}")
+        except (KeyError, ValueError):
+            pass
 
 
 def test_transport():

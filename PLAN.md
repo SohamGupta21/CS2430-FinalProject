@@ -28,7 +28,7 @@ Everything else (prompts, GSM8K loader, answer grading, latent realign) = reuse 
 2. `kv_full` — raw cache tensors, native dtype (LatentMAS path)
 3. `kv_int8` / `kv_int4` — per-token-per-head quant (reuse `quantize()` from HW1 server)
 4. `kv_latent_only` — keep only latent-step KV (LatentMAS `--latent_only` already does this; = "latent compression" Minlan asked for)
-5. `kv_topk` — importance eviction (port `ImportanceCache` scoring from HW1)
+5. `kv_topk` — sinks + most-attended + recent (SnapKV-style; last 8 keys proxy for queries — sender never sees judger queries)
 - each KV format optionally + zstd (lossless) — flag, not a separate format
 
 Sanity check: `kv_full` must give identical judger output to in-process LatentMAS (greedy). That test = the infra's correctness gate.

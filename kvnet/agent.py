@@ -97,7 +97,7 @@ def run_sender(model, args, sock, items):
         sync(model.device)
         t_sender_gen = time.perf_counter() - t0
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-        header, payload, t_encode = codec.encode(msg, args.fmt, args.latent_steps, args.keep_ratio)
+        header, payload, t_encode = codec.encode(msg, args.fmt, args.latent_steps, args.keep_ratio, model.model.config.rope_theta)
         t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
         reply = transport.recv(sock)[0]
         pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))

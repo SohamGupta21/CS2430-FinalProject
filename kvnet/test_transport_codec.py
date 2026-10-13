@@ -27,8 +27,8 @@ def test_codec():
             elif base in codec.QUANT:  # relative error of the reconstruction
                 err = ((got - full).norm() / full.norm()).item()
                 assert err < {"kv_int8": 0.01, "kv_int4": 0.15}[base], (fmt, err)
-            elif base == "kv_latent_only":
-                assert torch.equal(got, full[..., -10:, :]), fmt
+            elif base == "kv_latent_only":  # no rope_theta -> no re-rotation, positions copied verbatim
+                assert torch.equal(got, torch.cat([full[..., :4, :], full[..., -10:, :]], -2)), fmt
             elif base == "kv_topk":
                 assert got.shape[-2] == 16 and torch.equal(got[..., :4, :], full[..., :4, :]) and torch.equal(got[..., -8:, :], full[..., -8:, :]), fmt
             if dtype == torch.bfloat16 and "+zstd" not in fmt:
@@ -39,6 +39,19 @@ def test_codec():
             raise AssertionError(f"accepted {bad}")
         except (KeyError, ValueError):
             pass
+
+
+def test_rope_rotate():
+    # RoPE vs HF's own apply_rotary_pos_emb: rotating a key at p by (q - p) == embedding it at q
+    from transformers import AutoConfig
+    from transformers.models.qwen3.modeling_qwen3 import Qwen3RotaryEmbedding, apply_rotary_pos_emb
+
+    cfg = AutoConfig.from_pretrained("Qwen/Qwen3-0.6B")
+    rope = Qwen3RotaryEmbedding(cfg)
+    x = torch.randn(1, 8, 6, cfg.head_dim)
+    old, new = torch.tensor([3, 50, 51, 200, 400, 401]), torch.arange(6)
+    at = lambda pos: apply_rotary_pos_emb(x, x, *rope(x, pos[None]))[1]
+    assert torch.allclose(codec.rope_rotate(at(old), new - old, cfg.rope_theta), at(new), atol=1e-4)
 
 
 def test_transport():
@@ -76,6 +89,6 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_transport, test_real_cache):
+    for t in (test_codec, test_rope_rotate, test_transport, test_real_cache):
         t()
         print(f"ok {t.__name__}")

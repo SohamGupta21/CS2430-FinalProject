@@ -6,7 +6,7 @@
    "owner": "Soham",
    "est_h": 0.25,
    "deps": [],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T1",
@@ -74,51 +74,51 @@
     "T4",
     "T0"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T8",
    "title": "controller.py stub: always-text, always-kv, cost model",
-   "owner": "Yash",
+   "owner": "Soham",
    "est_h": 3,
    "deps": [
     "T6"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T9",
    "title": "sweep.py + plots.py stub: latency vs bw per fmt, accuracy panel",
-   "owner": "Dhruv",
+   "owner": "Soham",
    "est_h": 3,
    "deps": [
     "T6",
     "T7"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T10",
    "title": "Controller in loop: per-message choose() in sender",
-   "owner": "Yash",
+   "owner": "Soham",
    "est_h": 3,
    "deps": [
     "T5",
     "T8"
    ],
-   "status": "todo"
+   "status": "done"
   },
   {
    "id": "T11",
    "title": "Midterm sweep run + figure",
-   "owner": "Dhruv",
+   "owner": "Soham",
    "est_h": 4,
    "deps": [
     "T5",
     "T9",
     "T10"
    ],
-   "status": "todo"
+   "status": "done"
   }
  ],
  "dag": [

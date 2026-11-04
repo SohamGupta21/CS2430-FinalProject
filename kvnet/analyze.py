@@ -58,7 +58,9 @@ def compute_s(r):
 def style_axes(ax, title, xlabel, ylabel):
     for axis in (ax.xaxis, ax.yaxis):  # plain numbers on log axes (10, 100, 1000), not 10^n
         if axis.get_scale() == "log":
-            axis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+            fmt = matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}")
+            axis.set_major_formatter(fmt)
+            axis.set_minor_formatter(fmt if axis is ax.yaxis else matplotlib.ticker.NullFormatter())
     ax.set_title(title, loc="left", fontsize=11, color=INK, fontweight="bold")
     ax.set_xlabel(xlabel, color=INK2)
     ax.set_ylabel(ylabel, color=INK2)
@@ -132,7 +134,7 @@ def main():
         ax.set_xscale("log")
         ax.set_yscale("log")
         style_axes(ax, f"End-to-end latency per question vs bandwidth (RTT {rtt:g} ms)", "link bandwidth (Mbps, tc netem)", "mean end-to-end time (s, log)")
-        ax.legend(frameon=False, fontsize=8, loc="upper right")
+        ax.legend(frameon=False, fontsize=8, loc="center right")
         fig.tight_layout()
         fig.savefig(out / f"fig1_latency_vs_bw_rtt{rtt:g}.png")
         plt.close(fig)
@@ -232,7 +234,7 @@ def main():
         ax.set_xscale("log")
         ax.set_yscale("log")
         style_axes(ax, f"Adaptive controller ({fig_tol}) vs fixed formats, held-out items (RTT {rtt:g} ms)", "link bandwidth (Mbps)", "mean end-to-end time (s, log)")
-        ax.legend(frameon=False, fontsize=8, loc="upper right")
+        ax.legend(frameon=False, fontsize=8, loc="center right")
         fig.tight_layout()
         fig.savefig(out / f"fig4_controller_rtt{rtt:g}.png")
         plt.close(fig)

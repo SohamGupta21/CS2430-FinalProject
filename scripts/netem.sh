@@ -7,6 +7,7 @@ set -euo pipefail
 IF=${IF:-$(ip route show default | awk '{print $5; exit}')}
 if [[ ${1:-} == off ]]; then
   sudo tc qdisc del dev "$IF" root 2>/dev/null || true
+  sudo ethtool -K "$IF" tso on gso on gro on 2>/dev/null || true  # restore offloads (full NIC speed)
   exit
 fi
 BW=$1 RTT=$2

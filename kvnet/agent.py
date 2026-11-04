@@ -119,10 +119,12 @@ def parse_args(argv=None):
     p.add_argument("--bind", default="127.0.0.1", help="receiver: use 0.0.0.0 on AWS (security group limits peers)")
     p.add_argument("--port", type=int, default=5555)
     p.add_argument("--fmt", choices=codec.FORMATS, default="kv_full")
-    p.add_argument("--model_name", default="Qwen/Qwen3-0.6B")
+    p.add_argument("--model_name", default="Qwen/Qwen3-1.7B")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--dtype", choices=["float16", "bfloat16", "float32"], default=None,
+                   help="default float16 on CUDA (T4 emulates bf16: 7x slower prefill), float32 elsewhere")
     p.add_argument("--max_samples", type=int, default=5)
-    p.add_argument("--max_new_tokens", type=int, default=512)
+    p.add_argument("--max_new_tokens", type=int, default=2048, help="LatentMAS gsm8k setting; 512 truncates judger thinking")
     p.add_argument("--latent_steps", type=int, default=10)
     p.add_argument("--keep_ratio", type=float, default=0.25, help="kv_topk: fraction of positions kept")
     p.add_argument("--temperature", type=float, default=0.6)
@@ -133,20 +135,30 @@ def parse_args(argv=None):
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")
     p.add_argument("--out", default="results/run.jsonl")
     args = p.parse_args(argv)
+    args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
     # fields LatentMAS prompts/methods read
     args.task, args.prompt, args.text_mas_context_length, args.latent_space_realign = "gsm8k", "sequential", -1, False
     return args
 
 
+def load_model(args):
+    model = ModelWrapper(args.model_name, torch.device(args.device), args=args)  # upstream: bf16 on CUDA
+    model.model.to(getattr(torch, args.dtype))
+    return model
+
+
 def main():
     args = parse_args()
-    model = ModelWrapper(args.model_name, torch.device(args.device), args=args)
+    model = load_model(args)
     if args.role == "receiver":
         srv = transport.listen(args.port, args.bind)
         while True:  # one sender connection at a time; Ctrl-C to stop
             serve(model, args, srv)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    items = enumerate(islice(load_gsm8k(split="test"), args.max_samples))
+    done = set()  # resume: skip (fmt, item) pairs already in --out
+    if Path(args.out).exists():
+        done = {(r["fmt"], r["item_id"]) for r in map(json.loads, open(args.out))}
+    items = ((i, it) for i, it in enumerate(islice(load_gsm8k(split="test"), args.max_samples)) if (args.fmt, i) not in done)
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
         for rec in run_sender(model, args, sock, items):
             f.write(json.dumps(rec) + "\n")

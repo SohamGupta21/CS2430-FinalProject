@@ -12,12 +12,11 @@ import torch
 from kvnet import agent, transport
 from data import load_gsm8k
 from methods.latent_mas import LatentMASMethod
-from models import ModelWrapper
 
 
 def main():
     args = agent.parse_args(["--role", "sender", "--fmt", "kv_full", "--max_new_tokens", "256", *sys.argv[1:]])
-    model = ModelWrapper(args.model_name, torch.device(args.device), args=args)
+    model = agent.load_model(args)
     items = list(islice(load_gsm8k(split="test"), 2))
 
     # upstream reference, in-process

@@ -11,8 +11,14 @@ if [[ ${1:-} == off ]]; then
   exit
 fi
 BW=$1 RTT=$2
-# TSO/GSO hand netem 64 KB super-packets -> rate overshoots; shape real MTU packets instead
-sudo ethtool -K "$IF" tso off gso off gro off 2>/dev/null || true
-RATE=(); [[ $BW != 0 ]] && RATE=(rate "${BW}mbit")
+# rate cap: TSO/GSO hand netem 64 KB super-packets -> rate overshoots, so shape real MTU packets.
+# delay only (bw 0): keep offloads on so "unshaped" = full NIC speed.
+RATE=()
+if [[ $BW != 0 ]]; then
+  RATE=(rate "${BW}mbit")
+  sudo ethtool -K "$IF" tso off gso off gro off 2>/dev/null || true
+else
+  sudo ethtool -K "$IF" tso on gso on gro on 2>/dev/null || true
+fi
 sudo tc qdisc replace dev "$IF" root netem "${RATE[@]}" delay "$(awk "BEGIN{print $RTT/2}")ms" limit 100000
 tc qdisc show dev "$IF"

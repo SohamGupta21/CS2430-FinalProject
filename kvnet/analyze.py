@@ -8,6 +8,7 @@ Controller replay: profile fit on even item ids, evaluated on odd ones (no in-sa
 
 import argparse
 import math
+import random
 import statistics as st
 from pathlib import Path
 
@@ -42,6 +43,14 @@ def ci95(k, n):  # Wilson interval
     return c - h, c + h
 
 
+def auc(scores, labels):  # P(score of a positive > score of a negative), ties = 1/2
+    pos = [s for s, y in zip(scores, labels) if y]
+    neg = [s for s, y in zip(scores, labels) if not y]
+    if not pos or not neg:
+        return float("nan")
+    return sum((a > b) + 0.5 * (a == b) for a in pos for b in neg) / (len(pos) * len(neg))
+
+
 def compute_s(r):
     return r["t_sender_gen"] + r["t_encode"] + r["t_decode"] + r["t_recv_gen"]
 
@@ -66,8 +75,10 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--compute", nargs="+", required=True)
     p.add_argument("--bw", required=True)
+    p.add_argument("--jev", default=None, help="kvnet.jev output: per-item P(needs full fidelity) + call latency")
+    p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
     p.add_argument("--out", default="results/midterm")
-    p.add_argument("--acc_tol", type=float, default=0.03)
+    p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -170,9 +181,21 @@ def main():
     train = [by[(f, i)] for f in fmts for i in items if i % 2 == 0]
     test = [i for i in items if i % 2 == 1]
     prof = Profile(train)
-    allowed = prof.allowed(args.acc_tol)
+    jev = {r["item_id"]: r for r in load_jsonl(args.jev)} if args.jev else {}
+    if jev:
+        fastest_fmt = lambda i: min(fmts, key=lambda f: compute_s(by[(f, i)]))  # noqa: E731
+        md.append("\n## Jev fidelity signal\n\nAUC of Jev P(needs full fidelity) for predicting a wrong answer (all items):\n\n| format | AUC | error rate |\n|---|---|---|")
+        for f in fmts:
+            ys = [not by[(f, i)]["correct"] for i in items if i in jev]
+            md.append(f"| {f} | {auc([jev[i]['p_full'] for i in items if i in jev], ys):.2f} | {st.mean(ys):.2f} |")
+        md.append(f"\nJev latency: median {st.median(r['t_jev'] for r in jev.values()) * 1e3:.0f} ms (charged to every jev@ decision).")
+        train_p = sorted(jev[i]["p_full"] for i in items if i % 2 == 0 and i in jev)
+        jev_thr = {q: train_p[int(len(train_p) * (1 - q))] for q in (0.2, 0.4)}  # route top-q hardest (train quantile)
+    tols = {f"cost@{t:g}": t for t in args.acc_tol}
+    fig_tol = list(tols)[min(2, len(tols) - 1)]
+    allowed = "; ".join(f"{k}: {', '.join(prof.allowed(t))}" for k, t in tols.items())
     md.append(f"\n## Controller replay (profile: {len(items) - len(test)} even items; eval: {len(test)} odd items)\n\n"
-              f"Cost model keeps formats within {args.acc_tol:.2f} of best profiled accuracy: {', '.join(allowed)}.\n\n"
+              f"cost@tol keeps formats within tol of the best profiled accuracy, then picks the fastest predicted. Allowed: {allowed}.\n\n"
               "| rtt | bw | policy | mean e2e | accuracy | mean MB | picks |\n|---|---|---|---|---|---|---|")  # fmt: skip
     for rtt in rtts:
         fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
@@ -180,16 +203,26 @@ def main():
         for bw in bws:
             e2e = lambda f, i: compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt)  # noqa: E731
             policies = {f"fixed:{f}": {i: f for i in test} for f in fmts}
-            policies["cost"] = {i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, args.acc_tol) for i in test}
+            for k, tol in tols.items():
+                policies[k] = {i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, tol) for i in test}
+            if jev:
+                accurate = {i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, 0.0) for i in test}
+                fast = {i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, 1.0) for i in test}
+                rng = random.Random(0)
+                for q, thr in jev_thr.items():
+                    policies[f"jev@top{q:.0%}"] = {i: accurate[i] if jev[i]["p_full"] >= thr else fast[i] for i in test}
+                    hard = set(rng.sample(test, round(q * len(test))))
+                    policies[f"random@top{q:.0%}"] = {i: accurate[i] if i in hard else fast[i] for i in test}
             policies["oracle"] = {i: min([f for f in fmts if by[(f, i)]["correct"]] or fmts, key=lambda f: e2e(f, i)) for i in test}
             for name, pick in policies.items():
-                t = st.mean(e2e(pick[i], i) for i in test)
+                t = st.mean(e2e(pick[i], i) + (jev[i]["t_jev"] if name.startswith("jev@") else 0) for i in test)
                 acc = st.mean(by[(pick[i], i)]["correct"] for i in test)
                 mb = st.mean(by[(pick[i], i)]["payload_bytes"] for i in test) / 1e6
                 counts = {f: list(pick.values()).count(f) for f in fmts if f in pick.values()}
-                if name in ("cost", "oracle") or name.removeprefix("fixed:") in ("text", "kv_full", "kv_int8"):
-                    md.append(f"| {rtt:g} | {bw:g} | {name} | {t:.1f} s | {acc:.2f} | {mb:.1f} | {counts if name in ('cost', 'oracle') else ''} |")
-                key = name.removeprefix("fixed:")
+                adaptive = not name.startswith("fixed:")
+                if adaptive or name.removeprefix("fixed:") in ("text", "kv_full", "kv_int8"):
+                    md.append(f"| {rtt:g} | {bw:g} | {name} | {t:.1f} s | {acc:.2f} | {mb:.1f} | {counts if adaptive else ''} |")
+                key = "cost" if name == fig_tol else name.removeprefix("fixed:")
                 if key in series:
                     series[key].append(t)
         for key, ys in series.items():
@@ -198,11 +231,25 @@ def main():
             ax.plot(bws, ys, color=col, marker=mk, markersize=8 if emph else 4, linewidth=3 if emph else 1.5, alpha=1 if emph else 0.55, label=lab, zorder=3 if emph else 2)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        style_axes(ax, f"Adaptive controller vs fixed formats, held-out items (RTT {rtt:g} ms)", "link bandwidth (Mbps)", "mean end-to-end time (s, log)")
+        style_axes(ax, f"Adaptive controller ({fig_tol}) vs fixed formats, held-out items (RTT {rtt:g} ms)", "link bandwidth (Mbps)", "mean end-to-end time (s, log)")
         ax.legend(frameon=False, fontsize=8, loc="upper right")
         fig.tight_layout()
         fig.savefig(out / f"fig4_controller_rtt{rtt:g}.png")
         plt.close(fig)
+
+    # 8. validation: measured e2e (real runs under netem) vs composed prediction for the same item
+    spot = [r for r in load_jsonl(*args.spot) if r["item_id"] > 0]
+    if spot:
+        md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | error | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")
+        groups = {}
+        for r in spot:
+            if (r["fmt"], r["item_id"]) in by:
+                groups.setdefault((r["fmt"], r["bw_mbps"]), []).append(r)
+        for (f, bw), rs in sorted(groups.items()):
+            meas = st.mean(r["t_e2e"] for r in rs)
+            pred = st.mean(compute_s(by[(f, r["item_id"])]) + link.t(by[(f, r["item_id"])]["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
+            mx, px = st.mean(r["t_xfer"] for r in rs), st.mean(link.t(r["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
+            md.append(f"| {f} | {bw:g} | {len(rs)} | {meas:.1f} s | {pred:.1f} s | {(pred - meas) / meas * 100:+.0f}% | {mx:.2f} s | {px:.2f} s |")
 
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))

@@ -1,3 +1,4 @@
 [submodule "third_party/LatentMAS"]
 	path = third_party/LatentMAS
 	url = https://github.com/Gen-Verse/LatentMAS
+	ignore = untracked

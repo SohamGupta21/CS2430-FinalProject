@@ -1,0 +1,141 @@
+{
+ "tasks": [
+  {
+   "id": "T0",
+   "title": "Request AWS G-instance vCPU quota >= 8",
+   "owner": "Soham",
+   "est_h": 0.25,
+   "deps": [],
+   "status": "todo"
+  },
+  {
+   "id": "T1",
+   "title": "Add LatentMAS submodule; run in-process gsm8k baseline (small model)",
+   "owner": "Soham",
+   "est_h": 2,
+   "deps": [],
+   "status": "done"
+  },
+  {
+   "id": "T2",
+   "title": "transport.py: TCP length-prefixed frames + timestamps",
+   "owner": "Soham",
+   "est_h": 2,
+   "deps": [],
+   "status": "todo"
+  },
+  {
+   "id": "T3",
+   "title": "codec.py: text + kv_fp16 encode/decode",
+   "owner": "Soham",
+   "est_h": 3,
+   "deps": [
+    "T1"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T4",
+   "title": "agent.py sender/receiver over loopback; kv_fp16 parity test vs in-process",
+   "owner": "Soham",
+   "est_h": 4,
+   "deps": [
+    "T2",
+    "T3"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T5",
+   "title": "codec: kv_int8, kv_int4, kv_latent_only, kv_topk, +zstd flag",
+   "owner": "Soham",
+   "est_h": 4,
+   "deps": [
+    "T4"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T6",
+   "title": "JSONL record schema written by receiver",
+   "owner": "Soham",
+   "est_h": 1,
+   "deps": [
+    "T4"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T7",
+   "title": "Provision 2 AWS g4dn.xlarge (DL AMI) + netem.sh; one cross-machine run",
+   "owner": "Soham",
+   "est_h": 4,
+   "deps": [
+    "T4",
+    "T0"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T8",
+   "title": "controller.py stub: always-text, always-kv, cost model",
+   "owner": "Yash",
+   "est_h": 3,
+   "deps": [
+    "T6"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T9",
+   "title": "sweep.py + plots.py stub: latency vs bw per fmt, accuracy panel",
+   "owner": "Dhruv",
+   "est_h": 3,
+   "deps": [
+    "T6",
+    "T7"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T10",
+   "title": "Controller in loop: per-message choose() in sender",
+   "owner": "Yash",
+   "est_h": 3,
+   "deps": [
+    "T5",
+    "T8"
+   ],
+   "status": "todo"
+  },
+  {
+   "id": "T11",
+   "title": "Midterm sweep run + figure",
+   "owner": "Dhruv",
+   "est_h": 4,
+   "deps": [
+    "T5",
+    "T9",
+    "T10"
+   ],
+   "status": "todo"
+  }
+ ],
+ "dag": [
+  "T0 -> T7",
+  "T1 -> T3",
+  "T2 -> T4",
+  "T3 -> T4",
+  "T4 -> T5",
+  "T4 -> T6",
+  "T4 -> T7",
+  "T6 -> T8",
+  "T6 -> T9",
+  "T7 -> T9",
+  "T5 -> T10",
+  "T8 -> T10",
+  "T5 -> T11",
+  "T9 -> T11",
+  "T10 -> T11"
+ ]
+}

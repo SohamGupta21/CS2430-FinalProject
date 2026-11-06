@@ -149,7 +149,7 @@ scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 
 # 4. pull results and analyze
-for r in a b; do rsync -az -e "ssh -i ~/.ssh/kvnet.pem" ubuntu@$(awk -v r=$r '$1==r{print $2}' .aws_hosts):kvnet/results/ results/aws/$r/; done
+scripts/aws.sh pull
 uv run python -m kvnet.jev --out results/jev.jsonl          # needs a Jev key, see below
 uv run python -m kvnet.analyze --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
     --bw results/aws/a/bw.jsonl --jev results/jev.jsonl \
@@ -157,6 +157,9 @@ uv run python -m kvnet.analyze --compute results/aws/a/compute_a.jsonl results/a
 
 scripts/aws.sh stop     # stop billing (keeps disks); `down` deletes them
 ```
+
+SSH uses **EC2 Instance Connect**: your personal key `~/.ssh/kvnet_ed25519` (created on first use) is
+pushed with your own AWS credentials for 60 s before each connection, so there are no shared key files.
 
 All passes are **resumable**: rerun the same command after a crash and finished questions are skipped.
 The security group only allows SSH from the IP that ran `up`; if your IP changes, rerun `scripts/aws.sh up`.
@@ -181,9 +184,43 @@ Each experiment writes **one JSON line per question** (sender side):
 | `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
 | `bw_mbps`, `rtt_ms` | link labels when run under `netem` |
 
-Raw files from the midterm run are in `results/aws/` on Soham's machine (git-ignored; ask for a copy).
+Raw files from the midterm run are committed: `results/aws/a/` (text, latent-only, bandwidth pass,
+spot check), `results/aws/b/` (full, int8, int4, top-k), and `results/jev.jsonl`. To regenerate every
+table and figure without a GPU:
+
+```bash
+uv run python -m kvnet.analyze --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
+    --bw results/aws/a/bw.jsonl --jev results/jev.jsonl \
+    --spot results/aws/a/spot_bw25.jsonl results/aws/a/spot_bw1000.jsonl --out results/midterm
+```
 
 ---
+
+## Onboarding a teammate
+
+The GPU machines live in Soham's AWS account (course credits). Teammates get their **own** scoped login;
+nobody shares keys.
+
+**Soham (once per teammate):** add them as a GitHub collaborator; create an IAM user with the
+`kvnet-gpu-only` inline policy (copy it from user `yash`); send the access key privately.
+The policy allows only: describe/quotas/budget reads; launch `g4dn.xlarge` tagged `Project=kvnet`;
+start/stop/terminate `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on
+the `kvnet` security group. Revoke anytime: IAM → Users → delete their access key.
+
+**Teammate:**
+
+```bash
+aws configure --profile kvnet        # access key + secret from Soham; region us-east-1
+export AWS_PROFILE=kvnet
+git clone --recurse-submodules https://github.com/SohamGupta21/CS2430-FinalProject
+cd CS2430-FinalProject && uv sync
+scripts/aws.sh up                    # starts the 2 machines (or creates them) + opens SSH for your IP
+scripts/aws.sh ssh a 'nvidia-smi -L' # should print "Tesla T4"
+scripts/aws.sh stop                  # always stop when done: ~$1/hr while running
+```
+
+Jev key (optional, only for `kvnet.jev`): ask Soham privately; put it in `~/.config/kvnet/jev_key`.
+A $50/month budget alert emails Soham if spend climbs.
 
 ## Extending it
 

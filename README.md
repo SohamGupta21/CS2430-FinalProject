@@ -1,0 +1,204 @@
+# A Network-Aware Transport for KV-Cache Communication Between LLM Agents
+
+CS2430 final project (Harvard, Prof. Minlan Yu): Dhruv Patel, Soham Gupta, Yash Ravipati.
+
+Multi-agent LLM systems such as [LatentMAS](https://github.com/Gen-Verse/LatentMAS) can pass their
+**internal state (the KV cache)** between agents instead of text. That skips re-generating and
+re-reading reasoning, but a KV cache is tens to hundreds of MB per message. **We put two agents on
+two real machines, connect them over a shaped network, and measure when each message format wins**,
+then build a controller that picks the format per message.
+
+**Status:** midterm complete. Everything below was measured on 2× AWS `g4dn.xlarge` (NVIDIA T4)
+with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md`](results/midterm/summary.md).
+
+---
+
+## Headline results
+
+| format | what crosses the network | accuracy | message | total @ 10 Mbps | total @ 1 Gbps |
+|---|---|---|---|---|---|
+| `text` | agents' written reasoning | **0.89** | 2 KB | 72 s | 72 s |
+| `kv_full` | full KV cache | 0.78 | 61 MB | 74 s | **24 s** |
+| `kv_int8` | KV quantized to 8 bit | 0.81 | 31 MB | 51 s | 25 s |
+| `kv_int4` | KV quantized to 4 bit | 0.65 | 17 MB | 41 s | 26 s |
+| `kv_topk` | 25% most-attended positions | **0.88** | 15 MB | 40 s | 27 s |
+| `kv_latent_only` | final agent's latent thoughts only | 0.85 | **1.6 MB** | **31 s** | 31 s |
+
+![End-to-end latency vs bandwidth](results/midterm/fig1_latency_vs_bw_rtt2.png)
+
+1. **The network matters less than expected.** In text mode the sender spends ~50 s *writing out*
+   its reasoning. A 61 MB KV cache crosses even a 10 Mbps link in about that long, so full KV ties
+   text at ~10 Mbps and wins above it; compressed KV wins above 0.3–5 Mbps.
+2. **Which KV format is best depends on bandwidth:** latent-only below ~25 Mbps, int8/int4/top-k
+   at 50–100 Mbps, full KV above ~250 Mbps.
+3. **Compression can raise accuracy.** Top-k (0.88) and latent-only (0.85) beat full KV (0.78)
+   on this model, consistent with Li et al. 2026. Confidence intervals overlap; treat as a lead.
+4. **Cross-region links cap out.** At 50 ms RTT, default Linux TCP buffers limit a single stream
+   to ~500 Mbps regardless of link speed.
+5. **An adaptive controller helps.** The cost-model controller tracks the fastest format at every
+   bandwidth (fig 4): 0.82–0.88 accuracy at 27–32 s versus text's 0.86 at 72 s, on held-out questions.
+6. **Jev does not help as a router.** Its "needs full fidelity" score predicts errors (AUC 0.63–0.71)
+   but equally for text, so it detects *hard questions*, not *fidelity need*. Routing by it is
+   slower than random routing at the same fraction.
+7. **The measurement method is validated.** Real end-to-end runs under `tc netem` match
+   compute-pass + link-model predictions within ±2%.
+
+![Controller vs fixed formats](results/midterm/fig4_controller_rtt2.png)
+
+> **Caveat when reading accuracy:** `text` and `kv_*` run *different reasoning* on the sender
+> (written chain of thought vs LatentMAS latent steps), so the accuracy gap is about latent vs written
+> reasoning on a 1.7B model, not information lost in transit. `kv_full` transfer is bit-exact
+> (see the parity test). A *KV-of-text* format that isolates the pure network trade-off is the
+> top next step.
+
+---
+
+## How it works
+
+```
+ machine a (sender)                                         machine b (receiver)
+ Planner -> Critic -> Refiner                               Judger
+ (LatentMAS agents, Qwen3-1.7B)                             (same model)
+   |  text: write reasoning (~50 s)                            ^
+   |  kv_*: 30 silent latent steps (~1 s)                      |
+   v                                                           |
+ controller.choose(format) -> codec.encode -> TCP ==(tc netem: bandwidth, RTT)==> codec.decode -> answer
+                                                               |
+ sender writes 1 JSONL record per question  <==== reply: answer + receiver timings
+```
+
+- **We cut LatentMAS at the agent boundary.** Upstream passes `past_key_values` between agents
+  inside one process; we serialize it, ship it over TCP, and rebuild it on the other machine. LatentMAS
+  itself is an unmodified git submodule.
+- **Formats** (`kvnet/codec.py`): text; full KV in native dtype; int8/int4 quantization; top-k
+  attention-based eviction; latent-only. Formats that drop positions **re-rotate kept keys (RoPE)**
+  to contiguous positions; without that, output is gibberish (0% accuracy).
+- **Timing never compares clocks across machines:** the receiver acks after the last byte, and
+  replies with its own timings.
+- **Measuring cheaply:** compute (accuracy, generation time) doesn't depend on the network, so it is
+  measured once per format (compute pass). Transfer time is measured separately per bandwidth (bandwidth
+  pass). `e2e = compute + transfer(bytes, bandwidth, RTT)`, validated by real runs (spot check).
+
+---
+
+## Repo map
+
+| path | what |
+|---|---|
+| `kvnet/agent.py` | the two agents: `--role sender` / `--role receiver` |
+| `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation |
+| `kvnet/transport.py` | length-prefixed TCP frames with ack-based timing |
+| `kvnet/controller.py` | cost-model controller (profile + link model) |
+| `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
+| `kvnet/bwpass.py` | transfer-time probe over the shaped link |
+| `kvnet/analyze.py` | results → `summary.md` + figures |
+| `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream |
+| `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
+| `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
+| `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
+| `results/midterm/` | committed tables and figures |
+| `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
+| `PLAN.md` | design decisions, what changed and why, next steps |
+
+---
+
+## Quickstart (laptop, no GPU needed)
+
+Requires Python 3.10–3.12 and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone --recurse-submodules https://github.com/SohamGupta21/CS2430-FinalProject
+cd CS2430-FinalProject
+uv sync
+
+# self-checks (~1 min): codecs, RoPE re-rotation, 50 MB TCP loopback, real-cache round trip
+uv run python -m kvnet.test_transport_codec
+
+# two agents over loopback, small model (use --device cpu if not on Apple Silicon)
+uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_name Qwen/Qwen3-0.6B &
+uv run python -m kvnet.agent --role sender --port 5555 --device mps --model_name Qwen/Qwen3-0.6B \
+    --fmt kv_int8 --max_samples 3 --out results/demo.jsonl
+
+# KV parity: networked kv_full answer == upstream in-process LatentMAS (~2 min)
+uv run python -m kvnet.test_agent_parity --device mps --model_name Qwen/Qwen3-0.6B
+```
+
+Already cloned without submodules? `git submodule update --init`.
+
+---
+
+## Reproducing the AWS experiments
+
+Needs an AWS account with **8 vCPUs of "Running On-Demand G and VT instances"** quota in us-east-1
+(new accounts start at 0; request in Service Quotas, it can take days). Cost: ~$1.05/hr for both
+machines, ~$10 for the full midterm run.
+
+```bash
+scripts/aws.sh up       # creates SG + key + 2x g4dn.xlarge (or starts stopped ones); writes .aws_hosts
+scripts/aws.sh sync     # copies the repo, installs the env on both
+
+# 1. compute pass (~4.5 h): each machine runs its own sender+receiver over loopback
+scripts/aws.sh ssh a 'cd kvnet && setsid nohup scripts/compute_pass.sh results/compute_a.jsonl 100 text kv_latent_only > results/compute_a.log 2>&1 < /dev/null &'
+scripts/aws.sh ssh b 'cd kvnet && setsid nohup scripts/compute_pass.sh results/compute_b.jsonl 100 kv_full kv_int8 kv_int4 kv_topk > results/compute_b.log 2>&1 < /dev/null &'
+
+# 2. bandwidth pass (~1 h; can run alongside 1: only the NIC is shaped, not loopback)
+scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
+
+# 3. spot check (~40 min, after 1): real a->b runs under netem
+scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
+
+# 4. pull results and analyze
+for r in a b; do rsync -az -e "ssh -i ~/.ssh/kvnet.pem" ubuntu@$(awk -v r=$r '$1==r{print $2}' .aws_hosts):kvnet/results/ results/aws/$r/; done
+uv run python -m kvnet.jev --out results/jev.jsonl          # needs a Jev key, see below
+uv run python -m kvnet.analyze --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
+    --bw results/aws/a/bw.jsonl --jev results/jev.jsonl \
+    --spot results/aws/a/spot_bw25.jsonl results/aws/a/spot_bw1000.jsonl --out results/midterm
+
+scripts/aws.sh stop     # stop billing (keeps disks); `down` deletes them
+```
+
+All passes are **resumable**: rerun the same command after a crash and finished questions are skipped.
+The security group only allows SSH from the IP that ran `up`; if your IP changes, rerun `scripts/aws.sh up`.
+
+**Jev key:** set `JEV_API_KEY` or put it in `~/.config/kvnet/jev_key` (never commit it). Without a key,
+drop `--jev` from `analyze` and the Jev rows are skipped.
+
+---
+
+## Data format
+
+Each experiment writes **one JSON line per question** (sender side):
+
+| field | meaning |
+|---|---|
+| `item_id`, `task`, `model`, `fmt` | which GSM8K question, model, and format |
+| `n_ctx_tokens`, `payload_bytes` | tokens shipped, bytes on the wire |
+| `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
+| `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |
+| `t_recv_gen` | Judger time (prefill + answer) |
+| `t_e2e` | sum of the above |
+| `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
+| `bw_mbps`, `rtt_ms` | link labels when run under `netem` |
+
+Raw files from the midterm run are in `results/aws/` on Soham's machine (git-ignored; ask for a copy).
+
+---
+
+## Extending it
+
+- **New format:** add a name to `BASE` in `kvnet/codec.py` and a branch in `encode`/`decode`; add a
+  round-trip assertion to `kvnet/test_transport_codec.py`. Any KV format gets `+zstd` for free.
+- **New controller policy:** add a function next to `choose_cost` in `kvnet/controller.py` and a
+  `policies[...]` entry in the replay section of `kvnet/analyze.py`.
+- **Different model:** `--model_name` (Qwen family; LatentMAS prompts assume Qwen). On a T4 keep fp16.
+
+## Known limitations
+
+- Same model on both agents; receiver has no competing load; 2 agents only; GSM8K only.
+- Controller is told the link speed (no online bandwidth estimation yet).
+- Text vs KV compares written vs latent reasoning (see caveat above).
+- Accuracy uses 99 questions: about ±8 points per number.
+- LatentMAS samples at temperature 0.6; runs are seeded for reproducibility.
+
+See [`PLAN.md`](PLAN.md) for next steps.

@@ -1,0 +1,17 @@
+[project]
+name = "kvnet"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.4",
+    "transformers>=4.51,<5",  # Qwen3 needs 4.51+; 5.x changed cache APIs LatentMAS uses
+    "accelerate",
+    "datasets",
+    "numpy",
+    "tqdm",
+    "matplotlib",  # imported by LatentMAS models.py
+    "zstandard>=0.25.0",
+]
+
+[tool.uv]
+package = false

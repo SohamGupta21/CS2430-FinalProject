@@ -317,7 +317,10 @@ def main():
             link_section(md, out, links, rows, link, runs)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
-    # 12. the controller live (per-message choice inside kvnet.agent) vs its replay on the same items
+    # 12. how much of each format's end-to-end time is the network
+    network_share(md, by, items, fmts, link, rtts[0])
+
+    # 13. the controller live (per-message choice inside kvnet.agent) vs its replay on the same items
     if args.live:
         controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof)
 
@@ -387,6 +390,25 @@ def kv_of_text(md, out, by, chain, link, rtts):
         fig.tight_layout()
         fig.savefig(out / f"fig5_kv_of_text_rtt{rtt:g}.png")
         plt.close(fig)
+
+
+def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):
+    """Transport (encode + transfer + decode) against end-to-end time per format: compute pass + bwpass link model,
+    the composition validated by the spot check. Share = mean transport / mean e2e over the items."""
+    bws = [bw for bw in bws if (bw, rtt) in link.fit]
+    if not bws:
+        return
+    md.append(f"\n## Network share of end-to-end time (compute pass + bwpass link model, RTT {rtt:g} ms)\n\n"
+              "Transport = encode + transfer + decode, mean per question; share = mean transport / mean end-to-end.\n\n"
+              f"| format | payload | {' | '.join(f'{bw:g} Mbps: transport of e2e' for bw in bws)} |\n|---|---|{'---|' * len(bws)}")  # fmt: skip
+    for f in fmts:
+        rs = [by[(f, i)] for i in items]
+        cells = []
+        for bw in bws:
+            net = st.mean(r["t_encode"] + link.t(r["payload_bytes"], bw, rtt) + r["t_decode"] for r in rs)
+            e2e = st.mean(compute_s(r) + link.t(r["payload_bytes"], bw, rtt) for r in rs)
+            cells.append(f"{net:.1f} s of {e2e:.1f} s ({net / e2e:.0%})")
+        md.append(f"| {f} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | {' | '.join(cells)} |")
 
 
 def controller_live_section(md, live, by, link, fmts, prof):

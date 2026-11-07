@@ -318,6 +318,10 @@ def main():
         breakdown_section(md, local)
         if links:
             link_section(md, out, links, rows, link, runs)
+            replay_section(md, links, rows, link, runs)
+        marks = [(g, f"{link_name(*lk)}, 1 stream") for (lk, streams), g in sorted(iperf_goodput(runs).items()) if streams == 1]
+        marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV over")]
+        modeled_sweep(md, out, rows, link, marks)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
     # 12. how much of each format's end-to-end time is the network
@@ -782,18 +786,49 @@ HANDOFFS = {  # link-row key -> (label, color, marker)
 }
 
 
-def link_section(md, out, links, rows, link, runs):
-    """Hand-offs measured across machines vs predictions composed from separate measurements. Text and the agents'
-    codec: local bench medians + the bwpass link model (bwpass sends through the agents' transport, so it models that
-    transport, not the NIC). Low-copy and striped: local pack + unpack + the bwpass latency term + bytes / iperf3
-    goodput on the same link: the 1-stream run, or for striped on the unshaped link the run with as many streams
-    (on a shaped link the netem rate caps the aggregate, so striped uses the 1-stream run too)."""
-    local = {r["n"]: r for r in rows}
+LINK_KEYS = (*HANDOFFS, "t_xfer_striped", "text_bytes", "payload_bytes")
+
+
+def link_groups(links):  # (bw, rtt) -> n_tokens -> rows
     groups = {}
     for r in links:
         groups.setdefault((r["bw_mbps"], r["rtt_ms"]), {}).setdefault(r["n_tokens"], []).append(r)
+    return groups
+
+
+def link_medians(rs):  # None for a key some row lacks (e.g. no striped hand-off measured)
+    return {key: st.median(r[key] for r in rs) if all(key in r for r in rs) else None for key in LINK_KEYS}
+
+
+def iperf_goodput(runs):  # ((bw, rtt), streams) -> Gbps, for iperf3 runs whose file name names their link
+    return {(lk, streams): g for _, g, streams, lk in runs if lk}
+
+
+def handoff_pred(loc, link, goodput, k, bw, rtt, text_bytes, kv_bytes):
+    """Predicted hand-off times at one context length on one link, composed from separate measurements. Text and the
+    agents' codec: local bench medians (loc) + the bwpass link model (bwpass sends through the agents' transport, so it
+    models that transport, not the NIC). Low-copy and striped: local pack + unpack + the bwpass latency term + bytes /
+    iperf3 goodput on the same link: the 1-stream run, or for striped on the unshaped link the run with k streams (on a
+    shaped link the netem rate caps the aggregate, so striped uses the 1-stream run too). None where unmeasured."""
+    if loc is None or (bw, rtt) not in link.fit:
+        return dict.fromkeys(HANDOFFS)
+    lat, g1 = link.fit[(bw, rtt)][0], goodput.get(((bw, rtt), 1))
+    gs = goodput.get(((bw, rtt), k)) if bw == 0 else g1
+    via = lambda g: loc["fast"] + lat + kv_bytes * 8 / (g * 1e9) if g and loc["fast"] is not None else None  # noqa: E731
+    return {"handoff_text": loc["prefill"] + link.t(text_bytes, bw, rtt), "handoff_kv": loc["codec"] + link.t(kv_bytes, bw, rtt),
+            "handoff_fast": via(g1), "handoff_striped": via(gs)}  # fmt: skip
+
+
+def link_name(bw, rtt):
+    return f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+
+
+def link_section(md, out, links, rows, link, runs):
+    """Hand-offs measured across machines vs predictions composed from separate measurements (handoff_pred)."""
+    local = {r["n"]: r for r in rows}
+    groups = link_groups(links)
     k = next((r["stripes"] for r in links if "stripes" in r), None)
-    goodput = {(lk, streams): g for _, g, streams, lk in runs if lk}  # ((bw, rtt), streams) -> Gbps
+    goodput = iperf_goodput(runs)
     md.append("\n## Measured hand-offs across machines (medians)\n\n"
               "text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = "
               f"kvnet.fastkv pack + one stream + unpack; striped = the same over {k or '-'} streams. a -> b on the netem-shaped link. "
@@ -805,38 +840,31 @@ def link_section(md, out, links, rows, link, runs):
     errs, notes = {h: [] for h in HANDOFFS}, []
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
     for j, ((bw, rtt), by_n) in enumerate(sorted(groups.items())):
-        name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
-        ns = sorted(by_n)
-        keys = (*HANDOFFS, "t_xfer_striped", "text_bytes", "payload_bytes")
-        med = {key: [st.median(r[key] for r in by_n[n]) if all(key in r for r in by_n[n]) else None for n in ns] for key in keys}
-        lat = link.fit[(bw, rtt)][0] if (bw, rtt) in link.fit else None
-        g1 = goodput.get(((bw, rtt), 1))
-        gs = goodput.get(((bw, rtt), k)) if bw == 0 else g1
-        for i, n in enumerate(ns):
-            known = n in local and lat is not None
-            iperf_pred = lambda g: local[n]["fast"] + lat + med["payload_bytes"][i] * 8 / (g * 1e9) if known and g and local[n]["fast"] is not None else None  # noqa: E731
-            pred = {"handoff_text": local[n]["prefill"] + link.t(med["text_bytes"][i], bw, rtt) if known else None,
-                    "handoff_kv": local[n]["codec"] + link.t(med["payload_bytes"][i], bw, rtt) if known else None,
-                    "handoff_fast": iperf_pred(g1),
-                    "handoff_striped": iperf_pred(gs) if med["handoff_striped"][i] is not None else None}  # fmt: skip
+        name, ns = link_name(bw, rtt), sorted(by_n)
+        med = {n: link_medians(by_n[n]) for n in ns}
+        for n in ns:
+            m = med[n]
+            pred = handoff_pred(local.get(n), link, goodput, k, bw, rtt, m["text_bytes"], m["payload_bytes"])
+            if m["handoff_striped"] is None:
+                pred["handoff_striped"] = None
             for h, v in pred.items():
-                if v is not None and med[h][i] and n >= 1024:  # below 1k, ms-scale noise dominates the ratio
-                    errs[h].append(abs(v - med[h][i]) / med[h][i])
-            xs = med["t_xfer_striped"][i]
-            rate = f"{med['payload_bytes'][i] * 8 / xs / 1e9:.1f} Gbps" if xs else "-"
-            fastest = min((h for h in HANDOFFS if med[h][i] is not None), key=lambda h: med[h][i])
-            md.append(f"| {name} | {n} | {ms(med['handoff_text'][i])} | {ms(pred['handoff_text'])} | {ms(med['handoff_kv'][i])} | "
-                      f"{ms(pred['handoff_kv'])} | {ms(med['handoff_fast'][i])} | {ms(pred['handoff_fast'])} | "
-                      f"{ms(med['handoff_striped'][i])} | {ms(pred['handoff_striped'])} | {rate} | {HANDOFFS[fastest][0]} |")  # fmt: skip
+                if v is not None and m[h] and n >= 1024:  # below 1k, ms-scale noise dominates the ratio
+                    errs[h].append(abs(v - m[h]) / m[h])
+            rate = f"{m['payload_bytes'] * 8 / m['t_xfer_striped'] / 1e9:.1f} Gbps" if m["t_xfer_striped"] else "-"
+            fastest = min((h for h in HANDOFFS if m[h] is not None), key=lambda h: m[h])
+            md.append(f"| {name} | {n} | {ms(m['handoff_text'])} | {ms(pred['handoff_text'])} | {ms(m['handoff_kv'])} | "
+                      f"{ms(pred['handoff_kv'])} | {ms(m['handoff_fast'])} | {ms(pred['handoff_fast'])} | "
+                      f"{ms(m['handoff_striped'])} | {ms(pred['handoff_striped'])} | {rate} | {HANDOFFS[fastest][0]} |")  # fmt: skip
+        g1 = goodput.get(((bw, rtt), 1))
         for (lk, streams), g in sorted(goodput.items()):  # a multi-stream run below the link's 1-stream run is suspect
             if lk == (bw, rtt) and bw > 0 and streams > 1 and g1 and g < g1:
-                at = [i for i in range(len(ns)) if med["t_xfer_striped"][i]]  # largest striped hand-off on this link
-                got = f"; the striped hand-offs reached {med['payload_bytes'][at[-1]] * 8 / med['t_xfer_striped'][at[-1]] / 1e9:.2f} Gbps there" if at else ""
+                at = [n for n in ns if med[n]["t_xfer_striped"]]  # largest striped hand-off on this link
+                got = f"; the striped hand-offs reached {med[at[-1]]['payload_bytes'] * 8 / med[at[-1]]['t_xfer_striped'] / 1e9:.2f} Gbps there" if at else ""
                 notes.append(f"iperf3 with {streams} streams on the {name} link measured {g:.2f} Gbps, below its 1-stream "
                              f"{g1:.2f} Gbps{got}: treated as anomalous and not used.")  # fmt: skip
         style = ("-", "--", ":", "-.")[j % 4]
         for h, (lab, col, mk) in HANDOFFS.items():
-            pts = [(n, v) for n, v in zip(ns, med[h]) if v is not None]
+            pts = [(n, med[n][h]) for n in ns if med[n][h] is not None]
             if pts:
                 ax.plot(*zip(*pts), color=col, marker=mk, markersize=4, linewidth=2, linestyle=style, label=f"{lab}, {name}")
     big = sorted({n for by_n in groups.values() for n in by_n if n >= 1024})
@@ -854,6 +882,109 @@ def link_section(md, out, links, rows, link, runs):
     ax.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)
     fig.tight_layout()
     fig.savefig(out / "fig7_link_handoffs.png", bbox_inches="tight")  # tight: the legend sits outside the axes
+    plt.close(fig)
+
+
+MIXES = {  # per-message replay: mixes of hand-off context lengths, n_tokens -> share of messages
+    "uniform 256/1k/4k/16k": {256: 0.25, 1024: 0.25, 4096: 0.25, 16384: 0.25},
+    "mostly short + long tail (35% 1k, 35% 4k, 30% 16k)": {1024: 0.35, 4096: 0.35, 16384: 0.30},
+}
+MENUS = {"1 stream": ("handoff_text", "handoff_kv", "handoff_fast"), "with striping": tuple(HANDOFFS)}  # paths to pick from
+SHORT = {"handoff_text": "text", "handoff_kv": "codec KV", "handoff_fast": "low-copy KV", "handoff_striped": "striped KV"}
+
+
+def picks_str(pick):  # {n: path} -> "1k, 4k: text; 16k: low-copy KV"
+    out = {}
+    for n in sorted(pick):
+        out.setdefault(SHORT[pick[n]], []).append(ntok(n))
+    return "; ".join(f"{', '.join(ns)}: {lab}" for lab, ns in out.items())
+
+
+def replay_section(md, links, rows, link, runs):
+    """Per-message choice over context lengths, replayed on the measured hand-offs. A fixed policy sends every message
+    one way; per-message picks, for each message, the path with the lowest PREDICTED time at its length (handoff_pred:
+    local floors + link models, never the measurement it is scored on); the oracle takes the lowest measured time.
+    Score = mean measured hand-off time over a mix of context lengths (MIXES), per link and menu of paths (MENUS)."""
+    local, goodput = {r["n"]: r for r in rows}, iperf_goodput(runs)
+    k = next((r["stripes"] for r in links if "stripes" in r), None)
+    md.append("\n## Per-message choice over context lengths (replay on the measured hand-offs)\n\n"
+              "Mean measured hand-off time per message over a mix of context lengths. Fixed = every message one way; per-message = "
+              "for each message the path with the lowest predicted time at its length (local floors + link models, as in the "
+              "table above); oracle = the lowest measured time. Mixes: " + "; ".join(MIXES) + ".\n\n"
+              "| link | paths | mix | always text | always codec KV | always low-copy KV | always striped KV | per-message | oracle | "
+              "per-message vs best fixed | per-message picks |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    findings = []
+    for (bw, rtt), by_n in sorted(link_groups(links).items()):
+        med = {n: link_medians(rs) for n, rs in by_n.items()}
+        pred = {n: handoff_pred(local.get(n), link, goodput, k, bw, rtt, m["text_bytes"], m["payload_bytes"]) for n, m in med.items()}
+        for menu, paths in MENUS.items():
+            for mix_name, mix in MIXES.items():
+                if not all(n in med and all(med[n][h] is not None for h in paths) for n in mix):
+                    continue  # a length or a path (e.g. striped) not measured on this link
+                mean = lambda t: sum(w * t(n) for n, w in mix.items())  # noqa: E731
+                fixed = {h: mean(lambda n: med[n][h]) for h in paths}
+                pick = {n: min(paths, key=lambda h: math.inf if pred[n][h] is None else pred[n][h]) for n in mix}
+                per, oracle = mean(lambda n: med[n][pick[n]]), mean(lambda n: min(med[n][h] for h in paths))
+                best = min(fixed, key=fixed.get)
+                gain = per / fixed[best] - 1
+                vs = f"= {SHORT[best]}" if abs(gain) < 0.005 else f"{gain:+.0%} vs {SHORT[best]}"
+                cells = " | ".join(f"{fixed[h]:.2f} s" if h in fixed else "-" for h in HANDOFFS)
+                md.append(f"| {link_name(bw, rtt)} | {menu} | {mix_name} | {cells} | {per:.2f} s | {oracle:.2f} s | {vs} | {picks_str(pick)} |")
+                where = f"{link_name(bw, rtt)}, {menu}, {mix_name.split(' (')[0]}"
+                if gain < -0.01:
+                    findings.append(f"{where}: per-message beats the best fixed path ({SHORT[best]}) by {-gain:.0%}")
+                elif gain > 0.01:
+                    findings.append(f"{where}: per-message is {gain:.0%} slower than {SHORT[best]} (a prediction picked the wrong path)")
+                elif len(set(pick.values())) == 1:
+                    findings.append(f"{where}: one path ({SHORT[best]}) wins at every length, so per-message equals it")
+                else:
+                    findings.append(f"{where}: per-message mixes paths but ties {SHORT[best]} (within 1%)")
+    md.append("\n" + "\n".join(f"- {x}." for x in findings))
+
+
+def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
+    """Per-message choice vs fixed paths across single-path goodput g (fig8, modeled): text(n) = re-prefill + latency;
+    low-copy(n, g) = pack + unpack + latency + KV bytes * 8 / g; per-message = the faster of the two at each length.
+    Latency = the bwpass latency term of the unshaped link. Local bench medians, same mixes as the replay."""
+    local = {r["n"]: r for r in rows}
+    mixes = {name: mix for name, mix in MIXES.items() if all(n in local and local[n]["fast"] is not None for n in mix)}
+    if not mixes:
+        return
+    lat = link.fit.get((0, 2), (0.0, 0.0))[0]
+    text_t = lambda n: local[n]["prefill"] + lat  # noqa: E731
+    kv_t = lambda n, g: local[n]["fast"] + lat + local[n]["bytes"] * 8 / (g * 1e9)  # noqa: E731
+    mean = lambda mix, t: sum(w * t(n) for n, w in mix.items())  # noqa: E731
+    md.append("\n## Per-message choice vs fixed paths across link goodput (modeled, fig8)\n\n"
+              "text = re-prefill + latency; low-copy KV = pack + unpack + latency + bytes / goodput; per-message = the faster per "
+              "length. Local bench medians; mean hand-off time per message.\n\n"
+              "| mix | goodput | always text | always low-copy KV | per-message | per-message vs best fixed |\n|---|---|---|---|---|---|")  # fmt: skip
+    for name, mix in mixes.items():
+        for g in gbps_pts:
+            t, kv, per = mean(mix, text_t), mean(mix, lambda n: kv_t(n, g)), mean(mix, lambda n: min(text_t(n), kv_t(n, g)))
+            md.append(f"| {name} | {g:g} Gbps | {t:.2f} s | {kv:.2f} s | {per:.2f} s | {per / min(t, kv) - 1:+.0%} |")
+    gs = np.geomspace(1, 25, 80)
+    for name, mix in mixes.items():  # where on the sweep per-message beats both fixed paths, and by how much at most
+        gain = [mean(mix, lambda n: min(text_t(n), kv_t(n, g))) / min(mean(mix, text_t), mean(mix, lambda n: kv_t(n, g))) - 1 for g in gs]
+        band = [g for g, x in zip(gs, gain) if x < -0.01]
+        md.append(f"\n{name.split(' (')[0]}: per-message beats both fixed paths by more than 1% only at "
+                  + (f"{band[0]:.1f}-{band[-1]:.1f} Gbps, by at most {-min(gain):.0%} (at {gs[int(np.argmin(gain))]:.1f} Gbps)." if band else "no goodput in 1-25 Gbps."))  # fmt: skip
+    fig, axes = plt.subplots(1, len(mixes), figsize=(7.5, 3.4), dpi=200, squeeze=False)
+    for ax, (name, mix) in zip(axes[0], mixes.items()):
+        ax.plot(gs, [mean(mix, text_t)] * len(gs), color=STYLE["text"][0], linewidth=2, label="always text (re-prefill)")
+        ax.plot(gs, [mean(mix, lambda n: kv_t(n, g)) for g in gs], color=STYLE["cost"][0], linewidth=2, label="always low-copy KV")
+        ax.plot(gs, [mean(mix, lambda n: min(text_t(n), kv_t(n, g))) for g in gs], color=INK, linewidth=1.5, linestyle="--",
+                label="per-message (faster path per length)")  # fmt: skip
+        for j, (g, lab) in enumerate(marks):
+            ax.axvline(g, color=INK2, linestyle=CEILING_STYLES[j % len(CEILING_STYLES)], linewidth=0.9, label=f"{lab}: {g:.1f} Gbps")
+        ax.set_xscale("log")
+        style_axes(ax, name.split(" (")[0], "goodput (Gbps)", "mean hand-off time (s)")
+        ax.title.set_fontsize(9)
+        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=9, color=INK, fontweight="bold")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=2)
+    fig.suptitle("Modeled: per-message choice vs fixed paths across link goodput", x=0.02, ha="left", fontsize=10, fontweight="bold", color=INK)
+    fig.tight_layout()
+    fig.savefig(out / "fig8_per_message_sweep.png", bbox_inches="tight")  # tight: the legend sits below the panels
     plt.close(fig)
 
 

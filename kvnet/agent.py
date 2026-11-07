@@ -281,7 +281,8 @@ def main():
         if args.link == "given" and (args.bw_mbps, args.rtt_ms) not in link_model.fit:
             raise SystemExit(f"--link given: profile has no link fit for bw={args.bw_mbps}, rtt={args.rtt_ms}")
         link = ctl.OnlineLink() if args.link == "online" else link_model
-        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms)
+        ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
+        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref)
     keep = {"all": lambda i: True, "even": lambda i: i % 2 == 0, "odd": lambda i: i % 2 == 1}[args.parity]
     items = ((i, it) for i, it in islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples) if i == 0 or keep(i))
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:

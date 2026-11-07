@@ -14,9 +14,14 @@ sender's own transfers (probes at connect, then every message), with no label at
 
   uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
       --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4.json      # even items only: odd ones stay held out
+
+A format found in several --compute files (kv_full is in the midterm and the causal pass) is fit from the first file
+that has it, in --compute order, or from --prefer when that file has it; meta records each format's source and count.
+Live decisions record the profile's path and sha256, so analyze can load exactly the profile that decided.
 """
 
 import argparse
+import hashlib
 import json
 import statistics as st
 import time
@@ -142,8 +147,9 @@ def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=0.03):
 class Controller:
     """The cost policy for live runs: choose(n_ctx) -> (format, decision record); observe() after each transfer."""
 
-    def __init__(self, profile, link, acc_tol=0.2, bw=None, rtt=None):
+    def __init__(self, profile, link, acc_tol=0.2, bw=None, rtt=None, profile_ref=None):
         self.profile, self.link, self.acc_tol, self.bw, self.rtt = profile, link, acc_tol, bw, rtt
+        self.profile_ref = profile_ref  # {"path", "sha256"} of the profile file, recorded with every decision
         self.t_probe = 0.0  # set by the caller after probing an OnlineLink (once per connection)
 
     def choose(self, n_ctx):
@@ -152,7 +158,8 @@ class Controller:
         fmt = min(pred, key=pred.get)
         t_decide = time.perf_counter() - t0
         return fmt, {"policy": "cost", "acc_tol": self.acc_tol, "choice": fmt, "n_ctx_pred": n_ctx, "pred_e2e": pred,
-                     "link": self.link.describe(self.bw, self.rtt), "t_decide": t_decide, "t_probe": self.t_probe}  # fmt: skip
+                     "link": self.link.describe(self.bw, self.rtt), "t_decide": t_decide, "t_probe": self.t_probe,
+                     "profile": self.profile_ref}  # fmt: skip
 
     def observe(self, nbytes, t_xfer):
         if isinstance(self.link, OnlineLink):
@@ -169,6 +176,10 @@ def load_profile(path):
     return Profile.from_dict(d["formats"]), LinkModel.from_list(d["link"]), d["meta"]
 
 
+def file_sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def load_jsonl(*paths):
     return [json.loads(line) for p in paths for line in open(p)]
 
@@ -176,18 +187,29 @@ def load_jsonl(*paths):
 def main():
     p = argparse.ArgumentParser(description="fit a controller profile from a compute pass + bwpass")
     p.add_argument("cmd", choices=["fit"])
-    p.add_argument("--compute", nargs="+", required=True)
+    p.add_argument("--compute", nargs="+", required=True, help="compute passes; a format in several comes from the first listed")
+    p.add_argument("--prefer", default=None, help="one of --compute: wins for every format it contains")
     p.add_argument("--bw", required=True)
     p.add_argument("--train", choices=["even", "all"], default="even", help="even: odd items stay held out (as in the replay)")
     p.add_argument("--out", required=True)
     args = p.parse_args()
-    recs = [r for r in load_jsonl(*args.compute) if r["item_id"] > 0 and (args.train == "all" or r["item_id"] % 2 == 0)]
+    if args.prefer and args.prefer not in args.compute:
+        raise SystemExit("--prefer must be one of the --compute files")
+    keep = lambda r: r["item_id"] > 0 and (args.train == "all" or r["item_id"] % 2 == 0)  # noqa: E731
+    by_file = {path: [r for r in load_jsonl(path) if keep(r)] for path in args.compute}
+    source = {}  # format -> the one file it is fit from
+    for path in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:
+        for f in dict.fromkeys(r["fmt"] for r in by_file[path]):
+            source.setdefault(f, path)
+    recs = [r for path, rs in by_file.items() for r in rs if source[r["fmt"]] == path]
     profile, link = Profile(recs), LinkModel(load_jsonl(args.bw))
     meta = {"model": recs[0]["model"], "train": args.train, "n_items": len({r["item_id"] for r in recs}),
-            "sources": [*args.compute, args.bw]}  # fmt: skip
+            "sources": [*args.compute, args.bw], "prefer": args.prefer, "format_source": source,
+            "format_counts": {f: sum(r["fmt"] == f for r in recs) for f in source}}  # fmt: skip
     save_profile(args.out, profile, link, meta)
     for f, fp in profile.fmts.items():
-        print(f"{f:16s} acc {fp.acc:.2f}  compute {fp.t_compute:5.1f} s  {fp.bytes_per_ctx_token / 1e3:6.1f} KB/ctx token")
+        print(f"{f:16s} acc {fp.acc:.2f}  compute {fp.t_compute:5.1f} s  {fp.bytes_per_ctx_token / 1e3:6.1f} KB/ctx token  "
+              f"({meta['format_counts'][f]} records from {source[f]})")  # fmt: skip
     print(f"wrote {args.out} ({meta['n_items']} items, {len(link.fit)} link settings)")
 
 

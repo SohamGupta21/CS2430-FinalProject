@@ -16,6 +16,7 @@ local rows, per context length n and rep (analyze takes medians):
   t_fast_pack/unpack  the low-copy path (kvnet.fastkv): layers -> one reusable pinned buffer, and back to the GPU
   t_d2h/t_h2d         the stacked fp16 KV through pinned host memory: the PCIe part of the floor (CUDA only)
   q8_*                int8 quantized on the GPU before the copy (a GPU-side kv_int8); q8_rel_err = ||kv' - kv|| / ||kv||
+  load                --load label (e.g. prefill-loop) when kvnet.gpu_load ran on the same GPU; absent = unloaded
 link rows: the same hand-off across machines on the real (netem-shaped) link.
   text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode (the agents' codec);
   fast = pack + one stream from/into pinned buffers + unpack; striped = the same over --stripes connections.
@@ -236,6 +237,7 @@ def main():
     p.add_argument("--bw_mbps", type=float, default=None, help="source: label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="source: label only")
     p.add_argument("--stripes", type=int, default=8, help="source: connections for the striped hand-off (<= 1: skip it)")
+    p.add_argument("--load", default=None, help="local: label for rows measured next to a GPU stressor (kvnet.gpu_load)")
     p.add_argument("--out", default="results/bench.jsonl")
     args, rest = p.parse_known_args()
     margs = agent.parse_args(["--role", "receiver", *rest])  # --model_name/--device/--dtype, same defaults as the agents
@@ -246,7 +248,7 @@ def main():
     meta = {"model": margs.model_name, "dtype": margs.dtype, "attn": model.model.config._attn_implementation,
             "gpu": torch.cuda.get_device_name() if dev.type == "cuda" else dev.type, "host": platform.node(),
             "torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
-            "commit": git_commit()}  # fmt: skip
+            "commit": git_commit(), **({"load": args.load} if args.load else {})}  # fmt: skip
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a") as f:
         (run_local if args.role == "local" else run_source)(model, args, torch.Generator().manual_seed(margs.seed), meta, f)

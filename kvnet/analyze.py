@@ -11,6 +11,7 @@ machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf
 --compute, which would change the figures and every section above. Bench rows with a "load" label (handoff_bench
 --load, next to kvnet.gpu_load) feed only the receiver-under-load section; --stress adds the stressor's throughput.
 --sustain (iperf3 -t 300 -i 10 -J) adds whether the multi-stream rate holds or was burst credit (fig9).
+--longqa (kvnet.agent --task longqa) adds the long-document workload by length bucket and link (fig10).
 """
 
 import argparse
@@ -106,6 +107,8 @@ def main():
     p.add_argument("--causal", nargs="*", default=[], help="compute_pass.sh outputs of kv_full,kv_drop_* (one comma group)")
     p.add_argument("--stress", nargs="*", default=[], help="kvnet.gpu_load throughput logs (receiver-under-load section)")
     p.add_argument("--sustain", default=None, help="iperf3 -P 8 -t 300 -i 10 -J output: does the multi-stream rate hold?")
+    p.add_argument("--longqa", nargs="*", default=[], help="kvnet.agent --task longqa outputs (long-document workload)")
+    p.add_argument("--f1_tol", type=float, default=0.05, help="longqa per-message choice: formats within this F1 of the best")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -347,6 +350,10 @@ def main():
     # 15. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
     if args.causal:
         causal_section(md, causal, by)
+
+    # 16. long-document QA: which hand-off wins per document length and link
+    if args.longqa:
+        longqa_section(md, out, [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0], args.f1_tol)
 
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
@@ -1095,6 +1102,81 @@ def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
     fig.suptitle("Modeled: per-message choice vs fixed paths across link goodput", x=0.02, ha="left", fontsize=10, fontweight="bold", color=INK)
     fig.tight_layout()
     fig.savefig(out / "fig8_per_message_sweep.png", bbox_inches="tight")  # tight: the legend sits below the panels
+    plt.close(fig)
+
+
+LQ_BUCKETS = ((1000, 2000), (2000, 4000), (4000, 8000), (8000, 16001))  # kvnet.longqa.BUCKETS (keeps analyze torch-free)
+LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], "v"), "doc_kv": (STYLE["kv_full"][0], "s"),
+            "doc_kv_noinstr": (STYLE["cost"][0], "*")}  # fmt: skip
+
+
+def longqa_section(md, out, recs, f1_tol):
+    """Long-document QA (kvnet.longqa): the sender read the document, the receiver has only the question. Per link and
+    document-length bucket: each format's mean end-to-end time, F1 and EM, the fastest and the best-F1 format. Then a
+    per-message choice, fit on even items and scored on odd ones: per link and format, e2e ~ a + b * doc tokens (least
+    squares on even items); per message, the fastest predicted format among those whose even-item F1 is within f1_tol
+    of the best; compared with the best fixed format (fastest on the odd items among those within f1_tol) (fig10)."""
+    fmts = [f for f in LQ_STYLE if any(r["fmt"] == f for r in recs)]
+    links = sorted({(r["bw_mbps"], r["rtt_ms"]) for r in recs}, key=lambda k: (k[1] or 0, k[0] or 0))
+    if not fmts:
+        return
+    bucket = lambda n: next((f"{a // 1000}-{b // 1000}k" for a, b in LQ_BUCKETS if a <= n < b), "other")  # noqa: E731
+    md.append(f"\n## Long-document QA: which hand-off wins per document length ({len({r['item_id'] for r in recs})} items, "
+              f"{short(recs[0]['model'])})\n\n"
+              "The sender reads a LongBench-E multifieldqa_en document plus the question; the receiver gets only the question and "
+              "the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; "
+              "doc_kv_noinstr = without the sender's instruction span. Mean per bucket; F1 / EM as LongBench scores them.\n\n"
+              f"| link | doc tokens | n | {' | '.join(f'{f}: e2e, F1' for f in fmts)} | fastest | best F1 |\n"
+              f"|---|---|---|{'---|' * (len(fmts) + 2)}")  # fmt: skip
+    for bw, rtt in links:
+        rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
+        for a, b in LQ_BUCKETS:
+            cell = {f: [r for r in rs if r["fmt"] == f and a <= r["doc_tokens"] < b] for f in fmts}
+            if not any(cell.values()):
+                continue
+            e2e = {f: st.mean(r["t_e2e"] for r in x) for f, x in cell.items() if x}
+            f1 = {f: st.mean(r["f1"] for r in x) for f, x in cell.items() if x}
+            n = max(len(x) for x in cell.values())
+            cells = " | ".join(f"{e2e[f]:.1f} s, {f1[f]:.2f}" if f in e2e else "-" for f in fmts)
+            md.append(f"| {link_name(bw, rtt)} | {bucket(a)} | {n} | {cells} | {min(e2e, key=e2e.get)} | {max(f1, key=f1.get)} |")
+    md.append(f"\nPer-message choice (fit on even items, scored on odd; formats within {f1_tol:g} F1 of the best on even items):\n\n"
+              "| link | odd items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |\n|---|---|---|---|---|---|")  # fmt: skip
+    for bw, rtt in links:
+        rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
+        by = {(r["fmt"], r["item_id"]): r for r in rs}
+        ids = sorted({r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in fmts)})
+        even, odd = [i for i in ids if i % 2 == 0], [i for i in ids if i % 2 == 1]
+        if len(even) < 2 or not odd:
+            md.append(f"| {link_name(bw, rtt)} | {len(odd)} | - | too few items to fit and test | - | - |")
+            continue
+        fit = {f: np.polyfit([by[(f, i)]["doc_tokens"] for i in even], [by[(f, i)]["t_e2e"] for i in even], 1) for f in fmts}
+        f1e = {f: st.mean(by[(f, i)]["f1"] for i in even) for f in fmts}
+        allowed = [f for f in fmts if f1e[f] >= max(f1e.values()) - f1_tol]
+        pick = {i: min(allowed, key=lambda f: np.polyval(fit[f], by[(f, i)]["doc_tokens"])) for i in odd}
+        fixed = {f: (st.mean(by[(f, i)]["t_e2e"] for i in odd), st.mean(by[(f, i)]["f1"] for i in odd)) for f in allowed}
+        best = min(fixed, key=lambda f: fixed[f][0])
+        per = (st.mean(by[(pick[i], i)]["t_e2e"] for i in odd), st.mean(by[(pick[i], i)]["f1"] for i in odd))
+        counts = {f: list(pick.values()).count(f) for f in allowed if f in pick.values()}
+        md.append(f"| {link_name(bw, rtt)} | {len(odd)} | {', '.join(allowed)} | {per[0]:.1f} s, {per[1]:.2f}, {counts} | "
+                  f"{best} {fixed[best][0]:.1f} s, {fixed[best][1]:.2f} | {per[0] / fixed[best][0] - 1:+.0%} e2e, {per[1] - fixed[best][1]:+.2f} F1 |")  # fmt: skip
+    fig, axes = plt.subplots(1, len(links), figsize=(7.5, 3.4), dpi=200, squeeze=False, sharey=True)
+    for ax, (bw, rtt) in zip(axes[0], links):
+        rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
+        for f in fmts:
+            col, mk = LQ_STYLE[f]
+            pts = sorted((r["doc_tokens"], r["t_e2e"]) for r in rs if r["fmt"] == f)
+            ax.scatter(*zip(*pts), color=col, marker=mk, s=12, alpha=0.6, label=f)
+            mids = [(st.mean(x for x, _ in grp), st.mean(y for _, y in grp)) for a, b in LQ_BUCKETS if (grp := [p for p in pts if a <= p[0] < b])]
+            ax.plot(*zip(*mids), color=col, linewidth=1.5)
+        ax.set_xscale("log", base=2)
+        style_axes(ax, link_name(bw, rtt), "document tokens", "end-to-end time (s)")
+        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=9, color=INK, fontweight="bold")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=len(fmts))
+    fig.suptitle("Long-document QA: end-to-end time per hand-off format (points: items; lines: bucket means)", x=0.02, ha="left",
+                 fontsize=10, fontweight="bold", color=INK)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "fig10_longqa.png", bbox_inches="tight")
     plt.close(fig)
 
 

@@ -73,6 +73,9 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 - **Formats** (`kvnet/codec.py`): text; full KV in native dtype; int8/int4 quantization; top-k
   attention-based eviction; latent-only. Formats that drop positions **re-rotate kept keys (RoPE)**
   to contiguous positions; without that, output is gibberish (0% accuracy).
+- **KV-of-text** (`chain_*`): the sender agents write text into one shared cache, so its KV is a free
+  by-product of writing. The same reasoning is shipped as token ids (`chain_text`, Judger re-prefills)
+  or as the cache (`chain_kv`, `chain_kv_int8`): the pure send-state vs recompute trade-off.
 - **Timing never compares clocks across machines:** the receiver acks after the last byte, and
   replies with its own timings.
 - **Measuring cheaply:** compute (accuracy, generation time) doesn't depend on the network, so it is
@@ -91,12 +94,14 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/controller.py` | cost-model controller (profile + link model) |
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
+| `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream, KV-of-text (cache = KV of its ids) |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
+| `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
 | `results/midterm/` | committed tables and figures |
 | `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
 | `PLAN.md` | design decisions, what changed and why, next steps |
@@ -148,6 +153,18 @@ scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 # 3. spot check (~40 min, after 1): real a->b runs under netem
 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 
+# send state vs recompute (~20 min): prefill vs KV codec (fp16, int8 on GPU, pinned copies) at 256..32k tokens
+# on both machines, measured a -> b hand-offs (unshaped + 1 Gbps), iperf3 multi-stream ceiling
+scripts/bench_pass.sh
+# then add to analyze below: --bench results/aws/a/bench_a.jsonl results/aws/b/bench_b.jsonl results/aws/a/bench_link.jsonl
+#                            --iperf results/aws/a/iperf_P8.json        (fig6, fig7, two-panel fig_midterm)
+
+# optional, KV-of-text end to end (~1.5 h): one generation shipped three ways, split across both machines
+scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh results/chain_a.jsonl 51 chain_text,chain_kv,chain_kv_int8 > results/chain_a.log 2>&1 < /dev/null &'
+scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh results/chain_b.jsonl 101 chain_text,chain_kv,chain_kv_int8 > results/chain_b.log 2>&1 < /dev/null &'
+scripts/spot_check.sh 10 "0" "chain_text,chain_kv,chain_kv_int8"   # after it: real a->b runs, unshaped link
+# then add results/aws/{a,b}/chain_*.jsonl to --compute and results/aws/a/spot_bw0.jsonl to --spot below
+
 # 4. pull results and analyze
 scripts/aws.sh pull
 uv run python -m kvnet.jev --out results/jev.jsonl          # needs a Jev key, see below
@@ -180,6 +197,7 @@ Each experiment writes **one JSON line per question** (sender side):
 | `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
 | `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |
 | `t_recv_gen` | Judger time (prefill + answer) |
+| `t_recv_prefill` | part of `t_recv_gen` spent re-prefilling shipped tokens (`chain_text`; 0 otherwise) |
 | `t_e2e` | sum of the above |
 | `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
 | `bw_mbps`, `rtt_ms` | link labels when run under `netem` |

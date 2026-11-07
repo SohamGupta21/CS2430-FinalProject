@@ -410,6 +410,21 @@ uniform 256/1k/4k/16k: per-message beats both fixed paths by more than 1% only a
 
 mostly short + long tail: per-message beats both fixed paths by more than 1% only at 3.5-6.3 Gbps, by at most 9% (at 4.0 Gbps).
 
+## Receiver under load (prefill-loop: kvnet.gpu_load on the same GPU, medians)
+
+unloaded -> loaded (ratio). Break-even = goodput above which sending KV beats re-prefill; [2x model] = the break-even if re-prefill were simply twice as slow, as the earlier modeled column assumed.
+
+| tokens | re-prefill | low-copy floor | codec floor | break-even, low-copy | break-even, zero-copy |
+|---|---|---|---|---|---|
+| 1024 | 160 ms -> 308 ms (1.93x) | 38 ms -> 39 ms (1.03x) | 297 ms -> 303 ms (1.02x) | 7.7 Gbps -> 3.5 Gbps [2x model 3.3 Gbps] | 5.9 Gbps -> 3.1 Gbps [2x model 2.9 Gbps] |
+| 4096 | 743 ms -> 1386 ms (1.87x) | 152 ms -> 161 ms (1.06x) | 1183 ms -> 1201 ms (1.02x) | 6.4 Gbps -> 3.1 Gbps [2x model 2.8 Gbps] | 5.1 Gbps -> 2.7 Gbps [2x model 2.5 Gbps] |
+
+Stressor on ip-172-31-90-38: 0.17 requests/s (372 tokens/s) during the loaded bench, 0.18 requests/s before it.
+
+Stressor on ip-172-31-90-60: 0.17 requests/s (374 tokens/s) during the loaded bench, 0.18 requests/s before it.
+
+Under this load re-prefill slowed 1.87-1.93x and the low-copy floor 1.03-1.06x; the low-copy break-even fell at 2 of 2 lengths (loaded / unloaded 0.45-0.48x), so load moves the break-even toward sending KV.
+
 ## Network share of end-to-end time (compute pass + bwpass link model, RTT 2 ms)
 
 Transport = encode + transfer + decode, mean per question; share = mean transport / mean end-to-end.
@@ -422,3 +437,69 @@ Transport = encode + transfer + decode, mean per question; share = mean transpor
 | kv_int4 | 17.2 MB | 14.9 s of 40.5 s (37%) | 2.1 s of 27.7 s (7%) | 0.8 s of 26.4 s (3%) |
 | kv_topk | 15.4 MB | 12.8 s of 39.8 s (32%) | 1.4 s of 28.4 s (5%) | 0.2 s of 27.3 s (1%) |
 | kv_latent_only | 1.6 MB | 1.4 s of 31.9 s (4%) | 0.2 s of 30.8 s (1%) | 0.1 s of 30.6 s (0%) |
+
+## Controller, live (per-message choice inside kvnet.agent, held-out items)
+
+The sender asks the controller before reasoning; the link is estimated online (probe at connect, then every transfer), not given. Replay = compute pass (causal pass for kv_drop_* picks) + bwpass link model for the same items and picks; agreement = same pick as with the link known, re-run with profile `profiles/qwen3-1.7b_t4_causal.json`; best fixed = fastest fixed format on these items (replay). Results here are latency, picks, agreement and overhead; accuracy carries its Wilson 95% interval and, at ~10 items per link, cannot compare formats.
+
+| link | n | link estimate | picks | live e2e | replay e2e | live acc (95% CI) | agreement | best fixed (replay) | decision | probe |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10 Mbps, RTT 2 ms | 10 | 10 Mbps | {'kv_latent_only': 10} | 24.5 s | 24.5 s | 0.80 [0.49-0.94] | 100% | kv_latent_only 24.5 s, acc 0.80 [0.49-0.94] | 3.2 ms | 218 ms |
+| 100 Mbps, RTT 2 ms | 10 | 99 Mbps | {'kv_drop_critic': 10} | 23.1 s | 24.0 s | 0.90 [0.60-0.98] | 100% | kv_latent_only 23.3 s, acc 0.80 [0.49-0.94] | 3.3 ms | 114 ms |
+| 1000 Mbps, RTT 2 ms | 10 | 981 Mbps | {'kv_drop_critic': 10} | 20.2 s | 21.0 s | 0.90 [0.60-0.98] | 100% | kv_drop_critic 21.0 s, acc 0.90 [0.60-0.98] | 3.3 ms | 212 ms |
+
+## Sustained bandwidth (iperf_sustain_P8: iperf3 a -> b, 8 streams, 300 s)
+
+Per 10 s interval: min 16.9 / median 17.6 / max 18.2 Gbps (whole run 17.6 Gbps).
+
+Sustained for 5.0 min at a median 17.6 Gbps, never below 10 Gbps.
+
+## Causal test: does the Critic's prompt make the Judger copy its template? (100 items, Qwen3-1.7B)
+
+The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes the Critic's prompt span; kv_drop_planner (control) removes the Planner's except the first 4 attention-sink positions; kv_drop_prompts keeps only the sinks and the latent steps. Kept keys are re-rotated. All formats of an item share one sender generation. Main outcome: boxed share and accuracy among boxed answers; accuracy second. lost/gained = kv_full yes and this format no / the reverse; p = exact McNemar (accuracy among boxed: on the items boxed under both).
+
+| format | n | boxed | boxed: lost/gained (p) | acc among boxed | acc among boxed: lost/gained (p) | acc (95% CI) | acc: lost/gained (p) | payload | positions kept | dropped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kv_full | 100 | 0.59 | - | 0.83 | - | 0.77 (0.68-0.84) | - | 61.3 MB | 534.5 | 0.0 |
+| kv_drop_critic | 100 | 0.96 | 1/38 (p = 1.46e-10) | 0.89 | 2/3 (p = 1) | 0.86 (0.78-0.91) | 2/11 (p = 0.0225) | 39.9 MB | 348.0 | 186.5 |
+| kv_drop_planner | 100 | 0.92 | 0/33 (p = 2.33e-10) | 0.90 | 0/7 (p = 0.0156) | 0.88 (0.80-0.93) | 2/13 (p = 0.00739) | 45.1 MB | 393.0 | 141.5 |
+| kv_drop_prompts | 100 | 0.94 | 2/37 (p = 2.84e-09) | 0.90 | 2/6 (p = 0.289) | 0.85 (0.77-0.91) | 5/13 (p = 0.0963) | 3.9 MB | 34.0 | 500.5 |
+
+Why answers are unboxed: Critic template anywhere in the answer; unfinished = thinking never closed (token cap); plan-style = after </think>, Planner/Refiner-style headings or a step list instead of an answer.
+
+| format | unboxed | Critic template | plan-style | unfinished | other | Critic template, all answers | template: dropped/added (p) |
+|---|---|---|---|---|---|---|---|
+| kv_full | 41 | 39 | 0 | 2 | 0 | 0.94 | - |
+| kv_drop_critic | 4 | 0 | 0 | 4 | 0 | 0.00 | 94/0 (p = 1.01e-28) |
+| kv_drop_planner | 8 | 7 | 0 | 1 | 0 | 0.63 | 32/1 (p = 7.92e-09) |
+| kv_drop_prompts | 6 | 0 | 0 | 5 | 1 | 0.00 | 94/0 (p = 1.01e-28) |
+
+The control is not size-matched: kv_drop_critic drops a median 186 positions, kv_drop_planner 142 (1.32x); a pure size effect would show up in both, scaled.
+
+No fallback to plan-style output after kv_drop_critic: 0 plan-style unboxed answers (kv_full: 0).
+
+Boxed share, kv_full -> drop: Critic's prompt 59% -> 96%, p = 1.46e-10; Planner's prompt (control) 59% -> 92%, p = 2.33e-10. Critic-template share: 94% -> 0%, p = 1.01e-28 vs 94% -> 63%, p = 7.92e-09. At p < 0.05 on the boxed share: the effect is not specific to the Critic's prompt.
+
+Reproducibility: this run's kv_full vs the compute pass's kv_full on the same 99 items: identical answer on 99, same final answer on 99.
+
+## Long-document QA: which hand-off wins per document length (19 items, Qwen3-1.7B)
+
+The sender reads a LongBench-E multifieldqa_en document plus the question; the receiver gets only the question and the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; doc_kv_noinstr = without the sender's instruction span. Mean per bucket; F1 / EM as LongBench scores them.
+
+| link | doc tokens | n | notes: e2e, F1 | doc_text: e2e, F1 | doc_kv: e2e, F1 | doc_kv_noinstr: e2e, F1 | fastest | best F1 |
+|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1-2k | 4 | 3.2 s, 0.63 | 1.5 s, 0.50 | 1.6 s, 0.50 | 2.4 s, 0.50 | doc_text | notes |
+| unshaped, RTT 2 ms | 2-4k | 5 | 5.2 s, 0.59 | 1.8 s, 0.57 | 2.0 s, 0.57 | 3.4 s, 0.57 | doc_text | notes |
+| unshaped, RTT 2 ms | 4-8k | 5 | 6.3 s, 0.64 | 3.0 s, 0.41 | 3.3 s, 0.41 | 5.7 s, 0.42 | doc_text | notes |
+| unshaped, RTT 2 ms | 8-16k | 5 | 10.7 s, 0.48 | 6.8 s, 0.35 | 6.9 s, 0.35 | 11.6 s, 0.35 | doc_text | notes |
+| 1000 Mbps, RTT 2 ms | 1-2k | 4 | 3.2 s, 0.63 | 1.5 s, 0.50 | 2.8 s, 0.50 | 3.5 s, 0.50 | doc_text | notes |
+| 1000 Mbps, RTT 2 ms | 2-4k | 5 | 5.3 s, 0.59 | 1.8 s, 0.57 | 4.2 s, 0.57 | 5.6 s, 0.57 | doc_text | notes |
+| 1000 Mbps, RTT 2 ms | 4-8k | 5 | 6.4 s, 0.64 | 3.0 s, 0.41 | 7.4 s, 0.41 | 9.9 s, 0.42 | doc_text | notes |
+| 1000 Mbps, RTT 2 ms | 8-16k | 5 | 10.7 s, 0.48 | 6.8 s, 0.35 | 14.0 s, 0.35 | 18.8 s, 0.35 | doc_text | notes |
+
+Per-message choice (fit on even items, scored on odd; formats within 0.05 F1 of the best on even items):
+
+| link | odd items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |
+|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 10 | notes | 7.9 s, 0.53, {'notes': 10} | notes 7.9 s, 0.53 | +0% e2e, +0.00 F1 |
+| 1000 Mbps, RTT 2 ms | 10 | notes | 8.0 s, 0.53, {'notes': 10} | notes 8.0 s, 0.53 | +0% e2e, +0.00 F1 |

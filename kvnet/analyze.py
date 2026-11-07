@@ -332,7 +332,8 @@ def main():
         marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV over")]
         modeled_sweep(md, out, rows, link, marks)
         if loaded := [r for r in bench if r.get("mode", "local") == "local" and r.get("load")]:
-            load_section(md, rows, loaded, load_jsonl(*args.stress))
+            one = next(((g, lab.split(" (")[0]) for g, lab in ceilings if lab.startswith("iperf3, 1 TCP stream")), None)
+            load_section(md, rows, loaded, load_jsonl(*args.stress), out, one)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
     # 12. how much of each format's end-to-end time is the network
@@ -349,7 +350,7 @@ def main():
 
     # 15. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
     if args.causal:
-        causal_section(md, causal, by)
+        causal_section(md, causal, by, out)
 
     # 16. long-document QA: which hand-off wins per document length and link
     if args.longqa:
@@ -528,7 +529,59 @@ def unboxed_kind(answer):
     return "plan-style" if PLAN.search(answer.split("</think>", 1)[1]) else "other"
 
 
-def causal_section(md, recs, by):
+CAUSAL_NAMES = {"kv_full": "full cache", "kv_drop_critic": "drop Critic's\nprompt", "kv_drop_planner": "drop Planner's\nprompt (control)",
+                "kv_drop_prompts": "latent steps\n+ sinks only"}  # fmt: skip
+
+
+def causal_figure(out, fmts, box_share, share, acc, ci):
+    """fig11 (one ICML column): per shipped format, boxed share, Critic-template share and accuracy (95% Wilson CI)."""
+    fig, ax = plt.subplots(figsize=(3.4, 2.5), dpi=300)
+    x, w = np.arange(len(fmts)), 0.26
+    bars = [("boxed answers", box_share, STYLE["text"][0]), ("Critic template", share, "#9a9893"), ("accuracy", acc, INK)]
+    for j, (lab, vals, col) in enumerate(bars):
+        ys = [vals[f] for f in fmts]
+        kw = {}
+        if lab == "accuracy":
+            kw = {"yerr": np.array([[acc[f] - ci[f][0] for f in fmts], [ci[f][1] - acc[f] for f in fmts]]), "capsize": 2, "error_kw": {"lw": 0.8}}
+        ax.bar(x + (j - 1) * w, ys, w, color=col, label=lab, **kw)
+    ax.set_xticks(x, [CAUSAL_NAMES.get(f, f) for f in fmts])
+    ax.set_ylim(0, 1.05)
+    style_axes(ax, "", "", "share of 100 questions")
+    ax.tick_params(labelsize=6)
+    ax.xaxis.label.set_fontsize(6.5)
+    ax.yaxis.label.set_fontsize(6.5)
+    ax.legend(frameon=False, fontsize=6, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.13))
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"fig11_causal.{ext}", bbox_inches="tight")
+    plt.close(fig)
+
+
+def load_figure(out, label, ns, base, lrows, ceiling=None):
+    """fig12 (one ICML column): low-copy break-even goodput idle vs with the receiver loaded, per context length, against
+    the single-stream link rate when one was measured."""
+    fig, ax = plt.subplots(figsize=(3.4, 2.3), dpi=300)
+    x, w = np.arange(len(ns)), 0.34
+    for j, (lab, src, col) in enumerate([("receiver idle", base, "#9a9893"), (f"receiver loaded ({label})", lrows, STYLE["text"][0])]):
+        ys = [src[n]["lowcopy"] / 1e9 for n in ns]
+        ax.bar(x + (j - 0.5) * w, ys, w, color=col, label=lab)
+        for xi, yv in zip(x + (j - 0.5) * w, ys):
+            ax.annotate(f"{yv:.1f}", (xi, yv), xytext=(0, 2), textcoords="offset points", ha="center", fontsize=6, color=INK2)
+    if ceiling:  # in the legend: an in-plot label would sit on the bars
+        g, clab = ceiling
+        ax.axhline(g, color=INK2, linestyle=":", linewidth=1, label=f"{clab}: {g:.1f} Gbps")
+    ax.set_xticks(x, [ntok(n) + " tokens" for n in ns])
+    style_axes(ax, "", "", "break-even goodput (Gbps)")
+    ax.tick_params(labelsize=6)
+    ax.yaxis.label.set_fontsize(6.5)
+    ax.legend(frameon=False, fontsize=6, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.0))  # above the axes: no bar or label under it
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"fig12_receiver_load.{ext}", bbox_inches="tight")
+    plt.close(fig)
+
+
+def causal_section(md, recs, by, out=None):
     """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
     host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.
     Main outcome: boxed share and accuracy among boxed answers; standard accuracy second; each paired against kv_full
@@ -560,11 +613,12 @@ def causal_section(md, recs, by):
               "boxed under both).\n\n"
               "| format | n | boxed | boxed: lost/gained (p) | acc among boxed | acc among boxed: lost/gained (p) | acc (95% CI) | "
               "acc: lost/gained (p) | payload | positions kept | dropped |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    p_box, p_tmpl, share, box_share, kinds, drops = {}, {}, {}, {}, {}, {}
+    p_box, p_tmpl, share, box_share, kinds, drops, acc, ci = {}, {}, {}, {}, {}, {}, {}, {}
     for f in fmts:
         rs = [rb[(f, i)] for i in items]
         k = sum(r["correct"] for r in rs)
         lo, hi = ci95(k, len(rs))
+        acc[f], ci[f] = k / len(rs), (lo, hi)
         bx = [r for r in rs if boxed(r)]
         acc_boxed = f"{st.mean(r['correct'] for r in bx):.2f}" if bx else "-"
         box_share[f], share[f] = len(bx) / len(rs), st.mean(map(tmpl, rs))
@@ -621,6 +675,8 @@ def causal_section(md, recs, by):
     else:
         notes.append("Reproducibility vs the compute pass: skipped (no shared items, or a different model).")
     md.extend(f"\n{n}" for n in notes)
+    if out is not None:
+        causal_figure(out, fmts, box_share, share, acc, ci)
 
 
 def accuracy_audit(md, by, fmts, items):
@@ -1200,7 +1256,8 @@ def sustain_section(md, out, path, floor=10.0):
                   f"{st.median(after):.1f} Gbps from there to the end, vs {st.median(rates[:drop]):.1f} Gbps before it."
                   if drop else f"\nBelow {floor:g} Gbps from the first interval: median {st.median(rates):.1f} Gbps.")  # fmt: skip
     fig, ax = plt.subplots(figsize=(7.5, 2.8), dpi=200)
-    ax.stairs(rates, [iv[0][0]] + [e for _, e, _ in iv], color=STYLE["cost"][0], linewidth=2, label=f"iperf3, {k} TCP streams")
+    ax.stairs(rates, [iv[0][0]] + [e for _, e, _ in iv], baseline=None, color=STYLE["cost"][0], linewidth=2,
+              label=f"iperf3, {k} TCP streams")  # baseline=None: no edges down to 0 at the run's ends (no data there)
     ax.axhline(floor, color=INK2, linestyle=":", linewidth=1.2, label=f"{floor:g} Gbps")
     ax.set_ylim(0, max(rates) * 1.15)
     style_axes(ax, "Multi-stream goodput over time (does it hold, or is it burst credit?)", "time (s)", "goodput (Gbps)")
@@ -1210,7 +1267,7 @@ def sustain_section(md, out, path, floor=10.0):
     plt.close(fig)
 
 
-def load_section(md, rows, loaded, stress):
+def load_section(md, rows, loaded, stress, out=None, ceiling=None):
     """Receiver under load: handoff_bench --load next to kvnet.gpu_load (another Judger request in a loop on the same GPU)
     vs the unloaded rows, per context length; [2x model] = the break-even if re-prefill were simply twice as slow (the
     old modeled column), next to the measured one. Stressor throughput: its own log, inside each host's loaded window."""
@@ -1220,6 +1277,8 @@ def load_section(md, rows, loaded, stress):
         ns = sorted(set(lrows) & set(base))
         if not ns:
             continue
+        if out is not None and all(base[n]["lowcopy"] and lrows[n]["lowcopy"] and not math.isinf(base[n]["lowcopy"]) and not math.isinf(lrows[n]["lowcopy"]) for n in ns):
+            load_figure(out, label, ns, base, lrows, ceiling)
         md.append(f"\n## Receiver under load ({label}: kvnet.gpu_load on the same GPU, medians)\n\n"
                   "unloaded -> loaded (ratio). Break-even = goodput above which sending KV beats re-prefill; [2x model] = the "
                   "break-even if re-prefill were simply twice as slow, as the earlier modeled column assumed.\n\n"

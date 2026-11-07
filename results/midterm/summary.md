@@ -330,7 +330,7 @@ Cost model for a controller (least squares over the medians; n in tokens, k = 10
 
 Across 2 hosts (ip-172-31-90-38, ip-172-31-90-60), per-host re-prefill medians are within 8.7% of the pooled median at every context length.
 
-iperf3 a -> b, on the same netem setting as the hand-offs: iperf_run2_bw0_P1 4.92 Gbps (1 stream); iperf_run2_bw0_P8 22.12 Gbps (8 streams).
+iperf3 a -> b, on the same netem setting as the hand-offs: iperf_run2_bw0_P1 4.92 Gbps (1 stream); iperf_run2_bw0_P8 22.12 Gbps (8 streams); iperf_run2_bw1000_P1 0.98 Gbps (1 stream); iperf_run2_bw1000_P8 0.34 Gbps (8 streams).
 
 ## Where the codec's time goes (medians)
 
@@ -348,15 +348,32 @@ The agents' kv_full path step by step (encode: stack, GPU -> pageable host, tens
 
 ## Measured hand-offs across machines (medians)
 
-text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = kvnet.fastkv pack + one stream + unpack; striped = the same over 8 streams. a -> b on the netem-shaped link. Predicted = local bench medians + bwpass link model, the composition behind the break-even figure.
+text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = kvnet.fastkv pack + one stream + unpack; striped = the same over 8 streams. a -> b on the netem-shaped link. Predicted: text and kv = local bench medians + bwpass link model (the agents' transport); low-copy and striped = local pack + unpack + bwpass latency term + bytes / iperf3 goodput on that link (1 stream; striped on the unshaped link: 8 streams; striped on a shaped link: 1 stream, as netem's rate caps the aggregate).
 
-| link | tokens | text measured | text predicted | kv measured | kv predicted | low-copy measured | low-copy predicted | striped measured | striped goodput | fastest |
-|---|---|---|---|---|---|---|---|---|---|---|
-| unshaped, RTT 2 ms | 256 | 45 ms | 50 ms | 144 ms | 116 ms | 59 ms | 84 ms | 25 ms | 15.6 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 1024 | 163 ms | 164 ms | 570 ms | 583 ms | 229 ms | 324 ms | 87 ms | 19.3 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 4096 | 748 ms | 747 ms | 2278 ms | 2314 ms | 912 ms | 1284 ms | 323 ms | 21.9 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 16384 | 5042 ms | 5073 ms | 9126 ms | 9293 ms | 3646 ms | 5124 ms | 1338 ms | 20.6 Gbps | KV, low-copy, striped |
-| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 48 ms | 335 ms | 301 ms | 249 ms | 270 ms | 249 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 1024 | 162 ms | 161 ms | 1330 ms | 1333 ms | 987 ms | 1075 ms | 988 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 4096 | 747 ms | 744 ms | 5302 ms | 5324 ms | 3940 ms | 4293 ms | 3940 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 16384 | 5011 ms | 5071 ms | 21245 ms | 21340 ms | 15756 ms | 17171 ms | 15754 ms | 1.0 Gbps | text, receiver re-prefills |
+| link | tokens | text measured | text predicted | kv measured | kv predicted | low-copy measured | low-copy predicted | striped measured | striped predicted | striped goodput | fastest |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 256 | 45 ms | 50 ms | 144 ms | 116 ms | 59 ms | 62 ms | 25 ms | 24 ms | 15.6 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 1024 | 163 ms | 164 ms | 570 ms | 583 ms | 229 ms | 233 ms | 87 ms | 85 ms | 19.3 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 4096 | 748 ms | 747 ms | 2278 ms | 2314 ms | 912 ms | 920 ms | 323 ms | 326 ms | 21.9 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 16384 | 5042 ms | 5073 ms | 9126 ms | 9293 ms | 3646 ms | 3670 ms | 1338 ms | 1291 ms | 20.6 Gbps | KV, low-copy, striped |
+| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 48 ms | 335 ms | 301 ms | 249 ms | 250 ms | 249 ms | 250 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 1024 | 162 ms | 161 ms | 1330 ms | 1333 ms | 987 ms | 994 ms | 988 ms | 994 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 4096 | 747 ms | 744 ms | 5302 ms | 5324 ms | 3940 ms | 3972 ms | 3940 ms | 3972 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 16384 | 5011 ms | 5071 ms | 21245 ms | 21340 ms | 15756 ms | 15885 ms | 15754 ms | 15885 ms | 1.0 Gbps | text, receiver re-prefills |
+
+Prediction error |predicted - measured| / measured, worst over links at 1k-16k tokens: text 1%, agents' codec 2%, low-copy 2%, striped 4%.
+
+iperf3 with 8 streams on the 1000 Mbps, RTT 2 ms link measured 0.34 Gbps, below its 1-stream 0.98 Gbps; the striped hand-offs reached 0.99 Gbps there: treated as anomalous and not used.
+
+## Network share of end-to-end time (compute pass + bwpass link model, RTT 2 ms)
+
+Transport = encode + transfer + decode, mean per question; share = mean transport / mean end-to-end.
+
+| format | payload | 10 Mbps: transport of e2e | 100 Mbps: transport of e2e | 1000 Mbps: transport of e2e |
+|---|---|---|---|---|
+| text | 0.0 MB | 0.0 s of 74.1 s (0%) | 0.0 s of 74.1 s (0%) | 0.0 s of 74.1 s (0%) |
+| kv_full | 61.1 MB | 50.8 s of 74.4 s (68%) | 5.3 s of 28.9 s (18%) | 0.7 s of 24.3 s (3%) |
+| kv_int8 | 31.0 MB | 26.3 s of 50.7 s (52%) | 3.2 s of 27.5 s (12%) | 0.9 s of 25.2 s (4%) |
+| kv_int4 | 17.2 MB | 14.9 s of 40.5 s (37%) | 2.1 s of 27.7 s (7%) | 0.8 s of 26.4 s (3%) |
+| kv_topk | 15.4 MB | 12.8 s of 39.8 s (32%) | 1.4 s of 28.4 s (5%) | 0.2 s of 27.3 s (1%) |
+| kv_latent_only | 1.6 MB | 1.4 s of 31.9 s (4%) | 0.2 s of 30.8 s (1%) | 0.1 s of 30.6 s (0%) |

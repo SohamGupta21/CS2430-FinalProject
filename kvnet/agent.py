@@ -9,6 +9,11 @@ receiver: TCP -> codec -> Judger answers -> reply (answer + timings).
 
 Several --fmt values run in one pass; formats that need the same sender reasoning share one generation
 (e.g. --fmt chain_text chain_kv hands the Judger identical state two ways).
+
+--policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
+(--profile), this question's exact KV length, and the link (--link online: probed at connect, then updated from every
+transfer; --link given: the profile's bwpass fit at --bw_mbps/--rtt_ms). Its decision time counts in t_e2e.
+  uv run python -m kvnet.agent --role sender --policy cost --parity odd --max_samples 21 --out results/live.jsonl
 """
 
 import argparse
@@ -20,6 +25,7 @@ from pathlib import Path
 import torch
 
 from kvnet import codec, lm, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
+from kvnet import controller as ctl
 from data import load_gsm8k
 from methods import default_agents
 from models import ModelWrapper
@@ -78,6 +84,27 @@ def prefill(model, ids):
     return model.model(input_ids=ids, use_cache=True, logits_to_keep=1).past_key_values
 
 
+def latent_ctx_len(model, args, question):
+    """Length of the cache a latent format ships for this question: each sender agent's prompt tokens plus its latent
+    steps (generate_latent_batch adds exactly that). The controller needs it before the sender reasons."""
+    return sum(tokenize(model, args, latent_prompt(a.role, question, "", "latent_mas", args), think=True)[0].shape[-1] + args.latent_steps
+               for a in SENDERS)  # fmt: skip
+
+
+def probe_link(sock, link, target_s=0.05, max_bytes=32 << 20):
+    """Seed an OnlineLink at connect: one empty frame (latency), then 256 KB, 1 MB, 4 MB, ... until one transfer
+    takes target_s or reaches max_bytes (goodput). The receiver only acks probes. Returns seconds spent."""
+    t0 = time.perf_counter()
+    link.observe(0, transport.send(sock, {"fmt": "probe"}, b""))
+    n = 256 << 10
+    while True:
+        t = transport.send(sock, {"fmt": "probe"}, bytes(n))
+        if t >= target_s or n >= max_bytes:
+            link.seed(n, t)
+            return time.perf_counter() - t0
+        n *= 4
+
+
 def sender_message(model, args, question, fmt):
     """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*)."""
     if sender_mode(fmt) == "chain":
@@ -121,6 +148,8 @@ def serve(model, args, srv):
                 header, payload = transport.recv(conn)
             except ConnectionError:
                 return
+            if header.get("fmt") == "probe":  # controller link probe: transport.recv's ack is the whole reply
+                continue
             msg, t_decode = codec.decode(header, payload, model.device)
             t0 = time.perf_counter()
             if header["fmt"] == "chain_text":
@@ -133,14 +162,24 @@ def serve(model, args, srv):
             transport.send(conn, reply, b"")
 
 
-def run_sender(model, args, sock, items, done=frozenset()):
+def run_sender(model, args, sock, items, done=frozenset(), controller=None):
     """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
-    Formats with the same sender_mode share one generation (and its t_sender_gen)."""
+    Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
+    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate."""
     for i, item in items:
-        groups = {}
-        for f in args.fmt:
-            if (f, i) not in done:
-                groups.setdefault(sender_mode(f), []).append(f)
+        decision = None
+        if controller is not None:
+            if ("cost", i) in done:
+                continue
+            t0 = time.perf_counter()
+            fmt, decision = controller.choose(latent_ctx_len(model, args, item["question"]))
+            decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts + the choice itself
+            groups = {sender_mode(fmt): [fmt]}
+        else:
+            groups = {}
+            for f in args.fmt:
+                if (f, i) not in done:
+                    groups.setdefault(sender_mode(f), []).append(f)
         for fmts in groups.values():
             torch.manual_seed(args.seed)
             t0 = time.perf_counter()
@@ -148,10 +187,13 @@ def run_sender(model, args, sock, items, done=frozenset()):
             sync(model.device)
             t_sender_gen = time.perf_counter() - t0
             for fmt in fmts:
-                yield send_one(model, args, sock, i, item, fmt, msg, t_sender_gen)
+                rec = send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision)
+                if controller is not None:
+                    controller.observe(rec["payload_bytes"], rec["t_xfer"])
+                yield rec
 
 
-def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen):
+def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision=None):
     if isinstance(msg, tuple):  # chain_*: (ids, cache); chain_text ships the ids, chain_kv* the cache
         n_ctx, msg = msg[0].shape[-1], msg[0] if fmt == "chain_text" else msg[1]
     else:
@@ -160,14 +202,15 @@ def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen):
     t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
     reply = transport.recv(sock)[0]
     pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
+    t_decide = decision["t_decide"] if decision else 0.0
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": len(payload),
-        "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
+        "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
-        "t_e2e": t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
+        "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
         "correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"],
-        "answer": reply["answer"], "controller": None,
+        "answer": reply["answer"], "controller": decision,
     }  # fmt: skip
 
 
@@ -178,6 +221,14 @@ def parse_args(argv=None):
     p.add_argument("--bind", default="127.0.0.1", help="receiver: use 0.0.0.0 on AWS (security group limits peers)")
     p.add_argument("--port", type=int, default=5555)
     p.add_argument("--fmt", nargs="+", choices=codec.FORMATS, default=["kv_full"], help="one or more; see module doc")
+    p.add_argument("--policy", choices=["fixed", "cost"], default="fixed",
+                   help="fixed: every --fmt; cost: kvnet.controller picks one format per message (uses --profile)")
+    p.add_argument("--profile", default="profiles/qwen3-1.7b_t4.json", help="cost: python -m kvnet.controller fit output")
+    p.add_argument("--acc_tol", type=float, default=0.2, help="cost: allow formats within this of the best profiled accuracy")
+    p.add_argument("--link", choices=["online", "given"], default="online",
+                   help="cost: estimate the link from own transfers, or use the profile's bwpass fit at --bw_mbps/--rtt_ms")
+    p.add_argument("--parity", choices=["all", "even", "odd"], default="all",
+                   help="items to run (item 0 always, as warmup); odd = the half the profile did not see")
     p.add_argument("--model_name", default="Qwen/Qwen3-1.7B")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--dtype", choices=["float16", "bfloat16", "float32"], default=None,
@@ -215,15 +266,27 @@ def main():
         while True:  # one sender connection at a time; Ctrl-C to stop
             serve(model, args, srv)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    done = set()  # resume: skip (fmt, item) pairs already in --out
+    done = set()  # resume: skip (fmt, item) pairs already in --out; ("cost", item) for controller runs
     if Path(args.out).exists():
-        done = {(r["fmt"], r["item_id"]) for r in map(json.loads, open(args.out))}
-    items = islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples)
+        done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in map(json.loads, open(args.out))}
+    controller = None
+    if args.policy == "cost":
+        profile, link_model, _ = ctl.load_profile(args.profile)
+        if args.link == "given" and (args.bw_mbps, args.rtt_ms) not in link_model.fit:
+            raise SystemExit(f"--link given: profile has no link fit for bw={args.bw_mbps}, rtt={args.rtt_ms}")
+        link = ctl.OnlineLink() if args.link == "online" else link_model
+        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms)
+    keep = {"all": lambda i: True, "even": lambda i: i % 2 == 0, "odd": lambda i: i % 2 == 1}[args.parity]
+    items = ((i, it) for i, it in islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples) if i == 0 or keep(i))
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
-        for rec in run_sender(model, args, sock, items, done):
+        if controller is not None and args.link == "online":
+            controller.t_probe = probe_link(sock, controller.link)
+            print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
+        for rec in run_sender(model, args, sock, items, done, controller):
             f.write(json.dumps(rec) + "\n")
             f.flush()
-            print(f"item {rec['item_id']} {rec['fmt']} {rec['payload_bytes'] / 1e6:.1f} MB  "
+            picked = f" (cost, n_ctx pred {rec['controller']['n_ctx_pred']})" if rec["controller"] else ""
+            print(f"item {rec['item_id']} {rec['fmt']}{picked} {rec['payload_bytes'] / 1e6:.1f} MB  "
                   f"e2e {rec['t_e2e']:.1f}s (xfer {rec['t_xfer'] * 1000:.0f} ms)  correct={rec['correct']}")  # fmt: skip
 
 

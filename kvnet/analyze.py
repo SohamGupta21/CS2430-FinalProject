@@ -293,12 +293,17 @@ def main():
         extra = {m: breakeven([r for r in bench_all if r.get("model") == m and r.get("mode", "local") == "local"]) for m in others}
         extra = {m: r for m, r in extra.items() if r}
         top = max(link.fit, key=lambda k: link.goodput_mbps(*k))
-        ceilings = [(link.goodput_mbps(*top) / 1e3, f"testbed max single-stream goodput (RTT {top[1]:g} ms)")]
+        # bwpass sends through the agents' transport, whose receive side joins and copies every payload: its
+        # single-stream ceiling is that transport's, not the NIC's (iperf3 with 1 stream measures the NIC's)
+        ceilings = [(link.goodput_mbps(*top) / 1e3, f"agents' transport, 1 TCP stream (bwpass, RTT {top[1]:g} ms)")]
+        iperfs = [iperf_gbps(p) for p in args.iperf]
+        ceilings += [(g, "iperf3, 1 TCP stream (unshaped link)") for g, k in iperfs if k == 1]
         if striped := [r for r in links if r.get("bw_mbps") == 0 and "t_xfer_striped" in r]:
             n_max = max(r["n_tokens"] for r in striped)
             g = st.median(r["payload_bytes"] * 8 / r["t_xfer_striped"] for r in striped if r["n_tokens"] == n_max) / 1e9
             ceilings.append((g, f"low-copy KV over {striped[0]['stripes']} TCP streams (measured, unshaped)"))
-        ceilings += [(g, f"iperf3, {k} TCP streams (unshaped link)") for g, k in map(iperf_gbps, args.iperf) if k > 1]
+        else:  # no striped hand-offs measured: the multi-stream iperf3 run is the best multi-stream ceiling we have
+            ceilings += [(g, f"iperf3, {k} TCP streams (unshaped link)") for g, k in iperfs if k > 1]
         # a KV-of-text hand-off carries the sender prompts plus their writing; prompts = latent cache - latent steps
         ctx = [by[("text", i)]["n_ctx_tokens"] + by[("kv_full", i)]["n_ctx_tokens"] - N_SENDERS * by[("kv_full", i)]["latent_steps"] for i in items]
         breakeven_section(md, out, rows, local, ceilings, ctx, extra, model)

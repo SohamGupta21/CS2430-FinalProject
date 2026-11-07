@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the remaining midterm measurements in one session.
-#   scripts/midterm_pass.sh                          all steps, ~2 h (plan and estimate printed at start)
-#   STEPS="stress sustain" scripts/midterm_pass.sh   a subset, e.g. to rerun a step that failed
-#   env: STEPS="controller causal stress sustain"  CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts
-#        POLL=60 (seconds between checks on a detached job)
+# Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the remaining midterm measurements, in two phases
+# so the live controller decides with a profile refit on the causal pass's formats too:
+#   scripts/midterm_pass.sh                          phase 1: STEPS="causal stress sustain", ~105 min (plan printed)
+#   (laptop: aws.sh pull; controller fit ... --out profiles/<new>.json; commit it; aws.sh sync; exact commands are
+#    printed at the end of phase 1 and in the README)
+#   PROFILE=profiles/<new>.json STEPS=controller scripts/midterm_pass.sh      phase 2, ~20 min
+#   STEPS="stress sustain" scripts/midterm_pass.sh   any subset, e.g. to rerun a step that failed
+#   env: CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  POLL=60 (seconds between job checks)
+#        PROFILE, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
 # step; the exit status is nonzero if any step failed. Long jobs run detached on the hosts (their exit code lands in
@@ -18,7 +22,7 @@
 # 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
 # Then: scripts/aws.sh pull, and analyze with the new flags (README, "Reproducing the AWS experiments").
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
-STEPS=${STEPS:-"controller causal stress sustain"}
+STEPS=${STEPS:-"causal stress sustain"}
 CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts}
 RTT=2 POLL=${POLL:-60}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
@@ -185,3 +189,16 @@ if [[ ${#FAILED[@]} -gt 0 ]]; then
   exit 1
 fi
 echo "all steps done ($(now)); next: scripts/aws.sh pull"
+case " $STEPS " in
+  *" controller "*) ;;
+  *) cat <<'EOF'
+phase 2 (live controller with a profile refit on the causal pass too), from the laptop:
+  scripts/aws.sh pull
+  uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
+      results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4_causal.json
+  git add -f profiles/qwen3-1.7b_t4_causal.json results/aws && git commit -m "Profile refit with the causal pass"
+  scripts/aws.sh sync
+  PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass.sh
+EOF
+    ;;
+esac

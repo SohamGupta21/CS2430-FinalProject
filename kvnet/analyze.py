@@ -506,67 +506,114 @@ def mcnemar(b, c):  # exact two-sided McNemar test: binomial(b + c, 1/2) on the 
     return 1.0 if n == 0 else min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2**n)
 
 
+PLAN = re.compile(r"^\s*(#{1,6}\s*|\*\*)?\s*(refined plan|plan\b|planner|refiner|step\s*1\b|1\.\s)", re.M | re.I)
+UNBOXED = ("Critic template", "plan-style", "unfinished", "other")
+
+
+def unboxed_kind(answer):
+    """Why an answer has no \\boxed{}: it copied the Critic's template (anywhere); it never closed its thinking (hit the
+    token cap); after </think> it wrote a plan (Planner/Refiner-style headings or a step list) instead of an answer;
+    else other. Reasoning that ran out of tokens is 'unfinished', not 'plan-style', even if it numbers its steps."""
+    if CRITIC.search(answer):
+        return "Critic template"
+    if "</think>" not in answer:
+        return "unfinished"
+    return "plan-style" if PLAN.search(answer.split("</think>", 1)[1]) else "other"
+
+
 def causal_section(md, recs, by):
     """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
     host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.
-    Paired against kv_full from the same run, exact McNemar on correctness and on Critic-template use."""
+    Main outcome: boxed share and accuracy among boxed answers; standard accuracy second; each paired against kv_full
+    from the same run with an exact McNemar test (accuracy among boxed: on the items boxed under both formats).
+    Every unboxed answer is classified (unboxed_kind), so copying another agent's format shows up even if it is not
+    the Critic's."""
     rb = {(r["fmt"], r["item_id"]): r for r in recs}
     fmts = [f for f in ("kv_full", *DROP) if any(k[0] == f for k in rb)]
     if "kv_full" not in fmts or len(fmts) < 2:
         md.append("\n(--causal needs kv_full and at least one kv_drop_* format from the same run: section skipped)")
         return
     items = sorted({i for _, i in rb if all((f, i) in rb for f in fmts)})
+    boxed = lambda r: "\\boxed" in r["answer"]  # noqa: E731
     tmpl = lambda r: bool(CRITIC.search(r["answer"]))  # noqa: E731
     model = rb[("kv_full", items[0])]["model"]
+    full = [rb[("kv_full", i)] for i in items]
+
+    def paired(outcome, rs, base=full):  # "lost/gained (p)": kv_full yes and this format no / the reverse
+        lost = sum(outcome(a) and not outcome(b) for a, b in zip(base, rs))
+        gained = sum(outcome(b) and not outcome(a) for a, b in zip(base, rs))
+        return f"{lost}/{gained} (p = {mcnemar(lost, gained):.3g})", mcnemar(lost, gained)
+
     md.append(f"\n## Causal test: does the Critic's prompt make the Judger copy its template? ({len(items)} items, {short(model)})\n\n"
               "The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes "
               "the Critic's prompt span; kv_drop_planner (control) removes the Planner's except the first 4 attention-sink "
               "positions; kv_drop_prompts keeps only the sinks and the latent steps. Kept keys are re-rotated. All formats of an "
-              "item share one sender generation; lost/gained = kv_full right and this format wrong / the reverse; template "
-              "dropped/added likewise; p = exact McNemar.\n\n"
-              "| format | n | acc (95% CI) | boxed | acc among boxed | Critic template | payload | positions kept | dropped | "
-              "correct: lost/gained (p) | template: dropped/added (p) |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    full = [rb[("kv_full", i)] for i in items]
-    p_tmpl, share = {}, {}
+              "item share one sender generation. Main outcome: boxed share and accuracy among boxed answers; accuracy second. "
+              "lost/gained = kv_full yes and this format no / the reverse; p = exact McNemar (accuracy among boxed: on the items "
+              "boxed under both).\n\n"
+              "| format | n | boxed | boxed: lost/gained (p) | acc among boxed | acc among boxed: lost/gained (p) | acc (95% CI) | "
+              "acc: lost/gained (p) | payload | positions kept | dropped |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    p_box, p_tmpl, share, box_share, kinds, drops = {}, {}, {}, {}, {}, {}
     for f in fmts:
         rs = [rb[(f, i)] for i in items]
         k = sum(r["correct"] for r in rs)
         lo, hi = ci95(k, len(rs))
-        boxed = [r for r in rs if "\\boxed" in r["answer"]]
-        acc_boxed = f"{st.mean(r['correct'] for r in boxed):.2f}" if boxed else "-"
-        share[f] = st.mean(map(tmpl, rs))
+        bx = [r for r in rs if boxed(r)]
+        acc_boxed = f"{st.mean(r['correct'] for r in bx):.2f}" if bx else "-"
+        box_share[f], share[f] = len(bx) / len(rs), st.mean(map(tmpl, rs))
+        kinds[f] = [unboxed_kind(r["answer"]) for r in rs if not boxed(r)]
         kept = [r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
-        dropped = [r["n_ctx_tokens"] - r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
-        paired = ["-", "-"]
+        drops[f] = [r["n_ctx_tokens"] - r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
+        cells = ["-"] * 3
         if f != "kv_full":
-            lost = sum(a["correct"] and not b["correct"] for a, b in zip(full, rs))
-            gained = sum(b["correct"] and not a["correct"] for a, b in zip(full, rs))
-            t_drop = sum(tmpl(a) and not tmpl(b) for a, b in zip(full, rs))
-            t_add = sum(tmpl(b) and not tmpl(a) for a, b in zip(full, rs))
-            p_tmpl[f] = mcnemar(t_drop, t_add)
-            paired = [f"{lost}/{gained} (p = {mcnemar(lost, gained):.3g})", f"{t_drop}/{t_add} (p = {p_tmpl[f]:.3g})"]
-        md.append(f"| {f} | {len(rs)} | {k / len(rs):.2f} ({lo:.2f}-{hi:.2f}) | {len(boxed) / len(rs):.2f} | "
-                  f"{acc_boxed} | "
-                  f"{share[f]:.2f} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | "
-                  f"{st.median(kept) if kept else '-'} | {st.median(dropped) if dropped else '-'} | {paired[0]} | {paired[1]} |")  # fmt: skip
+            cells[0], p_box[f] = paired(boxed, rs)
+            both = [(a, b) for a, b in zip(full, rs) if boxed(a) and boxed(b)]
+            cells[1] = paired(lambda r: r["correct"], [b for _, b in both], [a for a, _ in both])[0] if both else "-"
+            cells[2] = paired(lambda r: r["correct"], rs)[0]
+            p_tmpl[f] = paired(tmpl, rs)[1]
+        md.append(f"| {f} | {len(rs)} | {box_share[f]:.2f} | {cells[0]} | {acc_boxed} | {cells[1]} | {k / len(rs):.2f} ({lo:.2f}-{hi:.2f}) | "
+                  f"{cells[2]} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | "
+                  f"{st.median(kept) if kept else '-'} | {st.median(drops[f]) if drops[f] else '-'} |")  # fmt: skip
 
-    crit, ctrl = p_tmpl.get("kv_drop_critic"), p_tmpl.get("kv_drop_planner")
+    md.append("\nWhy answers are unboxed: Critic template anywhere in the answer; unfinished = thinking never closed (token cap); "
+              "plan-style = after </think>, Planner/Refiner-style headings or a step list instead of an answer.\n\n"
+              f"| format | unboxed | {' | '.join(UNBOXED)} | Critic template, all answers | template: dropped/added (p) |\n"
+              f"|---|---|{'---|' * len(UNBOXED)}---|---|")  # fmt: skip
+    for f in fmts:
+        counts = " | ".join(str(kinds[f].count(c)) for c in UNBOXED)
+        tm = "-" if f == "kv_full" else paired(tmpl, [rb[(f, i)] for i in items])[0]
+        md.append(f"| {f} | {len(kinds[f])} | {counts} | {share[f]:.2f} | {tm} |")
+
+    notes = []
+    if "kv_drop_critic" in drops and "kv_drop_planner" in drops and drops["kv_drop_critic"] and drops["kv_drop_planner"]:
+        dc, dp = st.median(drops["kv_drop_critic"]), st.median(drops["kv_drop_planner"])
+        notes.append(f"The control is not size-matched: kv_drop_critic drops a median {dc:.0f} positions, kv_drop_planner {dp:.0f} "
+                     f"({dc / dp:.2f}x); a pure size effect would show up in both, scaled.")  # fmt: skip
+    if "kv_drop_critic" in kinds:
+        pc, pf = kinds["kv_drop_critic"].count("plan-style"), kinds["kv_full"].count("plan-style")
+        notes.append(f"After kv_drop_critic the Judger falls back to plan-style output: {pc} of its {len(kinds['kv_drop_critic'])} unboxed "
+                     f"answers (kv_full: {pf}). It copies another agent's format instead of the Critic's." if pc > pf else
+                     f"No fallback to plan-style output after kv_drop_critic: {pc} plan-style unboxed answers (kv_full: {pf}).")  # fmt: skip
+    crit, ctrl = p_box.get("kv_drop_critic"), p_box.get("kv_drop_planner")
     if crit is not None and ctrl is not None:
-        moved = lambda f: f"{share['kv_full']:.0%} -> {share[f]:.0%}, p = {p_tmpl[f]:.3g}"  # noqa: E731
+        moved = lambda f, x, pv: f"{x['kv_full']:.0%} -> {x[f]:.0%}, p = {pv[f]:.3g}"  # noqa: E731
         verdict = {(True, False): "consistent with the Critic's prompt causing the copying",
                    (True, True): "the effect is not specific to the Critic's prompt",
                    (False, False): "no evidence here that the Critic's prompt causes it",
                    (False, True): "only the control changes it, so the Critic's prompt is not supported as the cause"}[(crit < 0.05, ctrl < 0.05)]  # fmt: skip
-        md.append(f"\nCritic-template share, kv_full -> drop: Critic's prompt {moved('kv_drop_critic')}; Planner's prompt "
-                  f"(control) {moved('kv_drop_planner')}. At p < 0.05: {verdict}.")  # fmt: skip
+        notes.append(f"Boxed share, kv_full -> drop: Critic's prompt {moved('kv_drop_critic', box_share, p_box)}; Planner's prompt "
+                     f"(control) {moved('kv_drop_planner', box_share, p_box)}. Critic-template share: "
+                     f"{moved('kv_drop_critic', share, p_tmpl)} vs {moved('kv_drop_planner', share, p_tmpl)}. At p < 0.05 on the "
+                     f"boxed share: {verdict}.")  # fmt: skip
     mid = [i for i in items if ("kv_full", i) in by]
     if mid and by[("kv_full", mid[0])]["model"] == model:
         same = sum(rb[("kv_full", i)]["answer"] == by[("kv_full", i)]["answer"] for i in mid)
         pred = sum(rb[("kv_full", i)]["pred"] == by[("kv_full", i)]["pred"] for i in mid)
-        md.append(f"\nReproducibility: this run's kv_full vs the compute pass's kv_full on the same {len(mid)} items: identical "
-                  f"answer on {same}, same final answer on {pred}.")  # fmt: skip
+        notes.append(f"Reproducibility: this run's kv_full vs the compute pass's kv_full on the same {len(mid)} items: identical "
+                     f"answer on {same}, same final answer on {pred}.")  # fmt: skip
     else:
-        md.append("\nReproducibility vs the compute pass: skipped (no shared items, or a different model).")
+        notes.append("Reproducibility vs the compute pass: skipped (no shared items, or a different model).")
+    md.extend(f"\n{n}" for n in notes)
 
 
 def accuracy_audit(md, by, fmts, items):

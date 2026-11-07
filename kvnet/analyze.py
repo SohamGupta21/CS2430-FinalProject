@@ -10,6 +10,7 @@ machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf
 --causal (a kv_full + kv_drop_* pass) adds the causal test of Critic-template copying; keep those records out of
 --compute, which would change the figures and every section above. Bench rows with a "load" label (handoff_bench
 --load, next to kvnet.gpu_load) feed only the receiver-under-load section; --stress adds the stressor's throughput.
+--sustain (iperf3 -t 300 -i 10 -J) adds whether the multi-stream rate holds or was burst credit (fig9).
 """
 
 import argparse
@@ -103,6 +104,7 @@ def main():
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
     p.add_argument("--causal", nargs="*", default=[], help="compute_pass.sh outputs of kv_full,kv_drop_* (one comma group)")
     p.add_argument("--stress", nargs="*", default=[], help="kvnet.gpu_load throughput logs (receiver-under-load section)")
+    p.add_argument("--sustain", default=None, help="iperf3 -P 8 -t 300 -i 10 -J output: does the multi-stream rate hold?")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -336,7 +338,11 @@ def main():
     if args.live:
         controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof)
 
-    # 14. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
+    # 14. sustained multi-stream bandwidth: EC2 "up to" rates can be burst credit
+    if args.sustain:
+        sustain_section(md, out, args.sustain)
+
+    # 15. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
     if args.causal:
         causal_section(md, [r for r in load_jsonl(*args.causal) if r["item_id"] > 0], by)
 
@@ -1022,6 +1028,36 @@ def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
     fig.suptitle("Modeled: per-message choice vs fixed paths across link goodput", x=0.02, ha="left", fontsize=10, fontweight="bold", color=INK)
     fig.tight_layout()
     fig.savefig(out / "fig8_per_message_sweep.png", bbox_inches="tight")  # tight: the legend sits below the panels
+    plt.close(fig)
+
+
+def sustain_section(md, out, path, floor=10.0):
+    """g4dn.xlarge is rated "up to 25 Gbps": the ~20 Gbps striped result may ride on burst credits. Per-interval rate of
+    a long multi-stream iperf3 run; the first interval below `floor` Gbps, if any, and the rate after it (fig9)."""
+    d = json.load(open(path))
+    iv = [(x["sum"]["start"], x["sum"]["end"], x["sum"]["bits_per_second"] / 1e9) for x in d["intervals"]]
+    if not iv:
+        return
+    rates, dur, k = [g for *_, g in iv], iv[-1][1], d["start"]["test_start"]["num_streams"]
+    md.append(f"\n## Sustained bandwidth ({Path(path).stem}: iperf3 a -> b, {k} streams, {dur:.0f} s)\n\n"
+              f"Per {iv[0][1] - iv[0][0]:.0f} s interval: min {min(rates):.1f} / median {st.median(rates):.1f} / max {max(rates):.1f} Gbps "
+              f"(whole run {d['end']['sum_received']['bits_per_second'] / 1e9:.1f} Gbps).")  # fmt: skip
+    drop = next((j for j, g in enumerate(rates) if g < floor), None)
+    if drop is None:
+        md.append(f"\nSustained for {dur / 60:.1f} min at a median {st.median(rates):.1f} Gbps, never below {floor:g} Gbps.")
+    else:
+        after = rates[drop:]
+        md.append(f"\nFirst interval below {floor:g} Gbps starts at t = {iv[drop][0]:.0f} s ({rates[drop]:.1f} Gbps); median "
+                  f"{st.median(after):.1f} Gbps from there to the end, vs {st.median(rates[:drop]):.1f} Gbps before it."
+                  if drop else f"\nBelow {floor:g} Gbps from the first interval: median {st.median(rates):.1f} Gbps.")  # fmt: skip
+    fig, ax = plt.subplots(figsize=(7.5, 2.8), dpi=200)
+    ax.stairs(rates, [iv[0][0]] + [e for _, e, _ in iv], color=STYLE["cost"][0], linewidth=2, label=f"iperf3, {k} TCP streams")
+    ax.axhline(floor, color=INK2, linestyle=":", linewidth=1.2, label=f"{floor:g} Gbps")
+    ax.set_ylim(0, max(rates) * 1.15)
+    style_axes(ax, "Multi-stream goodput over time (does it hold, or is it burst credit?)", "time (s)", "goodput (Gbps)")
+    ax.legend(frameon=False, fontsize=8, loc="lower left")
+    fig.tight_layout()
+    fig.savefig(out / "fig9_sustained_bandwidth.png")
     plt.close(fig)
 
 

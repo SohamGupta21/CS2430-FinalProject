@@ -21,6 +21,10 @@ Causal test of the Judger copying the Critic's answer template. The sender's lat
 kv_drop_critic   the Critic's prompt span removed.
 kv_drop_planner  control: the Planner's prompt span removed except its first N_SINK positions (the attention sinks).
 kv_drop_prompts  every prompt span removed except those first N_SINK positions: sinks + all agents' latent steps.
+
+Long-context QA (kvnet.longqa; the sender read a document): notes = utf-8 text; doc_text = the sender's prompt token
+ids (receiver re-prefills); doc_kv = their cache, as kv_full; doc_kv_noinstr = doc_kv without the sender's
+instruction span [N_SINK, prompt_lens[0]), keys re-rotated.
 """
 
 import math
@@ -33,9 +37,11 @@ from transformers import DynamicCache
 from kvnet.transport import MAX_PAYLOAD
 
 DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts")
-BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP)
-FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in ("text", "chain_text"))
-KV_OF_TEXT = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8"}  # cache of written text, same KV codecs
+DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr")
+TEXT, IDS = ("text", "notes"), ("chain_text", "doc_text")  # utf-8 strings; token ids the receiver re-prefills
+BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP, *DOC)
+FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in TEXT + IDS)
+KV_OF_TEXT = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8", "doc_kv": "kv_full", "doc_kv_noinstr": "kv_full"}  # same KV codecs
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along head_dim (None = whole head)
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
@@ -44,13 +50,13 @@ N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW posit
 def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None, prompt_lens=None):
     """msg: str for text, token ids (1, T) for chain_text, DynamicCache or legacy ((k, v), ...) for kv_*/chain_kv*.
     rope_theta: model.config.rope_theta, needed by kv_latent_only/kv_topk/kv_drop_* (None skips re-rotation).
-    prompt_lens: the sender agents' prompt lengths, needed by kv_drop_*.
+    prompt_lens: the sender agents' prompt lengths (kv_drop_*), or [instruction length] (doc_kv_noinstr).
     Returns (header, payload, t_encode seconds)."""
     t0 = time.perf_counter()
     base = _base(fmt)
-    if base == "text":
+    if base in TEXT:
         header, payload = {"fmt": fmt}, msg.encode()
-    elif base == "chain_text":
+    elif base in IDS:
         header, payload = {"fmt": fmt}, _bytes(msg.to(torch.int32).cpu())
     else:
         base = KV_OF_TEXT.get(base, base)
@@ -70,17 +76,16 @@ def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_l
     """The (L, 2, B, H, T', D) host tensor a KV format ships, before serialization: the cache stacked and copied to the
     host, then the format's positions kept and their keys re-rotated (kv_latent_only, kv_topk, kv_drop_*). encode
     serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead."""
-    base = _base(fmt)
-    base = KV_OF_TEXT.get(base, base)
+    name = _base(fmt)
     layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
     kv = torch.stack([torch.stack(layer) for layer in layers]).cpu()  # (L, 2, B, H, T, D)
     T = kv.shape[-2]
-    if base == "kv_latent_only" and N_SINK + latent_steps < T:
+    if name == "kv_latent_only" and N_SINK + latent_steps < T:
         kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)
-    elif base == "kv_topk":
+    elif name == "kv_topk":
         kv = _topk(kv, keep_ratio, rope_theta)
-    elif base in DROP:
-        kv = _compact(kv, drop_keep(base, T, prompt_lens, latent_steps), rope_theta)
+    elif name in DROP or name == "doc_kv_noinstr":
+        kv = _compact(kv, drop_keep(name, T, prompt_lens, latent_steps), rope_theta)
     return kv
 
 
@@ -93,9 +98,9 @@ def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
         if not 0 <= zstandard.frame_content_size(payload) <= MAX_PAYLOAD:
             raise ValueError("zstd frame size missing or too large")
         payload = zstandard.ZstdDecompressor().decompress(payload)
-    if base == "text":
+    if base in TEXT:
         return payload.decode(), time.perf_counter() - t0
-    if base == "chain_text":
+    if base in IDS:
         if not payload or len(payload) % 4:
             raise ValueError(f"bad token-id payload: {len(payload)} bytes")
         ids = torch.frombuffer(bytearray(payload), dtype=torch.int32).long().reshape(1, -1)
@@ -164,10 +169,15 @@ def _topk(kv, keep_ratio, rope_theta):
 
 
 def drop_keep(fmt, T, prompt_lens, latent_steps):
-    """Positions (sorted) a kv_drop_* format keeps of a T-position sender cache laid out as, per agent,
-    [prompt_i: prompt_lens[i] tokens][latent_steps positions]. Raises on a missing or mismatched layout."""
+    """Positions (sorted) a drop format keeps of a T-position sender cache. kv_drop_*: laid out as, per agent,
+    [prompt_i: prompt_lens[i] tokens][latent_steps positions]; doc_kv_noinstr: [instruction: prompt_lens[0]][rest].
+    Raises on a missing or mismatched layout."""
     if prompt_lens is None:
-        raise ValueError(f"{fmt} needs prompt_lens, the sender agents' prompt lengths")
+        raise ValueError(f"{fmt} needs prompt_lens, the sender's prompt layout")
+    if fmt == "doc_kv_noinstr":
+        if not N_SINK < prompt_lens[0] < T:
+            raise ValueError(f"{fmt}: instruction length {prompt_lens[0]} outside ({N_SINK}, {T})")
+        return torch.cat([torch.arange(N_SINK), torch.arange(prompt_lens[0], T)])
     if sum(prompt_lens) + len(prompt_lens) * latent_steps != T:
         raise ValueError(f"{fmt}: prompt_lens {list(prompt_lens)} + {len(prompt_lens)} x {latent_steps} latent steps != cache length {T}")
     starts = [sum(prompt_lens[:i]) + i * latent_steps for i in range(len(prompt_lens))]

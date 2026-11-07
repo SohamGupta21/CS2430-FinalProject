@@ -13,14 +13,15 @@ def roundtrip(msg, fmt):
 
 
 def test_codec():
-    assert roundtrip("héllo 42", "text") == "héllo 42"
+    assert roundtrip("héllo 42", "text") == "héllo 42" and roundtrip("notes: x", "notes") == "notes: x"
     ids = torch.randint(0, 151_936, (1, 50))
-    assert torch.equal(roundtrip(ids, "chain_text"), ids)
+    assert torch.equal(roundtrip(ids, "chain_text"), ids) and torch.equal(roundtrip(ids, "doc_text"), ids)
     for dtype in (torch.bfloat16, torch.float32):
         layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
         full = torch.stack([torch.stack(layer) for layer in layers]).float()
         for fmt in codec.FORMATS[1:]:
-            if fmt == "chain_text" or fmt.removesuffix("+zstd") in codec.DROP:  # DROP: test_drop_spans
+            name = fmt.removesuffix("+zstd")
+            if name in codec.TEXT + codec.IDS or name in codec.DROP or name == "doc_kv_noinstr":  # drops: test_drop_spans
                 continue
             header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
             out = codec.decode(header, payload)[0].to_legacy_cache()
@@ -54,9 +55,11 @@ def test_drop_spans():
     v = torch.arange(T, dtype=torch.float32).view(1, 1, 1, T, 1).expand(2, 1, 2, T, 8).contiguous()
     cache = lambda: DynamicCache.from_legacy_cache(tuple((k[i], v[i]) for i in range(2)))  # noqa: E731
     want = {"kv_drop_critic": [*range(10), *range(15, 27)], "kv_drop_planner": [*range(4), *range(7, 27)],
-            "kv_drop_prompts": [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 24, 25, 26]}  # fmt: skip
+            "kv_drop_prompts": [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 24, 25, 26],
+            "doc_kv_noinstr": [*range(4), *range(9, 27)]}  # instruction span [0, 9): sinks kept  # fmt: skip
     for fmt, keep in want.items():
-        header, payload, _ = codec.encode(cache(), fmt, steps, rope_theta=theta, prompt_lens=lens)
+        layout = [9] if fmt == "doc_kv_noinstr" else lens
+        header, payload, _ = codec.encode(cache(), fmt, steps, rope_theta=theta, prompt_lens=layout)
         got = torch.stack([torch.stack(layer) for layer in codec.decode(header, payload)[0].to_legacy_cache()])
         keep = torch.tensor(keep)
         assert torch.equal(got[:, 1, ..., 0], keep.float().expand_as(got[:, 1, ..., 0])), fmt

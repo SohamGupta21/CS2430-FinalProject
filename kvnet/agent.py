@@ -15,6 +15,9 @@ Several --fmt values run in one pass; formats that need the same sender reasonin
 formats keep the codec path, and so does the default --transport codec (every earlier result). The receiver reads
 every frame with fastkv.recv_frame, which handles both. Rows record the transport and stripes each message used.
 
+--task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr): the
+sender reads a document plus the question, the receiver gets only the question and the hand-off.
+
 --policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
 (--profile), this question's exact KV length, and the link (--link online: probed at connect, then updated from every
 transfer; --link given: the profile's bwpass fit at --bw_mbps/--rtt_ms). Its decision time counts in t_e2e.
@@ -29,7 +32,7 @@ from pathlib import Path
 
 import torch
 
-from kvnet import codec, fastkv, lm, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
+from kvnet import codec, fastkv, lm, longqa, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
 from kvnet import controller as ctl
 from data import load_gsm8k
 from methods import default_agents
@@ -39,7 +42,7 @@ from prompts import build_agent_messages_sequential_text_mas as text_prompt
 from utils import extract_gsm8k_answer, normalize_answer
 
 *SENDERS, JUDGER = default_agents()  # Planner, Critic, Refiner | Judger
-FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP)  # fp16 KV: fastkv under --transport fast
+FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP, "doc_kv", "doc_kv_noinstr")  # fp16 KV: fastkv under --transport fast
 
 
 def sync(device):
@@ -56,7 +59,12 @@ def tokenize(model, args, messages, think):
 
 
 def sender_mode(fmt):
-    """Which sender reasoning a format ships: written text (text_mas), latent steps (latent_mas), or KV-of-text."""
+    """Which sender reasoning a format ships: written text (text_mas), latent steps (latent_mas), KV-of-text, or for
+    --task longqa the read document (doc_*) or notes written about it."""
+    if fmt in ("doc_text", "doc_kv", "doc_kv_noinstr"):
+        return "doc"
+    if fmt == "notes":
+        return "notes"
     return "text" if fmt == "text" else "chain" if fmt.startswith("chain_") else "latent"
 
 
@@ -90,6 +98,17 @@ def prefill(model, ids):
     return model.model(input_ids=ids, use_cache=True, logits_to_keep=1).past_key_values
 
 
+@torch.no_grad()
+def doc_message(model, args, item, mode):
+    """--task longqa sender: read the document, i.e. prefill instruction + document + question. doc: returns (ids, cache,
+    [instruction length]), the cache a by-product of reading; notes: goes on to write notes and returns them."""
+    ids, instr = longqa.sender_ids(model.tokenizer, item, notes=mode == "notes")
+    ids = ids.to(model.device)
+    if mode == "notes":
+        return longqa.generate(model, ids, None, args.notes_tokens)
+    return ids, prefill(model, ids), [instr]
+
+
 def latent_prompt_lens(model, args, question):
     """Each sender agent's prompt length (Planner, Critic, Refiner): in the latent cache, agent i spans [prompt_i]
     [latent_steps positions] (generate_latent_batch adds exactly that). codec's kv_drop_* formats need these."""
@@ -120,7 +139,7 @@ class Wire:
         a = self.args
         if self.fast and fmt in FAST_FMTS:
             t0 = time.perf_counter()
-            if fmt in ("kv_full", "chain_kv"):  # the cache as is: GPU layers straight into the pinned buffer
+            if fmt in ("kv_full", "chain_kv", "doc_kv"):  # the cache as is: GPU layers straight into the pinned buffer
                 layers = msg
             else:  # the codec's position selection and re-rotation, then the same pinned buffer
                 kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens)
@@ -159,8 +178,11 @@ def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
         n *= 4
 
 
-def sender_message(model, args, question, fmt):
-    """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*)."""
+def sender_message(model, args, question, fmt, item=None):
+    """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*); with
+    --task longqa (item = the document item), notes str or (ids, DynamicCache, layout) (doc_*)."""
+    if sender_mode(fmt) in ("doc", "notes"):
+        return doc_message(model, args, item, sender_mode(fmt))
     if sender_mode(fmt) == "chain":
         return chain_message(model, args, question)
     if fmt == "text":
@@ -213,11 +235,14 @@ def serve(model, args, srv):
                 else:
                     msg, t_decode = codec.decode(header, payload, model.device)
                 t0 = time.perf_counter()
-                if header.get("wire_fmt", header["fmt"]) == "chain_text":
+                if header.get("wire_fmt", header["fmt"]) in codec.IDS:  # chain_text, doc_text: rebuild the cache
                     msg = prefill(model, msg)
                     sync(model.device)
                 t_prefill = time.perf_counter() - t0
-                answer = judge(model, args, header["question"], msg)
+                if header.get("task") == "longqa":
+                    answer = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64))
+                else:
+                    answer = judge(model, args, header["question"], msg)
                 sync(model.device)
                 reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": time.perf_counter() - t0}
                 transport.send(conn, reply, b"")
@@ -249,7 +274,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
         for fmts in groups.values():
             torch.manual_seed(args.seed)
             t0 = time.perf_counter()
-            msg = sender_message(model, args, item["question"], fmts[0])
+            msg = sender_message(model, args, item["question"], fmts[0], item)
             sync(model.device)
             t_sender_gen = time.perf_counter() - t0
             for fmt in fmts:
@@ -260,14 +285,25 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
 
 
 def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
-    if isinstance(msg, tuple):  # chain_*: (ids, cache); chain_text ships the ids, chain_kv* the cache
-        n_ctx, msg = msg[0].shape[-1], msg[0] if fmt == "chain_text" else msg[1]
+    lens = latent_prompt_lens(model, args, item["question"]) if fmt.removesuffix("+zstd") in codec.DROP else None
+    if isinstance(msg, tuple):  # chain_* / doc_*: (ids, cache[, layout]); *_text ships the ids, the rest the cache
+        lens = msg[2] if len(msg) > 2 else lens
+        n_ctx, msg = msg[0].shape[-1], msg[0] if fmt in codec.IDS else msg[1]
     else:
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-    lens = latent_prompt_lens(model, args, item["question"]) if fmt.removesuffix("+zstd") in codec.DROP else None
-    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, {"question": item["question"]}, lens)
+    extra = {"question": item["question"]}
+    if args.task == "longqa":
+        extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens}
+    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, extra, lens)
     reply = transport.recv(wire.sock)[0]
-    pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
+    if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
+        f1, em = longqa.score(reply["answer"], item["answers"])
+        n_ctx = header["shape"][-2] if "shape" in header else n_ctx
+        grade = {"correct": em == 1.0, "f1": f1, "em": em, "pred": reply["answer"], "gold": item["answers"],
+                 "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"]}  # fmt: skip
+    else:
+        pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
+        grade = {"correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"]}
     t_decide = decision["t_decide"] if decision else 0.0
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
@@ -276,8 +312,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
-        "correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"],
-        "answer": reply["answer"], "controller": decision,
+        **grade, "answer": reply["answer"], "controller": decision,
     }  # fmt: skip
 
 
@@ -299,6 +334,10 @@ def parse_args(argv=None):
                    help="cost: estimate the link from own transfers, or use the profile's bwpass fit at --bw_mbps/--rtt_ms")
     p.add_argument("--parity", choices=["all", "even", "odd"], default="all",
                    help="items to run (item 0 always, as warmup); odd = the half the profile did not see")
+    p.add_argument("--task", choices=["gsm8k", "longqa"], default="gsm8k", help="longqa: kvnet.longqa (formats notes, doc_*)")
+    p.add_argument("--doc_tokens", type=int, nargs=2, default=[1000, 16000], help="longqa: document length range, tokens")
+    p.add_argument("--notes_tokens", type=int, default=256, help="longqa notes: tokens the sender may write")
+    p.add_argument("--answer_tokens", type=int, default=64, help="longqa: receiver answer cap (LongBench's for this task)")
     p.add_argument("--model_name", default="Qwen/Qwen3-1.7B")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--dtype", choices=["float16", "bfloat16", "float32"], default=None,
@@ -318,7 +357,7 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
     # fields LatentMAS prompts/methods read
-    args.task, args.prompt, args.text_mas_context_length, args.latent_space_realign = "gsm8k", "sequential", -1, False
+    args.prompt, args.text_mas_context_length, args.latent_space_realign = "sequential", -1, False
     return args
 
 
@@ -348,7 +387,8 @@ def main():
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
         controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref)
     keep = {"all": lambda i: True, "even": lambda i: i % 2 == 0, "odd": lambda i: i % 2 == 1}[args.parity]
-    items = ((i, it) for i, it in islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples) if i == 0 or keep(i))
+    data = longqa.load(model.tokenizer, *args.doc_tokens) if args.task == "longqa" else load_gsm8k(split="test")
+    items = ((i, it) for i, it in islice(enumerate(data), args.first, args.max_samples) if i == 0 or keep(i))
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
         wire = Wire(sock, args)
         if controller is not None and args.link == "online":

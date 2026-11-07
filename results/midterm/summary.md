@@ -286,44 +286,77 @@ Without \boxed{} the grader takes the last number in the answer.
 | kv_topk | 0.88 | 0.96 | 0.92 | 0.00 | 0/4 |
 | kv_latent_only | 0.85 | 0.90 | 0.94 | 0.00 | 0/10 |
 
-## Send state vs recompute, per context length (256-16384 tokens, medians)
+## Send state vs recompute, per context length (256-16384 tokens, medians, Qwen3-1.7B)
 
-Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: testbed max single-stream goodput (RTT 2 ms) 3.3 Gbps.
+Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: agents' transport, 1 TCP stream (bwpass, RTT 2 ms) 3.3 Gbps; iperf3, 1 TCP stream (unshaped link) 4.9 Gbps; low-copy KV over 8 TCP streams (measured, unshaped) 20.6 Gbps.
 
-| tokens | KV fp16 | re-prefill P | codec E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | pinned | zero-copy | int8 | receiver 2x slower |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 256 | 29 MB | 43 ms | 34 ms | 9 ms | 15 MB | 54 ms | 0.0127 | 26.8 Gbps | 7.0 Gbps | 5.5 Gbps | never | 4.6 Gbps |
-| 512 | 59 MB | 78 ms | 147 ms | 18 ms | 30 MB | 97 ms | 0.0130 | never | 7.9 Gbps | 6.1 Gbps | never | 58.8 Gbps |
-| 1024 | 117 MB | 160 ms | 293 ms | 37 ms | 60 MB | 262 ms | 0.0133 | never | 7.6 Gbps | 5.9 Gbps | never | 34.3 Gbps |
-| 2048 | 235 MB | 338 ms | 580 ms | 73 ms | 119 MB | 522 ms | 0.0134 | never | 7.1 Gbps | 5.6 Gbps | never | 19.6 Gbps |
-| 4096 | 470 MB | 751 ms | 1161 ms | 146 ms | 239 MB | 1035 ms | 0.0137 | never | 6.2 Gbps | 5.0 Gbps | never | 11.1 Gbps |
-| 8192 | 940 MB | 1790 ms | 2336 ms | 292 ms | 477 MB | 2079 ms | 0.0137 | never | 5.0 Gbps | 4.2 Gbps | never | 6.0 Gbps |
-| 16384 | 1879 MB | 5036 ms | 4682 ms | 584 ms | 954 MB | 4176 ms | 0.0137 | 42.4 Gbps | 3.4 Gbps | 3.0 Gbps | 8.9 Gbps | 2.8 Gbps |
+| tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | low-copy | pinned | zero-copy | int8 | receiver 2x slower |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 256 | 29 MB | 47 ms | 42 ms | 10 ms | 9 ms | 15 MB | 28 ms | 0.0127 | 46.6 Gbps | 6.4 Gbps | 6.3 Gbps | 5.0 Gbps | 6.3 Gbps | 4.6 Gbps |
+| 512 | 59 MB | 78 ms | 81 ms | 19 ms | 18 ms | 30 MB | 63 ms | 0.0130 | never | 8.0 Gbps | 7.9 Gbps | 6.0 Gbps | 15.9 Gbps | 6.3 Gbps |
+| 1024 | 117 MB | 160 ms | 297 ms | 38 ms | 37 ms | 60 MB | 247 ms | 0.0133 | never | 7.7 Gbps | 7.6 Gbps | 5.9 Gbps | never | 42.1 Gbps |
+| 2048 | 235 MB | 335 ms | 590 ms | 76 ms | 73 ms | 119 MB | 529 ms | 0.0134 | never | 7.3 Gbps | 7.2 Gbps | 5.6 Gbps | never | 23.6 Gbps |
+| 4096 | 470 MB | 743 ms | 1183 ms | 152 ms | 146 ms | 239 MB | 1050 ms | 0.0137 | never | 6.4 Gbps | 6.3 Gbps | 5.1 Gbps | never | 12.4 Gbps |
+| 8192 | 940 MB | 1785 ms | 2379 ms | 304 ms | 292 ms | 477 MB | 2110 ms | 0.0137 | never | 5.1 Gbps | 5.0 Gbps | 4.2 Gbps | never | 6.3 Gbps |
+| 16384 | 1879 MB | 5069 ms | 4777 ms | 608 ms | 579 ms | 954 MB | 4268 ms | 0.0137 | 51.5 Gbps | 3.4 Gbps | 3.3 Gbps | 3.0 Gbps | 9.5 Gbps | 2.8 Gbps |
 
-Where sending KV wins (break-even at or below a ceiling), out of 7 context lengths:
+Qwen3-4B, same method (the agents run Qwen3-1.7B):
 
-| path | 3.3 Gbps ceiling |
-|---|---|
-| fp16 KV via host memory (measured codec) | none |
-| fp16 KV, pinned PCIe copies only | none |
-| fp16 KV, zero-copy bound | n >= 16384 (1/7) |
-| int8 KV quantized on GPU (timing only) | none |
+| tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | break-even: codec | low-copy | zero-copy |
+|---|---|---|---|---|---|---|---|
+| 256 | 38 MB | 96 ms | 67 ms | 13 ms | 10.4 Gbps | 3.6 Gbps | 3.2 Gbps |
+| 512 | 75 MB | 183 ms | 194 ms | 25 ms | never | 3.8 Gbps | 3.3 Gbps |
+| 1024 | 151 MB | 368 ms | 385 ms | 49 ms | never | 3.8 Gbps | 3.3 Gbps |
+| 2048 | 302 MB | 775 ms | 772 ms | 97 ms | 837.9 Gbps | 3.6 Gbps | 3.1 Gbps |
+| 4096 | 604 MB | 1779 ms | 1532 ms | 194 ms | 19.6 Gbps | 3.0 Gbps | 2.7 Gbps |
+| 8192 | 1208 MB | 4483 ms | 3075 ms | 390 ms | 6.9 Gbps | 2.4 Gbps | 2.2 Gbps |
 
-Cost model for a controller (least squares over the medians; n in tokens, k = 1000 tokens): re-prefill(n) = 15.0 ms + 131.2 ms/k * n + 10.689 ms/k^2 * n^2; codec(n) = -12.1 ms + 286.6 ms/k * n; KV = 114.7 KB/token fp16, 58.2 KB/token int8.
+Where sending KV wins (break-even at or below a ceiling), out of the context lengths measured per model:
 
-Across 2 hosts (ip-172-31-90-38, ip-172-31-90-60), per-host re-prefill medians are within 1.2% of the pooled median at every context length.
+| path | 3.3 Gbps ceiling | 4.9 Gbps ceiling | 20.6 Gbps ceiling |
+|---|---|---|---|
+| Qwen3-1.7B: fp16 KV, agents' codec (measured) | none | none | none |
+| Qwen3-1.7B: fp16 KV, low-copy path (measured) | none | n >= 16384 (1/7) | n >= 256 (7/7) |
+| Qwen3-1.7B: fp16 KV, pinned PCIe copies only | none | n >= 16384 (1/7) | n >= 256 (7/7) |
+| Qwen3-1.7B: fp16 KV, zero-copy bound | n >= 16384 (1/7) | n >= 8192 (2/7) | n >= 256 (7/7) |
+| Qwen3-1.7B: int8 KV quantized on GPU (timing only) | none | none | n >= 256 (3/7) |
+| Qwen3-4B: fp16 KV, low-copy path (measured) | n >= 4096 (2/6) | n >= 256 (6/6) | n >= 256 (6/6) |
+| Qwen3-4B: fp16 KV, zero-copy bound | n >= 256 (6/6) | n >= 256 (6/6) | n >= 256 (6/6) |
+
+Cost model for a controller (least squares over the medians; n in tokens, k = 1000 tokens):
+
+- Qwen3-1.7B: re-prefill(n) = 18.4 ms + 127.1 ms/k * n + 11.044 ms/k^2 * n^2; codec(n) = -28.2 ms + 293.6 ms/k * n; low-copy(n) = 0.1 ms + 37.1 ms/k * n; KV = 114.7 KB/token fp16, 58.2 KB/token int8
+- Qwen3-4B: re-prefill(n) = 13.7 ms + 315.5 ms/k * n + 28.093 ms/k^2 * n^2; codec(n) = -8.4 ms + 376.6 ms/k * n; low-copy(n) = -0.2 ms + 47.6 ms/k * n; KV = 147.5 KB/token fp16, 74.9 KB/token int8
+
+Across 2 hosts (ip-172-31-90-38, ip-172-31-90-60), per-host re-prefill medians are within 8.7% of the pooled median at every context length.
+
+iperf3 a -> b, on the same netem setting as the hand-offs: iperf_run2_bw0_P1 4.92 Gbps (1 stream); iperf_run2_bw0_P8 22.12 Gbps (8 streams).
+
+## Where the codec's time goes (medians)
+
+The agents' kv_full path step by step (encode: stack, GPU -> pageable host, tensor -> bytes; decode: bytes -> bytearray, pageable host -> GPU, cache rebuild; the transport's receive join adds one more copy, inside t_xfer), against the low-copy path (kvnet.fastkv: per-layer copies into one pinned buffer, and back) and bare pinned PCIe copies of the stacked cache.
+
+| tokens | stack on GPU | GPU -> host | -> bytes | -> bytearray | host -> GPU | rebuild cache | steps total | codec E+D | low-copy E+D | PCIe copies |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 256 | 1 ms | 14 ms | 14 ms | 5 ms | 6 ms | 2 ms | 42 ms | 42 ms | 10 ms | 9 ms |
+| 512 | 1 ms | 12 ms | 44 ms | 11 ms | 13 ms | 2 ms | 82 ms | 81 ms | 19 ms | 18 ms |
+| 1024 | 2 ms | 90 ms | 87 ms | 87 ms | 25 ms | 2 ms | 293 ms | 297 ms | 38 ms | 37 ms |
+| 2048 | 4 ms | 180 ms | 173 ms | 172 ms | 50 ms | 3 ms | 582 ms | 590 ms | 76 ms | 73 ms |
+| 4096 | 8 ms | 361 ms | 347 ms | 345 ms | 100 ms | 6 ms | 1166 ms | 1183 ms | 152 ms | 146 ms |
+| 8192 | 16 ms | 722 ms | 696 ms | 694 ms | 198 ms | 12 ms | 2338 ms | 2379 ms | 304 ms | 292 ms |
+| 16384 | 31 ms | 1446 ms | 1397 ms | 1392 ms | 396 ms | 24 ms | 4687 ms | 4777 ms | 608 ms | 579 ms |
 
 ## Measured hand-offs across machines (medians)
 
-text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode, a -> b on the netem-shaped link. Predicted = local bench medians + bwpass link model, the composition behind the break-even figure.
+text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = kvnet.fastkv pack + one stream + unpack; striped = the same over 8 streams. a -> b on the netem-shaped link. Predicted = local bench medians + bwpass link model, the composition behind the break-even figure.
 
-| link | tokens | text measured | text predicted | kv measured | kv predicted | kv transfer | faster |
-|---|---|---|---|---|---|---|---|
-| unshaped, RTT 2 ms | 256 | 45 ms | 47 ms | 132 ms | 108 ms | 68 ms | text |
-| unshaped, RTT 2 ms | 1024 | 164 ms | 164 ms | 677 ms | 579 ms | 276 ms | text |
-| unshaped, RTT 2 ms | 4096 | 757 ms | 755 ms | 2746 ms | 2293 ms | 1106 ms | text |
-| unshaped, RTT 2 ms | 16384 | 5075 ms | 5040 ms | 12215 ms | 9198 ms | 4406 ms | text |
-| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 44 ms | 339 ms | 294 ms | 259 ms | text |
-| 1000 Mbps, RTT 2 ms | 1024 | 163 ms | 161 ms | 1431 ms | 1329 ms | 1033 ms | text |
-| 1000 Mbps, RTT 2 ms | 4096 | 760 ms | 752 ms | 5767 ms | 5303 ms | 4128 ms | text |
-| 1000 Mbps, RTT 2 ms | 16384 | 5089 ms | 5038 ms | 24416 ms | 21245 ms | 16528 ms | text |
+| link | tokens | text measured | text predicted | kv measured | kv predicted | low-copy measured | low-copy predicted | striped measured | striped goodput | fastest |
+|---|---|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 256 | 45 ms | 50 ms | 144 ms | 116 ms | 59 ms | 84 ms | 25 ms | 15.6 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 1024 | 163 ms | 164 ms | 570 ms | 583 ms | 229 ms | 324 ms | 87 ms | 19.3 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 4096 | 748 ms | 747 ms | 2278 ms | 2314 ms | 912 ms | 1284 ms | 323 ms | 21.9 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 16384 | 5042 ms | 5073 ms | 9126 ms | 9293 ms | 3646 ms | 5124 ms | 1338 ms | 20.6 Gbps | KV, low-copy, striped |
+| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 48 ms | 335 ms | 301 ms | 249 ms | 270 ms | 249 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 1024 | 162 ms | 161 ms | 1330 ms | 1333 ms | 987 ms | 1075 ms | 988 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 4096 | 747 ms | 744 ms | 5302 ms | 5324 ms | 3940 ms | 4293 ms | 3940 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 16384 | 5011 ms | 5071 ms | 21245 ms | 21340 ms | 15756 ms | 17171 ms | 15754 ms | 1.0 Gbps | text, receiver re-prefills |

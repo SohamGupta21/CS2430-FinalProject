@@ -14,14 +14,19 @@ def roundtrip(msg, fmt):
 
 def test_codec():
     assert roundtrip("héllo 42", "text") == "héllo 42"
+    ids = torch.randint(0, 151_936, (1, 50))
+    assert torch.equal(roundtrip(ids, "chain_text"), ids)
     for dtype in (torch.bfloat16, torch.float32):
         layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
         full = torch.stack([torch.stack(layer) for layer in layers]).float()
         for fmt in codec.FORMATS[1:]:
+            if fmt == "chain_text":
+                continue
             header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
             out = codec.decode(header, payload)[0].to_legacy_cache()
             got = torch.stack([torch.stack(layer) for layer in out]).float()
             base = fmt.removesuffix("+zstd")
+            base = codec.KV_OF_TEXT.get(base, base)
             if base == "kv_full":
                 assert torch.equal(got, full), fmt
             elif base in codec.QUANT:  # relative error of the reconstruction

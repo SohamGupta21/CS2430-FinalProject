@@ -10,6 +10,11 @@ kv_topk         sinks + most-attended + recent positions, `keep_ratio` of the ca
 Dropping positions re-rotates kept keys (RoPE) to contiguous 0..T'-1: the judger continues at
 position T', so stale rotations would scramble every relative distance (StreamingLLM does the same).
 <kv fmt>+zstd   lossless zstd over the payload.
+
+KV-of-text (sender writes text into one shared cache, see agent.chain_message): same reasoning, two hand-offs.
+chain_text      the cache's token ids (int32); receiver re-prefills them.
+chain_kv        the cache itself, as kv_full.
+chain_kv_int8   the cache itself, as kv_int8.
 """
 
 import math
@@ -21,22 +26,26 @@ from transformers import DynamicCache
 
 from kvnet.transport import MAX_PAYLOAD
 
-BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk")
-FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f != "text")
+BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8")
+FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in ("text", "chain_text"))
+KV_OF_TEXT = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8"}  # cache of written text, same KV codecs
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along head_dim (None = whole head)
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
 
 
 def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None):
-    """msg: str for text, DynamicCache or legacy ((k, v), ...) for kv_*.
+    """msg: str for text, token ids (1, T) for chain_text, DynamicCache or legacy ((k, v), ...) for kv_*/chain_kv*.
     rope_theta: model.config.rope_theta, needed by kv_latent_only/kv_topk (None skips re-rotation).
     Returns (header, payload, t_encode seconds)."""
     t0 = time.perf_counter()
     base = _base(fmt)
     if base == "text":
         header, payload = {"fmt": fmt}, msg.encode()
+    elif base == "chain_text":
+        header, payload = {"fmt": fmt}, _bytes(msg.to(torch.int32).cpu())
     else:
+        base = KV_OF_TEXT.get(base, base)
         layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
         kv = torch.stack([torch.stack(layer) for layer in layers]).cpu()  # (L, 2, B, H, T, D)
         T = kv.shape[-2]
@@ -56,7 +65,7 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
 
 
 def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
-    """Returns (str or DynamicCache, t_decode seconds). Rejects malformed headers."""
+    """Returns (str, token ids or DynamicCache, t_decode seconds). Rejects malformed headers."""
     t0 = time.perf_counter()
     fmt = header["fmt"]
     base = _base(fmt)
@@ -66,7 +75,13 @@ def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
         payload = zstandard.ZstdDecompressor().decompress(payload)
     if base == "text":
         return payload.decode(), time.perf_counter() - t0
+    if base == "chain_text":
+        if not payload or len(payload) % 4:
+            raise ValueError(f"bad token-id payload: {len(payload)} bytes")
+        ids = torch.frombuffer(bytearray(payload), dtype=torch.int32).long().reshape(1, -1)
+        return ids.to(device), time.perf_counter() - t0
 
+    base = KV_OF_TEXT.get(base, base)
     dtype = DTYPES[header["dtype"]]  # KeyError on anything else
     shape = header["shape"]
     bits, group = QUANT.get(base, (None, None))

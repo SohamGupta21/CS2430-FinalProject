@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the remaining midterm measurements in one session.
+#   scripts/midterm_pass.sh                          all steps, ~2 h (plan and estimate printed at start)
+#   STEPS="stress sustain" scripts/midterm_pass.sh   a subset, e.g. to rerun a step that failed
+#   env: STEPS="controller causal stress sustain"  CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts
+#        POLL=60 (seconds between checks on a detached job)
+# Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
+# (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
+# step; the exit status is nonzero if any step failed. Long jobs run detached on the hosts (their exit code lands in
+# results/<job>.rc), so a dropped ssh or a sleeping laptop does not kill them: rerun this script to wait for them.
+# 0. both hosts: wait_apt.sh (boot-time apt, iperf3), then nvidia-smi
+# 1. controller: scripts/controller_check.sh 10 "10 100 1000" (a -> b, under netem)
+#      -> results/controller_live_bw{10,100,1000}.jsonl on a
+# 2. causal: compute_pass.sh with one comma group (every format of an item hands off one sender generation), items
+#    0-50 on a and 51-100 on b, in parallel                      -> results/causal_{a,b}.jsonl
+# 3. stress: kvnet.gpu_load (another Judger request in a loop) next to handoff_bench --load prefill-loop, both hosts
+#    in parallel, sizes 1k/4k/16k, 3 reps                         -> results/bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
+# 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
+# Then: scripts/aws.sh pull, and analyze with the new flags (README, "Reproducing the AWS experiments").
+set -uo pipefail  # no -e: a failed step is reported and the next one still runs
+STEPS=${STEPS:-"controller causal stress sustain"}
+CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts}
+RTT=2 POLL=${POLL:-60}
+B=$(awk '$1=="b"{print $3}' .aws_hosts)
+A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+UVM="~/.local/bin/uv run python -m"
+FAILED=()
+
+now() { date +%H:%M:%S; }
+
+estimate() {  # minutes per step (causal: ~2 s sender + ~25 s judger per format per item, 51 items per host, T4)
+  case $1 in
+    controller) echo 20 ;;
+    causal) echo $((51 * (2 + 25 * $(($(tr -cd , <<<"$CAUSAL_FMTS" | wc -c) + 1))) / 60)) ;;
+    stress) echo 12 ;;
+    sustain) echo 6 ;;
+    *) echo 0 ;;
+  esac
+}
+
+start_job() {  # start_job HOST NAME CMD: CMD runs detached on HOST in ~/kvnet; output -> results/NAME.log, exit code -> results/NAME.rc
+  scripts/aws.sh ssh "$1" "cd kvnet && rm -f results/$2.rc && (setsid nohup bash -c '$3; echo \$? > results/$2.rc' >> results/$2.log 2>&1 < /dev/null &)"
+}
+
+running() {  # running HOST NAME: the job's shell is alive (bracket pattern: this check's own command line can't match)
+  scripts/aws.sh ssh "$1" "pgrep -f '[r]esults/$2\.rc' >/dev/null"
+}
+
+job_rc() {  # job_rc HOST NAME: the job's exit code, empty if it has not finished
+  scripts/aws.sh ssh "$1" "cat kvnet/results/$2.rc 2>/dev/null" 2>/dev/null
+}
+
+ensure_job() {  # ensure_job HOST NAME CMD: skip if it finished OK, leave it if running, else (re)start it (CMD resumes)
+  local rc
+  rc=$(job_rc "$1" "$2")
+  if [[ $rc == 0 ]]; then echo "$1: $2 already done"; return 0; fi
+  if running "$1" "$2"; then echo "$1: $2 still running, waiting for it"; return 0; fi
+  echo "$1: starting $2 ($(now))"
+  start_job "$1" "$2" "$3"
+}
+
+wait_job() {  # wait_job HOST NAME: poll every minute until results/NAME.rc exists; nonzero if it failed or died
+  local rc
+  while true; do
+    rc=$(job_rc "$1" "$2")
+    [[ -n $rc ]] && break
+    if ! running "$1" "$2"; then
+      sleep 5  # it may have just written the .rc
+      rc=$(job_rc "$1" "$2")
+      [[ -n $rc ]] && break
+      echo "$1: $2 is gone without an exit code; see kvnet/results/$2.log on $1"
+      return 1
+    fi
+    sleep "$POLL"
+  done
+  [[ $rc == 0 ]] || { echo "$1: $2 exited $rc; see kvnet/results/$2.log on $1"; return 1; }
+  echo "$1: $2 done ($(now))"
+}
+
+cleanup() {  # netem off; no stressor, loaded bench or iperf3 left behind. A loaded bench that outlived its stressor
+  # would write "loaded" rows without load, so both go (a rerun restarts them). Causal jobs keep running: rerun waits.
+  # pkill in its own commands (see controller_check.sh)
+  $A "kvnet/scripts/netem.sh off" >/dev/null 2>&1
+  $BB "kvnet/scripts/netem.sh off" >/dev/null 2>&1
+  for h in a b; do
+    scripts/aws.sh ssh $h "pkill -f '[h]andoff_bench --load'; true" >/dev/null 2>&1
+    scripts/aws.sh ssh $h "pkill -f '[k]vnet.gpu_load'; true" >/dev/null 2>&1
+    scripts/aws.sh ssh $h "pkill -x iperf3; true" >/dev/null 2>&1
+  done
+}
+trap cleanup EXIT
+
+step_controller() {
+  local n
+  n=$($A "cd kvnet/results && for bw in 10 100 1000; do wc -l 2>/dev/null < controller_live_bw\$bw.jsonl || echo 0; done | sort -n | head -n 1")
+  if [[ ${n:-0} -ge 11 ]]; then echo "controller: all three links done"; return 0; fi  # item 0 + 10 odd items each
+  scripts/controller_check.sh 10 "10 100 1000"  # resumable itself; logs to kvnet/results/controller_live.log on a
+}
+
+step_causal() {
+  local ok=0
+  ensure_job a causal_a "FIRST=0 scripts/compute_pass.sh results/causal_a.jsonl 51 $CAUSAL_FMTS" || ok=1
+  ensure_job b causal_b "FIRST=51 scripts/compute_pass.sh results/causal_b.jsonl 101 $CAUSAL_FMTS" || ok=1
+  wait_job a causal_a || ok=1
+  wait_job b causal_b || ok=1
+  return $ok
+}
+
+step_stress() {
+  local ok=0 h n0 n i started=""
+  for h in a b; do
+    if [[ $(job_rc $h bench_load_$h) == 0 ]]; then echo "$h: loaded bench already done"; continue; fi
+    if ! running $h bench_load_$h; then
+      n0=$(scripts/aws.sh ssh $h "wc -l 2>/dev/null < kvnet/results/stress_$h.jsonl || echo 0")
+      running $h stress_$h || start_job $h stress_$h "$UVM kvnet.gpu_load --out results/stress_$h.jsonl"
+      n=$n0
+      for i in $(seq 30); do  # warm: wait (up to 5 min) for the stressor's first throughput report
+        n=$(scripts/aws.sh ssh $h "wc -l 2>/dev/null < kvnet/results/stress_$h.jsonl || echo 0")
+        [[ ${n:-0} -gt ${n0:-0} ]] && break
+        sleep 10
+      done
+      if [[ ${n:-0} -le ${n0:-0} ]]; then echo "$h: stressor never reported; see kvnet/results/stress_$h.log on $h"; ok=1; continue; fi
+      start_job $h bench_load_$h "$UVM kvnet.handoff_bench --load prefill-loop --sizes 1024 4096 16384 --reps 3 --out results/bench_load_$h.jsonl"
+    fi
+    started="$started $h"
+  done
+  for h in $started; do wait_job $h bench_load_$h || ok=1; done
+  for h in a b; do scripts/aws.sh ssh $h "pkill -f '[k]vnet.gpu_load'; true" >/dev/null; done  # its own command
+  return $ok
+}
+
+step_sustain() {
+  if $A "test -s kvnet/results/iperf_sustain_P8.json"; then echo "sustain: already done"; return 0; fi
+  $A "kvnet/scripts/netem.sh 0 $RTT" >/dev/null && $BB "kvnet/scripts/netem.sh 0 $RTT" >/dev/null \
+    || { echo "sustain: netem failed"; return 1; }
+  $BB "pkill -x iperf3; true" >/dev/null
+  $BB "(setsid nohup iperf3 -s -1 >/dev/null 2>&1 < /dev/null &); sleep 2" || { echo "sustain: iperf3 server failed on b"; return 1; }
+  # -J goes to a temp file, so a failure leaves no partial JSON behind
+  ensure_job a sustain "iperf3 -c $B -P 8 -t 300 -i 10 -J > results/iperf_sustain_P8.tmp && mv results/iperf_sustain_P8.tmp results/iperf_sustain_P8.json"
+  wait_job a sustain
+  local rc=$?
+  $A "kvnet/scripts/netem.sh off" >/dev/null
+  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  return $rc
+}
+
+total=0
+echo "plan ($(now)):"
+for s in $STEPS; do
+  echo "  $s ~$(estimate $s) min"
+  total=$((total + $(estimate $s)))
+done
+echo "  total ~$total min, plus step 0 (boot-time apt, usually a few minutes)"
+
+echo "step 0: boot-time apt and GPU check ($(now))"
+$A "kvnet/scripts/wait_apt.sh" | sed 's/^/a: /' &
+$BB "kvnet/scripts/wait_apt.sh" | sed 's/^/b: /' &
+wait
+GPUQ="nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"
+for h in a b; do
+  scripts/aws.sh ssh $h "$GPUQ" | sed "s/^/$h: GPU, driver, memory: /" \
+    || { echo "$h: nvidia-smi failed (a driver upgrade needs a reboot: scripts/aws.sh stop && scripts/aws.sh up)"; exit 1; }
+done
+
+for s in $STEPS; do
+  case $s in
+    controller | causal | stress | sustain) ;;
+    *) echo "unknown step: $s"; FAILED+=("$s"); continue ;;
+  esac
+  echo "== $s: start ($(now), ~$(estimate $s) min)"
+  if step_$s; then echo "== $s: done ($(now))"; else echo "== $s: FAILED ($(now)); details above"; FAILED+=("$s"); fi
+done
+
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+  echo "failed steps: ${FAILED[*]} (rerun: STEPS=\"${FAILED[*]}\" scripts/midterm_pass.sh)"
+  exit 1
+fi
+echo "all steps done ($(now)); next: scripts/aws.sh pull"

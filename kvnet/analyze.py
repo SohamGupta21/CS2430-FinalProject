@@ -24,7 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 
-from kvnet.controller import LinkModel, Profile, choose_cost, load_jsonl  # noqa: E402
+from kvnet.controller import Controller, LinkModel, Profile, choose_cost, load_jsonl  # noqa: E402
 
 # fixed slot per entity (validated categorical order); marker = secondary encoding (3 slots < 3:1 contrast)
 STYLE = {
@@ -96,6 +96,7 @@ def main():
     p.add_argument("--jev", default=None, help="kvnet.jev output: per-item P(needs full fidelity) + call latency")
     p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
+    p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
@@ -315,6 +316,10 @@ def main():
             link_section(md, out, links, rows, link)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
+    # 12. the controller live (per-message choice inside kvnet.agent) vs its replay on the same items
+    if args.live:
+        controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof)
+
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
 
@@ -381,6 +386,50 @@ def kv_of_text(md, out, by, chain, link, rtts):
         fig.tight_layout()
         fig.savefig(out / f"fig5_kv_of_text_rtt{rtt:g}.png")
         plt.close(fig)
+
+
+def controller_live_section(md, live, by, link, fmts, prof):
+    """Live runs of the cost controller (kvnet.agent --policy cost) against the replay of the same items: realized vs
+    replay-predicted e2e for the formats it picked, agreement with the choice a known link gives, the best fixed
+    format on the same items, and the controller's own overhead (decision per message, link probe per connection).
+    Item 0 is warmup. The profile here is fit on even items, like the one the live controller loads."""
+    rows = [r for r in live if r.get("controller") and r["item_id"] > 0]
+    if not rows:
+        return
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["bw_mbps"], r["rtt_ms"]), []).append(r)
+    md.append("\n## Controller, live (per-message choice inside kvnet.agent, held-out items)\n\n"
+              "The sender asks the controller before reasoning; the link is estimated online (probe at connect, then every "
+              "transfer), not given. Replay = compute pass + bwpass link model for the same items and picks; agreement = "
+              "same pick as with the link known; best fixed = fastest fixed format on these items (replay).\n\n"
+              "| link | n | link estimate | picks | live e2e | replay e2e | live acc | agreement | best fixed (replay) | decision | probe |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for (bw, rtt), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0)):
+        if bw is None or rtt is None:
+            name = "unlabeled"  # run without --bw_mbps/--rtt_ms: no replay to compare against
+        else:
+            name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+        picks = {f: sum(r["fmt"] == f for r in rs) for f in fmts if any(r["fmt"] == f for r in rs)}
+        est = [r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")]
+        est_s = f"{st.median(est):.0f} Mbps" if est else "-"
+        known = (bw, rtt) in link.fit
+        same = [r for r in rs if (r["fmt"], r["item_id"]) in by]
+        replay = st.mean(compute_s(by[(r["fmt"], r["item_id"])]) + link.t(by[(r["fmt"], r["item_id"])]["payload_bytes"], bw, rtt)
+                         for r in same) if known and same else None  # fmt: skip
+        agree, best = "-", "-"
+        if known:
+            tol = rs[0]["controller"]["acc_tol"]
+            ctl = Controller(prof, link, tol, bw, rtt)
+            agree = f"{st.mean(ctl.choose(r['controller']['n_ctx_pred'])[0] == r['fmt'] for r in rs):.0%}"
+            ids = [r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in fmts)]
+            if ids:
+                e2e = {f: st.mean(compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt) for i in ids) for f in fmts}
+                f = min(e2e, key=e2e.get)
+                best = f"{f} {e2e[f]:.1f} s, acc {st.mean(by[(f, i)]['correct'] for i in ids):.2f}"
+        md.append(f"| {name} | {len(rs)} | {est_s} | {picks} | {st.mean(r['t_e2e'] for r in rs):.1f} s | "
+                  f"{'-' if replay is None else f'{replay:.1f} s'} | {st.mean(r['correct'] for r in rs):.2f} | {agree} | {best} | "
+                  f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
 
 
 def accuracy_audit(md, by, fmts, items):

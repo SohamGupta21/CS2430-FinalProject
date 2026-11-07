@@ -8,7 +8,8 @@ chain_* records in --compute add the KV-of-text section (fig5): same reasoning, 
 --bench (kvnet.handoff_bench) adds send-state vs recompute per context length (fig6), measured hand-offs across
 machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf adds a multi-stream ceiling.
 --causal (a kv_full + kv_drop_* pass) adds the causal test of Critic-template copying; keep those records out of
---compute, which would change the figures and every section above.
+--compute, which would change the figures and every section above. Bench rows with a "load" label (handoff_bench
+--load, next to kvnet.gpu_load) feed only the receiver-under-load section; --stress adds the stressor's throughput.
 """
 
 import argparse
@@ -101,6 +102,7 @@ def main():
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
     p.add_argument("--causal", nargs="*", default=[], help="compute_pass.sh outputs of kv_full,kv_drop_* (one comma group)")
+    p.add_argument("--stress", nargs="*", default=[], help="kvnet.gpu_load throughput logs (receiver-under-load section)")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -290,11 +292,12 @@ def main():
     if args.bench and not bench:
         md.append(f"\n(--bench has no {model} rows: send-state vs recompute skipped)")
     if bench:
-        local = [r for r in bench if r.get("mode", "local") == "local"]
+        unloaded = lambda r: r.get("mode", "local") == "local" and not r.get("load")  # noqa: E731  (load rows: their own section)
+        local = [r for r in bench if unloaded(r)]
         links = [r for r in bench if r.get("mode") == "link"]
         rows = breakeven(local)
-        others = sorted({r.get("model") for r in bench_all if r.get("mode", "local") == "local"} - {model, None})
-        extra = {m: breakeven([r for r in bench_all if r.get("model") == m and r.get("mode", "local") == "local"]) for m in others}
+        others = sorted({r.get("model") for r in bench_all if unloaded(r)} - {model, None})
+        extra = {m: breakeven([r for r in bench_all if r.get("model") == m and unloaded(r)]) for m in others}
         extra = {m: r for m, r in extra.items() if r}
         top = max(link.fit, key=lambda k: link.goodput_mbps(*k))
         # bwpass sends through the agents' transport, whose receive side joins and copies every payload: its
@@ -322,6 +325,8 @@ def main():
         marks = [(g, f"{link_name(*lk)}, 1 stream") for (lk, streams), g in sorted(iperf_goodput(runs).items()) if streams == 1]
         marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV over")]
         modeled_sweep(md, out, rows, link, marks)
+        if loaded := [r for r in bench if r.get("mode", "local") == "local" and r.get("load")]:
+            load_section(md, rows, loaded, load_jsonl(*args.stress))
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
     # 12. how much of each format's end-to-end time is the network
@@ -1018,6 +1023,49 @@ def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
     fig.tight_layout()
     fig.savefig(out / "fig8_per_message_sweep.png", bbox_inches="tight")  # tight: the legend sits below the panels
     plt.close(fig)
+
+
+def load_section(md, rows, loaded, stress):
+    """Receiver under load: handoff_bench --load next to kvnet.gpu_load (another Judger request in a loop on the same GPU)
+    vs the unloaded rows, per context length; [2x model] = the break-even if re-prefill were simply twice as slow (the
+    old modeled column), next to the measured one. Stressor throughput: its own log, inside each host's loaded window."""
+    for label in sorted({r["load"] for r in loaded}):
+        lr = [r for r in loaded if r["load"] == label]
+        lrows, base = {r["n"]: r for r in breakeven(lr)}, {r["n"]: r for r in rows}
+        ns = sorted(set(lrows) & set(base))
+        if not ns:
+            continue
+        md.append(f"\n## Receiver under load ({label}: kvnet.gpu_load on the same GPU, medians)\n\n"
+                  "unloaded -> loaded (ratio). Break-even = goodput above which sending KV beats re-prefill; [2x model] = the "
+                  "break-even if re-prefill were simply twice as slow, as the earlier modeled column assumed.\n\n"
+                  "| tokens | re-prefill | low-copy floor | codec floor | break-even, low-copy | break-even, zero-copy |\n|---|---|---|---|---|---|")  # fmt: skip
+        moved = []  # (n, re-prefill slowdown, low-copy floor slowdown, loaded / unloaded low-copy break-even)
+        for n in ns:
+            u, lo = base[n], lrows[n]
+            bits = 8 * (u["bytes"] - 4 * n)
+            twice = lambda f: gbps(bits / (2 * u["prefill"] - f) if 2 * u["prefill"] > f else math.inf)  # noqa: E731
+            ratio = lambda k: f"{ms(u[k])} -> {ms(lo[k])} ({lo[k] / u[k]:.2f}x)" if u[k] and lo[k] else "-"  # noqa: E731
+            if u["fast"] and lo["fast"] and not math.isinf(u["lowcopy"]) and not math.isinf(lo["lowcopy"]):
+                moved.append((n, lo["prefill"] / u["prefill"], lo["fast"] / u["fast"], lo["lowcopy"] / u["lowcopy"]))
+            md.append(f"| {n} | {ratio('prefill')} | {ratio('fast')} | {ratio('codec')} | "
+                      f"{gbps(u['lowcopy'])} -> {gbps(lo['lowcopy'])} [2x model {twice(u['fast']) if u['fast'] is not None else '-'}] | "
+                      f"{gbps(u['zero_copy'])} -> {gbps(lo['zero_copy'])} [2x model {twice(0)}] |")  # fmt: skip
+        for host in sorted({r.get("host") for r in lr}):
+            ts = [r["ts"] for r in lr if r.get("host") == host and "ts" in r]
+            log = [x for x in stress if x.get("host") == host]
+            during = [x for x in log if ts and min(ts) <= x["ts"] <= max(ts) + x["interval_s"]]
+            alone = [x for x in log if ts and x["ts"] < min(ts)]
+            if during:
+                md.append(f"\nStressor on {host}: {st.median(x['requests_per_s'] for x in during):.2f} requests/s "
+                          f"({st.median(x['tokens_per_s'] for x in during):.0f} tokens/s) during the loaded bench"
+                          + (f", {st.median(x['requests_per_s'] for x in alone):.2f} requests/s before it." if alone else "."))  # fmt: skip
+        if moved:  # direction from the break-even itself: absolute time saved decides it, not the slowdown ratios
+            lower = sum(b < 1 for *_, b in moved)
+            span = lambda j: f"{min(m[j] for m in moved):.2f}-{max(m[j] for m in moved):.2f}x"  # noqa: E731
+            md.append(f"\nUnder this load re-prefill slowed {span(1)} and the low-copy floor {span(2)}; the low-copy break-even "
+                      f"fell at {lower} of {len(moved)} lengths (loaded / unloaded {span(3)}), "
+                      + ("so load moves the break-even toward sending KV." if lower == len(moved) else
+                         "so load moves the break-even toward recomputing." if lower == 0 else "so load does not move it consistently."))  # fmt: skip
 
 
 def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, extra=None, model=None):

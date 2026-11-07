@@ -272,3 +272,58 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | kv_int8 | 1000 | 10 | 27.1 s | 27.4 s | +1% | 0.28 s | 0.29 s |
 | text | 25 | 10 | 74.7 s | 73.5 s | -2% | 0.00 s | 0.00 s |
 | text | 1000 | 10 | 74.0 s | 73.5 s | -1% | 0.00 s | 0.00 s |
+
+## Accuracy audit: answers without \boxed{}
+
+Without \boxed{} the grader takes the last number in the answer.
+
+| format | acc | boxed | acc among boxed | acc among unboxed | unboxed in Critic template |
+|---|---|---|---|---|---|
+| text | 0.89 | 1.00 | 0.89 | - | 0/0 |
+| kv_full | 0.78 | 0.59 | 0.84 | 0.68 | 39/41 |
+| kv_int8 | 0.81 | 0.66 | 0.88 | 0.68 | 30/34 |
+| kv_int4 | 0.65 | 0.28 | 0.89 | 0.55 | 69/71 |
+| kv_topk | 0.88 | 0.96 | 0.92 | 0.00 | 0/4 |
+| kv_latent_only | 0.85 | 0.90 | 0.94 | 0.00 | 0/10 |
+
+## Send state vs recompute, per context length (256-16384 tokens, medians)
+
+Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: testbed max single-stream goodput (RTT 2 ms) 3.3 Gbps.
+
+| tokens | KV fp16 | re-prefill P | codec E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | pinned | zero-copy | int8 | receiver 2x slower |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 256 | 29 MB | 43 ms | 34 ms | 9 ms | 15 MB | 54 ms | 0.0127 | 26.8 Gbps | 7.0 Gbps | 5.5 Gbps | never | 4.6 Gbps |
+| 512 | 59 MB | 78 ms | 147 ms | 18 ms | 30 MB | 97 ms | 0.0130 | never | 7.9 Gbps | 6.1 Gbps | never | 58.8 Gbps |
+| 1024 | 117 MB | 160 ms | 293 ms | 37 ms | 60 MB | 262 ms | 0.0133 | never | 7.6 Gbps | 5.9 Gbps | never | 34.3 Gbps |
+| 2048 | 235 MB | 338 ms | 580 ms | 73 ms | 119 MB | 522 ms | 0.0134 | never | 7.1 Gbps | 5.6 Gbps | never | 19.6 Gbps |
+| 4096 | 470 MB | 751 ms | 1161 ms | 146 ms | 239 MB | 1035 ms | 0.0137 | never | 6.2 Gbps | 5.0 Gbps | never | 11.1 Gbps |
+| 8192 | 940 MB | 1790 ms | 2336 ms | 292 ms | 477 MB | 2079 ms | 0.0137 | never | 5.0 Gbps | 4.2 Gbps | never | 6.0 Gbps |
+| 16384 | 1879 MB | 5036 ms | 4682 ms | 584 ms | 954 MB | 4176 ms | 0.0137 | 42.4 Gbps | 3.4 Gbps | 3.0 Gbps | 8.9 Gbps | 2.8 Gbps |
+
+Where sending KV wins (break-even at or below a ceiling), out of 7 context lengths:
+
+| path | 3.3 Gbps ceiling |
+|---|---|
+| fp16 KV via host memory (measured codec) | none |
+| fp16 KV, pinned PCIe copies only | none |
+| fp16 KV, zero-copy bound | n >= 16384 (1/7) |
+| int8 KV quantized on GPU (timing only) | none |
+
+Cost model for a controller (least squares over the medians; n in tokens, k = 1000 tokens): re-prefill(n) = 15.0 ms + 131.2 ms/k * n + 10.689 ms/k^2 * n^2; codec(n) = -12.1 ms + 286.6 ms/k * n; KV = 114.7 KB/token fp16, 58.2 KB/token int8.
+
+Across 2 hosts (ip-172-31-90-38, ip-172-31-90-60), per-host re-prefill medians are within 1.2% of the pooled median at every context length.
+
+## Measured hand-offs across machines (medians)
+
+text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode, a -> b on the netem-shaped link. Predicted = local bench medians + bwpass link model, the composition behind the break-even figure.
+
+| link | tokens | text measured | text predicted | kv measured | kv predicted | kv transfer | faster |
+|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 256 | 45 ms | 47 ms | 132 ms | 108 ms | 68 ms | text |
+| unshaped, RTT 2 ms | 1024 | 164 ms | 164 ms | 677 ms | 579 ms | 276 ms | text |
+| unshaped, RTT 2 ms | 4096 | 757 ms | 755 ms | 2746 ms | 2293 ms | 1106 ms | text |
+| unshaped, RTT 2 ms | 16384 | 5075 ms | 5040 ms | 12215 ms | 9198 ms | 4406 ms | text |
+| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 44 ms | 339 ms | 294 ms | 259 ms | text |
+| 1000 Mbps, RTT 2 ms | 1024 | 163 ms | 161 ms | 1431 ms | 1329 ms | 1033 ms | text |
+| 1000 Mbps, RTT 2 ms | 4096 | 760 ms | 752 ms | 5767 ms | 5303 ms | 4128 ms | text |
+| 1000 Mbps, RTT 2 ms | 16384 | 5089 ms | 5038 ms | 24416 ms | 21245 ms | 16528 ms | text |

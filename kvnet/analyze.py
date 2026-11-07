@@ -1326,12 +1326,12 @@ def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, ex
     a.set_xscale("log")
     a.set_yscale("log")
     style_axes(a, "(a) Does the latent speedup survive the network?", f"link bandwidth (Mbps, RTT {rtt:g} ms)", "mean end-to-end time (s)")
-    a.legend(frameon=False, fontsize=5.5, loc="center right")
+    a.legend(frameon=False, fontsize=5.5, loc="upper right", bbox_to_anchor=(1.0, 0.93))  # under the text line, above the KV lines
     plot_breakeven(b, rows, ceilings, ctx, extra, model)
     style_axes(b, "(b) When does sending KV beat recomputing?", "context length (tokens)", "break-even goodput (Gbps)")
     breakeven_ticks(b, rows)
     b.legend(frameon=False, fontsize=5.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
-             title="(b): sending KV is faster above a line", title_fontsize=5.5)  # short y label: (a)'s title ends near it
+             title="sending KV is faster above a line", title_fontsize=5.5)  # short y label: (a)'s title ends near it
     for ax in (a, b):
         ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=7.5, color=INK, fontweight="bold")
         ax.xaxis.label.set_fontsize(6.5)

@@ -28,7 +28,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 
-from kvnet.controller import Controller, LinkModel, Profile, choose_cost, load_jsonl  # noqa: E402
+from kvnet.controller import Controller, LinkModel, Profile, choose_cost, file_sha256, load_jsonl, load_profile  # noqa: E402
 
 # fixed slot per entity (validated categorical order); marker = secondary encoding (3 slots < 3:1 contrast)
 STYLE = {
@@ -101,6 +101,7 @@ def main():
     p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
+    p.add_argument("--profile", default=None, help="live section: controller profile to re-check against (default: the one the live records name)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
     p.add_argument("--causal", nargs="*", default=[], help="compute_pass.sh outputs of kv_full,kv_drop_* (one comma group)")
     p.add_argument("--stress", nargs="*", default=[], help="kvnet.gpu_load throughput logs (receiver-under-load section)")
@@ -335,8 +336,9 @@ def main():
     network_share(md, by, items, fmts, link, rtts[0])
 
     # 13. the controller live (per-message choice inside kvnet.agent) vs its replay on the same items
+    causal = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0]  # also replay lookups for kv_drop_* picks
     if args.live:
-        controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof)
+        controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof, causal, args.profile)
 
     # 14. sustained multi-stream bandwidth: EC2 "up to" rates can be burst credit
     if args.sustain:
@@ -344,7 +346,7 @@ def main():
 
     # 15. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
     if args.causal:
-        causal_section(md, [r for r in load_jsonl(*args.causal) if r["item_id"] > 0], by)
+        causal_section(md, causal, by)
 
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
@@ -433,47 +435,65 @@ def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):
         md.append(f"| {f} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | {' | '.join(cells)} |")
 
 
-def controller_live_section(md, live, by, link, fmts, prof):
+def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_path=None):
     """Live runs of the cost controller (kvnet.agent --policy cost) against the replay of the same items: realized vs
     replay-predicted e2e for the formats it picked, agreement with the choice a known link gives, the best fixed
     format on the same items, and the controller's own overhead (decision per message, link probe per connection).
-    Item 0 is warmup. The profile here is fit on even items, like the one the live controller loads."""
+    Item 0 is warmup. Agreement re-runs the decisions with the profile the live runs recorded (path + sha256), or
+    --profile; failing both, one fit on the compute pass's even items. Replay lookups use the compute pass, then the
+    causal pass for formats the compute pass lacks (kv_drop_*), which never enter fmts or figures 1-4. Accuracy is
+    shown only with its Wilson interval: ~10 items per link cannot rank formats on accuracy."""
     rows = [r for r in live if r.get("controller") and r["item_id"] > 0]
     if not rows:
         return
+    ref = next((r["controller"].get("profile") for r in rows if r["controller"].get("profile")), None)
+    path = profile_path or (ref or {}).get("path")
+    plink = link
+    if path and Path(path).exists():
+        prof, plink, _ = load_profile(path)
+        stale = ref and not profile_path and file_sha256(path) != ref["sha256"]
+        source = f"profile `{path}`" + (" (WARNING: its sha256 differs from the one the live runs recorded)" if stale else "")
+    else:
+        source = "a profile fit on the compute pass's even items (no recorded or --profile file found)"
+    look = {**{(r["fmt"], r["item_id"]): r for r in causal if r["fmt"] not in fmts}, **by}  # compute pass first
+    order = list(dict.fromkeys([*fmts, *DROP, *(f for f, _ in look)]))
     groups = {}
     for r in rows:
         groups.setdefault((r["bw_mbps"], r["rtt_ms"]), []).append(r)
     md.append("\n## Controller, live (per-message choice inside kvnet.agent, held-out items)\n\n"
               "The sender asks the controller before reasoning; the link is estimated online (probe at connect, then every "
-              "transfer), not given. Replay = compute pass + bwpass link model for the same items and picks; agreement = "
-              "same pick as with the link known; best fixed = fastest fixed format on these items (replay).\n\n"
-              "| link | n | link estimate | picks | live e2e | replay e2e | live acc | agreement | best fixed (replay) | decision | probe |\n"
+              "transfer), not given. Replay = compute pass (causal pass for kv_drop_* picks) + bwpass link model for the same "
+              "items and picks; agreement = same pick as with the link known, re-run with " + source + "; best fixed = fastest "
+              "fixed format on these items (replay). Results here are latency, picks, agreement and overhead; accuracy carries "
+              "its Wilson 95% interval and, at ~10 items per link, cannot compare formats.\n\n"
+              "| link | n | link estimate | picks | live e2e | replay e2e | live acc (95% CI) | agreement | best fixed (replay) | decision | probe |\n"
               "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    acc_ci = lambda xs: f"{st.mean(xs):.2f} [{ci95(sum(xs), len(xs))[0]:.2f}-{ci95(sum(xs), len(xs))[1]:.2f}]"  # noqa: E731
     for (bw, rtt), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0)):
         if bw is None or rtt is None:
             name = "unlabeled"  # run without --bw_mbps/--rtt_ms: no replay to compare against
         else:
             name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
-        picks = {f: sum(r["fmt"] == f for r in rs) for f in fmts if any(r["fmt"] == f for r in rs)}
+        picks = {f: sum(r["fmt"] == f for r in rs) for f in order if any(r["fmt"] == f for r in rs)}
         est = [r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")]
         est_s = f"{st.median(est):.0f} Mbps" if est else "-"
         known = (bw, rtt) in link.fit
-        same = [r for r in rs if (r["fmt"], r["item_id"]) in by]
-        replay = st.mean(compute_s(by[(r["fmt"], r["item_id"])]) + link.t(by[(r["fmt"], r["item_id"])]["payload_bytes"], bw, rtt)
+        same = [r for r in rs if (r["fmt"], r["item_id"]) in look]
+        replay = st.mean(compute_s(look[(r["fmt"], r["item_id"])]) + link.t(look[(r["fmt"], r["item_id"])]["payload_bytes"], bw, rtt)
                          for r in same) if known and same else None  # fmt: skip
         agree, best = "-", "-"
-        if known:
+        if known and (bw, rtt) in plink.fit:
             tol = rs[0]["controller"]["acc_tol"]
-            ctl = Controller(prof, link, tol, bw, rtt)
+            ctl = Controller(prof, plink, tol, bw, rtt)
             agree = f"{st.mean(ctl.choose(r['controller']['n_ctx_pred'])[0] == r['fmt'] for r in rs):.0%}"
-            ids = [r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in fmts)]
-            if ids:
-                e2e = {f: st.mean(compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt) for i in ids) for f in fmts}
+            ids = [r["item_id"] for r in rs]
+            cands = [f for f in order if all((f, i) in look for i in ids)]
+            if cands:
+                e2e = {f: st.mean(compute_s(look[(f, i)]) + link.t(look[(f, i)]["payload_bytes"], bw, rtt) for i in ids) for f in cands}
                 f = min(e2e, key=e2e.get)
-                best = f"{f} {e2e[f]:.1f} s, acc {st.mean(by[(f, i)]['correct'] for i in ids):.2f}"
+                best = f"{f} {e2e[f]:.1f} s, acc {acc_ci([look[(f, i)]['correct'] for i in ids])}"
         md.append(f"| {name} | {len(rs)} | {est_s} | {picks} | {st.mean(r['t_e2e'] for r in rs):.1f} s | "
-                  f"{'-' if replay is None else f'{replay:.1f} s'} | {st.mean(r['correct'] for r in rs):.2f} | {agree} | {best} | "
+                  f"{'-' if replay is None else f'{replay:.1f} s'} | {acc_ci([r['correct'] for r in rs])} | {agree} | {best} | "
                   f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
 
 

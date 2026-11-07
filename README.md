@@ -91,7 +91,8 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/agent.py` | the two agents: `--role sender` / `--role receiver` |
 | `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation |
 | `kvnet/transport.py` | length-prefixed TCP frames with ack-based timing |
-| `kvnet/controller.py` | cost-model controller (profile + link model) |
+| `kvnet/controller.py` | cost-model controller (profile + link model); live per message via `kvnet.agent --policy cost` |
+| `profiles/` | controller profiles fit by `python -m kvnet.controller fit` (even items; odd ones held out) |
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
@@ -154,6 +155,12 @@ scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 
 # 3. spot check (~40 min, after 1): real a->b runs under netem
 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
+
+# controller live (~20 min, after 1 and 2): fit its profile on even items, then let it pick the format per message
+# on held-out odd items, estimating the link itself; compare with its replay in analyze (--live)
+uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
+    --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4.json      # committed; sync copies it to both hosts
+scripts/controller_check.sh 10 "10 100 1000"
 
 # send state vs recompute (~30-60 min): waits out boot-time apt (up to 15 min) and checks the GPU; per context
 # length 256..32k on both machines, Qwen3-1.7B and Qwen3-4B: re-prefill vs the agents' KV codec (step by step),
@@ -257,7 +264,8 @@ A $50/month budget alert emails Soham if spend climbs.
 ## Known limitations
 
 - Same model on both agents; receiver has no competing load; 2 agents only; GSM8K only.
-- Controller is told the link speed (no online bandwidth estimation yet).
+- The controller's replay is told the link speed; live (`--policy cost --link online`) it estimates the link from
+  its own transfers. On GSM8K its per-message input (KV length) varies little, so choices mostly track bandwidth.
 - Text vs KV compares written vs latent reasoning (see caveat above).
 - Accuracy uses 99 questions: about ±8 points per number.
 - LatentMAS samples at temperature 0.6; runs are seeded for reproducibility.

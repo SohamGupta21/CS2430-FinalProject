@@ -110,7 +110,7 @@ def run_local(model, args, gen, meta, f):
                 kv = torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()])  # (L, 2, B, H, T, D)
                 del cache
                 out, t_decode = codec.decode(header, payload, dev)
-                rec = {**meta, "mode": "local", "n_tokens": n, "rep": rep, "payload_bytes": len(payload),
+                rec = {**meta, "mode": "local", "n_tokens": n, "rep": rep, "ts": time.time(), "payload_bytes": len(payload),
                        "t_prefill": t_prefill, "t_encode": t_encode, "t_decode": t_decode, **bd,
                        "t_fast_pack": t_fast_pack, "t_fast_unpack": t_fast_unpack}  # fmt: skip
                 del out, payload
@@ -132,9 +132,11 @@ def run_local(model, args, gen, meta, f):
             print(f"n={n:6d}  {rec['payload_bytes'] / 1e6:8.1f} MB  prefill {rec['t_prefill'] * 1e3:7.0f} ms  "
                   f"codec {(rec['t_encode'] + rec['t_decode']) * 1e3:6.0f} ms  fast {(t_fast_pack + t_fast_unpack) * 1e3:5.0f} ms  "
                   f"int8 {(rec['t_q8_encode'] + rec['t_q8_decode']) * 1e3:6.0f} ms (err {rec['q8_rel_err']:.4f})")  # fmt: skip
-        except torch.OutOfMemoryError:
-            print(f"n={n}: out of memory; stopping (larger sizes would too)")
-            f.write(json.dumps({**meta, "mode": "local", "n_tokens": n, "oom": True}) + "\n")
+        except RuntimeError as e:  # GPU OOM, or pinning GBs of host memory refused (a plain RuntimeError)
+            if not isinstance(e, torch.OutOfMemoryError) and "out of memory" not in str(e).lower():
+                raise
+            print(f"n={n}: out of memory ({type(e).__name__}); stopping (larger sizes would too)")
+            f.write(json.dumps({**meta, "mode": "local", "n_tokens": n, "oom": True, "oom_error": str(e)[:200]}) + "\n")
             break
         finally:
             gc.collect()
@@ -167,7 +169,8 @@ def run_source(model, args, gen, meta, f):
                         return
                     t_xfer = transport.send(sock, header, payload)
                     rk = transport.recv(sock)[0]
-                    rec = {**meta, "mode": "link", "n_tokens": n, "rep": rep, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms,
+                    # ts: wall clock, to spot EC2 burst-credit drift (g4dn.xlarge is "up to" 25 Gbps, lower sustained)
+                    rec = {**meta, "mode": "link", "n_tokens": n, "rep": rep, "ts": time.time(), "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms,
                            "text_bytes": len(text), "payload_bytes": len(payload),
                            "t_text_encode": t_text_encode, "t_text_xfer": t_text_xfer, "t_text_decode": rt["t_decode"], "t_recv_prefill": rt["t_prefill"],
                            "t_encode": t_encode, "t_xfer": t_xfer, "t_decode": rk["t_decode"],

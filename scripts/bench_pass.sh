@@ -23,9 +23,9 @@ echo "step 0: waiting for boot-time apt on both hosts ($(date +%H:%M:%S))"
 $A "kvnet/scripts/wait_apt.sh" | sed 's/^/a: /' &
 $BB "kvnet/scripts/wait_apt.sh" | sed 's/^/b: /' &
 wait
-GPUQ="nvidia-smi --query-gpu=name,driver_version,pcie.link.gen.current,pcie.link.width.current --format=csv,noheader"
+GPUQ="nvidia-smi --query-gpu=name,driver_version,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max --format=csv,noheader"  # current idles low
 for h in a b; do
-  scripts/aws.sh ssh $h "$GPUQ" | sed "s/^/$h: GPU, driver, PCIe gen, width: /" \
+  scripts/aws.sh ssh $h "$GPUQ" | sed "s/^/$h: GPU, driver, PCIe gen (current, max), width (current, max): /" \
     || { echo "$h: nvidia-smi failed (a driver upgrade needs a reboot: scripts/aws.sh stop && scripts/aws.sh up)"; exit 1; }
 done
 

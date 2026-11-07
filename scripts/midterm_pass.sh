@@ -131,6 +131,14 @@ step_stress() {
 
 step_sustain() {
   if $A "test -s kvnet/results/iperf_sustain_P8.json"; then echo "sustain: already done"; return 0; fi
+  if running a sustain; then  # left by an earlier run: restarting the server or netem now would break it
+    echo "a: sustain still running, waiting for it"
+    wait_job a sustain
+    local rc=$?
+    $A "kvnet/scripts/netem.sh off" >/dev/null
+    $BB "kvnet/scripts/netem.sh off" >/dev/null
+    return $rc
+  fi
   $A "kvnet/scripts/netem.sh 0 $RTT" >/dev/null && $BB "kvnet/scripts/netem.sh 0 $RTT" >/dev/null \
     || { echo "sustain: netem failed"; return 1; }
   $BB "pkill -x iperf3; true" >/dev/null
@@ -156,9 +164,10 @@ echo "step 0: boot-time apt and GPU check ($(now))"
 $A "kvnet/scripts/wait_apt.sh" | sed 's/^/a: /' &
 $BB "kvnet/scripts/wait_apt.sh" | sed 's/^/b: /' &
 wait
-GPUQ="nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"
+# PCIe: the current link idles at a lower gen/width; max is what the card negotiates under load
+GPUQ="nvidia-smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max --format=csv,noheader"
 for h in a b; do
-  scripts/aws.sh ssh $h "$GPUQ" | sed "s/^/$h: GPU, driver, memory: /" \
+  scripts/aws.sh ssh $h "$GPUQ" | sed "s/^/$h: GPU, driver, memory, PCIe gen (current, max), width (current, max): /" \
     || { echo "$h: nvidia-smi failed (a driver upgrade needs a reboot: scripts/aws.sh stop && scripts/aws.sh up)"; exit 1; }
 done
 

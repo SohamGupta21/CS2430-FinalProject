@@ -11,10 +11,14 @@ Token content doesn't change prefill or codec cost, so random ids stand in for a
 local rows, per context length n and rep (analyze takes medians):
   t_prefill           receiver re-prefill of n tokens (agent.prefill, the agents' receiver path)
   t_encode/t_decode   codec kv_full, the agents' wire path (GPU -> host -> bytes and back)
-  t_d2h/t_h2d         the same fp16 KV through pinned host memory: the PCIe part of that floor (CUDA only)
+  bd_*                that path step by step: stack on GPU, GPU -> pageable host, tensor -> bytes | bytes -> bytearray,
+                      host -> GPU, cache rebuild (the transport's receive join adds one more copy, inside t_xfer)
+  t_fast_pack/unpack  the low-copy path (kvnet.fastkv): layers -> one reusable pinned buffer, and back to the GPU
+  t_d2h/t_h2d         the stacked fp16 KV through pinned host memory: the PCIe part of the floor (CUDA only)
   q8_*                int8 quantized on the GPU before the copy (a GPU-side kv_int8); q8_rel_err = ||kv' - kv|| / ||kv||
 link rows: the same hand-off across machines on the real (netem-shaped) link.
-  text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode.
+  text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode (the agents' codec);
+  fast = pack + one stream from/into pinned buffers + unpack; striped = the same over --stripes connections.
 """
 
 import argparse
@@ -28,8 +32,9 @@ from pathlib import Path
 
 import torch
 import transformers
+from transformers import DynamicCache
 
-from kvnet import agent, codec, transport
+from kvnet import agent, codec, fastkv, transport
 
 VOCAB = 150_000  # below Qwen3's special-token ids
 Q8 = codec.QUANT["kv_int8"]
@@ -70,19 +75,44 @@ def rel_err(a, b):  # per layer: a float copy of the whole cache does not fit on
     return math.sqrt(num / sum((y.float() ** 2).sum().item() for y in b))
 
 
+def codec_breakdown(cache, dev):
+    """The agents' kv_full path step by step (codec.encode / codec.decode do this same work in one call each)."""
+    rec = {}
+    layers = cache.to_legacy_cache()
+    kv, rec["bd_stack"] = timed(lambda: torch.stack([torch.stack(layer) for layer in layers]), dev)
+    host, rec["bd_d2h"] = timed(lambda: kv.cpu(), dev)  # GPU -> pageable host
+    del kv
+    payload, rec["bd_tobytes"] = timed(lambda: codec._bytes(host), dev)  # tensor -> bytes
+    shape, dtype = host.shape, host.dtype
+    del host
+    buf, rec["bd_bytearray"] = timed(lambda: bytearray(payload), dev)  # decode: bytes -> writable buffer
+    del payload
+    back = torch.frombuffer(buf, dtype=torch.uint8).view(dtype).reshape(shape)
+    gpu, rec["bd_h2d"] = timed(lambda: back.to(dev), dev)  # pageable host -> GPU
+    del back, buf
+    _, rec["bd_build"] = timed(lambda: DynamicCache.from_legacy_cache(tuple((g[0], g[1]) for g in gpu)), dev)
+    return rec
+
+
 def run_local(model, args, gen, meta, f):
     dev = model.device
+    pool = fastkv.HostPool()
     for n in args.sizes:
         ids = torch.randint(0, VOCAB, (1, n), generator=gen).to(dev)
         try:
-            for rep in range(args.reps + 1):  # rep 0 warms up kernels for this shape
+            for rep in range(args.reps + 1):  # rep 0 warms up kernels (and pins the fast path's buffer) for this shape
                 cache, t_prefill = timed(lambda: agent.prefill(model, ids), dev)
+                bd = codec_breakdown(cache, dev)
+                fh, fbuf, t_fast_pack = fastkv.pack(cache, pool)
+                out, t_fast_unpack = fastkv.unpack(fh, fbuf, dev)
+                del out
                 header, payload, t_encode = codec.encode(cache, "kv_full")
                 kv = torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()])  # (L, 2, B, H, T, D)
                 del cache
                 out, t_decode = codec.decode(header, payload, dev)
                 rec = {**meta, "mode": "local", "n_tokens": n, "rep": rep, "payload_bytes": len(payload),
-                       "t_prefill": t_prefill, "t_encode": t_encode, "t_decode": t_decode}  # fmt: skip
+                       "t_prefill": t_prefill, "t_encode": t_encode, "t_decode": t_decode, **bd,
+                       "t_fast_pack": t_fast_pack, "t_fast_unpack": t_fast_unpack}  # fmt: skip
                 del out, payload
                 if dev.type == "cuda":
                     try:  # GBs of page-locked memory can be refused; then this size has no PCIe row
@@ -100,8 +130,8 @@ def run_local(model, args, gen, meta, f):
                     f.write(json.dumps(rec) + "\n")
                     f.flush()
             print(f"n={n:6d}  {rec['payload_bytes'] / 1e6:8.1f} MB  prefill {rec['t_prefill'] * 1e3:7.0f} ms  "
-                  f"codec {(rec['t_encode'] + rec['t_decode']) * 1e3:6.0f} ms  int8 {(rec['t_q8_encode'] + rec['t_q8_decode']) * 1e3:6.0f} ms "
-                  f"(err {rec['q8_rel_err']:.4f})")  # fmt: skip
+                  f"codec {(rec['t_encode'] + rec['t_decode']) * 1e3:6.0f} ms  fast {(t_fast_pack + t_fast_unpack) * 1e3:5.0f} ms  "
+                  f"int8 {(rec['t_q8_encode'] + rec['t_q8_decode']) * 1e3:6.0f} ms (err {rec['q8_rel_err']:.4f})")  # fmt: skip
         except torch.OutOfMemoryError:
             print(f"n={n}: out of memory; stopping (larger sizes would too)")
             f.write(json.dumps({**meta, "mode": "local", "n_tokens": n, "oom": True}) + "\n")
@@ -113,49 +143,73 @@ def run_local(model, args, gen, meta, f):
 
 
 def run_source(model, args, gen, meta, f):
-    """Per size: text hand-off (ids -> sink re-prefills), then the KV of the same ids (encode -> sink decodes)."""
+    """Per size and rep, four hand-offs of the same n tokens: text (ids -> sink re-prefills), the agents' KV codec,
+    the low-copy path on one stream, and the low-copy path over --stripes connections."""
     dev = model.device
+    pool = fastkv.HostPool()
     with transport.connect(args.host, args.port) as sock:
-        for n in args.sizes:
-            ids = torch.randint(0, VOCAB, (1, n), generator=gen).to(dev)
-            for rep in range(args.reps + 1):  # rep 0 warms up both hosts for this shape
-                header, text, t_text_encode = codec.encode(ids, "chain_text")
-                t_text_xfer = transport.send(sock, header, text)
-                rt = transport.recv(sock)[0]
-                # the sender's cache: a free by-product of writing, not timed. Sync before encode: CUDA/MPS run the
-                # prefill asynchronously, and without it the prefill's tail lands in t_encode (the agents sync too)
-                cache, _ = timed(lambda: agent.prefill(model, ids), dev)
-                header, payload, t_encode = codec.encode(cache, "kv_full")
-                del cache
-                if len(payload) > transport.MAX_PAYLOAD:
-                    print(f"n={n}: {len(payload) / 1e9:.1f} GB exceeds the transport's frame cap; stopping")
-                    return
-                t_xfer = transport.send(sock, header, payload)
-                rk = transport.recv(sock)[0]
-                rec = {**meta, "mode": "link", "n_tokens": n, "rep": rep, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms,
-                       "text_bytes": len(text), "payload_bytes": len(payload),
-                       "t_text_encode": t_text_encode, "t_text_xfer": t_text_xfer, "t_text_decode": rt["t_decode"], "t_recv_prefill": rt["t_prefill"],
-                       "t_encode": t_encode, "t_xfer": t_xfer, "t_decode": rk["t_decode"],
-                       "handoff_text": t_text_encode + t_text_xfer + rt["t_decode"] + rt["t_prefill"],
-                       "handoff_kv": t_encode + t_xfer + rk["t_decode"]}  # fmt: skip
-                del payload
-                if rep:
-                    f.write(json.dumps(rec) + "\n")
-                    f.flush()
-            print(f"n={n:6d} bw={args.bw_mbps}  text {rec['handoff_text'] * 1e3:7.0f} ms  kv {rec['handoff_kv'] * 1e3:7.0f} ms "
-                  f"(xfer {rec['t_xfer'] * 1e3:.0f} ms)")  # fmt: skip
+        data = fastkv.connect_stripes(args.host, args.port, args.stripes)  # before any frame: the sink accepts them in order
+        try:
+            for n in args.sizes:
+                ids = torch.randint(0, VOCAB, (1, n), generator=gen).to(dev)
+                for rep in range(args.reps + 1):  # rep 0 warms up both hosts (and pins both buffers) for this shape
+                    header, text, t_text_encode = codec.encode(ids, "chain_text")
+                    t_text_xfer = transport.send(sock, header, text)
+                    rt = transport.recv(sock)[0]
+                    # the sender's cache: a free by-product of writing, not timed. Sync before encode: CUDA/MPS run the
+                    # prefill asynchronously, and without it the prefill's tail lands in t_encode (the agents sync too)
+                    cache, _ = timed(lambda: agent.prefill(model, ids), dev)
+                    header, payload, t_encode = codec.encode(cache, "kv_full")
+                    fh, fbuf, t_pack = fastkv.pack(cache, pool)
+                    del cache
+                    if len(payload) > transport.MAX_PAYLOAD:
+                        print(f"n={n}: {len(payload) / 1e9:.1f} GB exceeds the transport's frame cap; stopping")
+                        return
+                    t_xfer = transport.send(sock, header, payload)
+                    rk = transport.recv(sock)[0]
+                    rec = {**meta, "mode": "link", "n_tokens": n, "rep": rep, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms,
+                           "text_bytes": len(text), "payload_bytes": len(payload),
+                           "t_text_encode": t_text_encode, "t_text_xfer": t_text_xfer, "t_text_decode": rt["t_decode"], "t_recv_prefill": rt["t_prefill"],
+                           "t_encode": t_encode, "t_xfer": t_xfer, "t_decode": rk["t_decode"],
+                           "handoff_text": t_text_encode + t_text_xfer + rt["t_decode"] + rt["t_prefill"],
+                           "handoff_kv": t_encode + t_xfer + rk["t_decode"]}  # fmt: skip
+                    del payload
+                    t_fast = fastkv.send(sock, [], fh, fbuf)
+                    rf = transport.recv(sock)[0]
+                    rec |= {"t_fast_pack": t_pack, "t_xfer_fast": t_fast, "t_fast_unpack": rf["t_decode"],
+                            "handoff_fast": t_pack + t_fast + rf["t_decode"]}  # fmt: skip
+                    if data:
+                        t_striped = fastkv.send(sock, data, fh, fbuf)
+                        rs = transport.recv(sock)[0]
+                        rec |= {"stripes": len(data), "t_xfer_striped": t_striped, "t_striped_unpack": rs["t_decode"],
+                                "handoff_striped": t_pack + t_striped + rs["t_decode"]}  # fmt: skip
+                    if rep:
+                        f.write(json.dumps(rec) + "\n")
+                        f.flush()
+                striped = f"  striped x{rec['stripes']} {rec['handoff_striped'] * 1e3:7.0f} ms" if data else ""
+                print(f"n={n:6d} bw={args.bw_mbps}  text {rec['handoff_text'] * 1e3:7.0f} ms  kv {rec['handoff_kv'] * 1e3:7.0f} ms  "
+                      f"fast {rec['handoff_fast'] * 1e3:7.0f} ms{striped}  (xfer {rec['t_xfer'] * 1e3:.0f} ms)")  # fmt: skip
+        finally:
+            for s in data:
+                s.close()
 
 
 def serve_sink(model, args):
-    """Receiver for run_source: decode each frame; re-prefill token ids; reply with timings. Ctrl-C to stop."""
+    """Receiver for run_source: decode each frame (agents' codec or kvnet.fastkv); re-prefill token ids; reply with
+    timings. Ctrl-C to stop."""
     srv = transport.listen(args.port, args.bind)
+    pool = fastkv.HostPool()
     while True:
         conn, _ = srv.accept()
+        stripes = fastkv.Stripes(srv)
         with conn:
             try:
                 while True:
-                    header, payload = transport.recv(conn)
-                    msg, t_decode = codec.decode(header, payload, model.device)
+                    header, payload = fastkv.recv_frame(conn, pool, stripes)
+                    if header["fmt"] == "kv_fast":
+                        msg, t_decode = fastkv.unpack(header, payload, model.device)
+                    else:
+                        msg, t_decode = codec.decode(header, payload, model.device)
                     reply = {"t_decode": t_decode}
                     if header["fmt"] == "chain_text":
                         cache, reply["t_prefill"] = timed(lambda: agent.prefill(model, msg), model.device)
@@ -164,6 +218,8 @@ def serve_sink(model, args):
                     transport.send(conn, reply, b"")
             except ConnectionError:
                 pass
+            finally:
+                stripes.close()
 
 
 def main():
@@ -176,6 +232,7 @@ def main():
     p.add_argument("--port", type=int, default=5800)
     p.add_argument("--bw_mbps", type=float, default=None, help="source: label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="source: label only")
+    p.add_argument("--stripes", type=int, default=8, help="source: connections for the striped hand-off (<= 1: skip it)")
     p.add_argument("--out", default="results/bench.jsonl")
     args, rest = p.parse_known_args()
     margs = agent.parse_args(["--role", "receiver", *rest])  # --model_name/--device/--dtype, same defaults as the agents

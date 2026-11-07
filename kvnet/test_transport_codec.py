@@ -20,7 +20,7 @@ def test_codec():
         layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
         full = torch.stack([torch.stack(layer) for layer in layers]).float()
         for fmt in codec.FORMATS[1:]:
-            if fmt == "chain_text":
+            if fmt == "chain_text" or fmt.removesuffix("+zstd") in codec.DROP:  # DROP: test_drop_spans
                 continue
             header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
             out = codec.decode(header, payload)[0].to_legacy_cache()
@@ -43,6 +43,29 @@ def test_codec():
             codec.decode(bad, b"\0" * 8)
             raise AssertionError(f"accepted {bad}")
         except (KeyError, ValueError):
+            pass
+
+
+def test_drop_spans():
+    # kv_drop_*: the right positions kept (each V carries its position), kept keys re-rotated to 0..T'-1
+    lens, steps, theta = [7, 5, 6], 3, 1e6  # Planner [0,7)+[7,10), Critic [10,15)+[15,18), Refiner [18,24)+[24,27)
+    T = sum(lens) + len(lens) * steps
+    k = torch.randn(2, 1, 2, T, 8)
+    v = torch.arange(T, dtype=torch.float32).view(1, 1, 1, T, 1).expand(2, 1, 2, T, 8).contiguous()
+    cache = lambda: DynamicCache.from_legacy_cache(tuple((k[i], v[i]) for i in range(2)))  # noqa: E731
+    want = {"kv_drop_critic": [*range(10), *range(15, 27)], "kv_drop_planner": [*range(4), *range(7, 27)],
+            "kv_drop_prompts": [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 24, 25, 26]}  # fmt: skip
+    for fmt, keep in want.items():
+        header, payload, _ = codec.encode(cache(), fmt, steps, rope_theta=theta, prompt_lens=lens)
+        got = torch.stack([torch.stack(layer) for layer in codec.decode(header, payload)[0].to_legacy_cache()])
+        keep = torch.tensor(keep)
+        assert torch.equal(got[:, 1, ..., 0], keep.float().expand_as(got[:, 1, ..., 0])), fmt
+        assert torch.allclose(got[:, 0], codec.rope_rotate(k[..., keep, :], torch.arange(len(keep)) - keep, theta), atol=1e-6), fmt
+    for bad in (None, [7, 5, 5]):  # no layout, or one that doesn't add up to the cache: refuse, don't guess
+        try:
+            codec.encode(cache(), "kv_drop_critic", steps, rope_theta=theta, prompt_lens=bad)
+            raise AssertionError(f"accepted prompt_lens={bad}")
+        except ValueError:
             pass
 
 
@@ -132,6 +155,6 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_rope_rotate, test_transport, test_fastkv, test_real_cache):
+    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_real_cache):
         t()
         print(f"ok {t.__name__}")

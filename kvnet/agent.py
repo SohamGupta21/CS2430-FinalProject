@@ -84,11 +84,15 @@ def prefill(model, ids):
     return model.model(input_ids=ids, use_cache=True, logits_to_keep=1).past_key_values
 
 
+def latent_prompt_lens(model, args, question):
+    """Each sender agent's prompt length (Planner, Critic, Refiner): in the latent cache, agent i spans [prompt_i]
+    [latent_steps positions] (generate_latent_batch adds exactly that). codec's kv_drop_* formats need these."""
+    return [tokenize(model, args, latent_prompt(a.role, question, "", "latent_mas", args), think=True)[0].shape[-1] for a in SENDERS]
+
+
 def latent_ctx_len(model, args, question):
-    """Length of the cache a latent format ships for this question: each sender agent's prompt tokens plus its latent
-    steps (generate_latent_batch adds exactly that). The controller needs it before the sender reasons."""
-    return sum(tokenize(model, args, latent_prompt(a.role, question, "", "latent_mas", args), think=True)[0].shape[-1] + args.latent_steps
-               for a in SENDERS)  # fmt: skip
+    """Length of the cache a latent format ships for this question. The controller needs it before the sender reasons."""
+    return sum(latent_prompt_lens(model, args, question)) + len(SENDERS) * args.latent_steps
 
 
 def probe_link(sock, link, target_s=0.05, max_bytes=32 << 20):
@@ -198,7 +202,8 @@ def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision=None):
         n_ctx, msg = msg[0].shape[-1], msg[0] if fmt == "chain_text" else msg[1]
     else:
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-    header, payload, t_encode = codec.encode(msg, fmt, args.latent_steps, args.keep_ratio, model.model.config.rope_theta)
+    lens = latent_prompt_lens(model, args, item["question"]) if fmt.removesuffix("+zstd") in codec.DROP else None
+    header, payload, t_encode = codec.encode(msg, fmt, args.latent_steps, args.keep_ratio, model.model.config.rope_theta, lens)
     t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
     reply = transport.recv(sock)[0]
     pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
@@ -206,6 +211,7 @@ def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision=None):
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": len(payload),
+        "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],

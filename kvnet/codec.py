@@ -15,6 +15,12 @@ KV-of-text (sender writes text into one shared cache, see agent.chain_message): 
 chain_text      the cache's token ids (int32); receiver re-prefills them.
 chain_kv        the cache itself, as kv_full.
 chain_kv_int8   the cache itself, as kv_int8.
+
+Causal test of the Judger copying the Critic's answer template. The sender's latent cache is, per agent in order
+(Planner, Critic, Refiner), [prompt_i: P_i tokens][latent_steps positions]; these need prompt_lens = [P_0, P_1, P_2]:
+kv_drop_critic   the Critic's prompt span removed.
+kv_drop_planner  control: the Planner's prompt span removed except its first N_SINK positions (the attention sinks).
+kv_drop_prompts  every prompt span removed except those first N_SINK positions: sinks + all agents' latent steps.
 """
 
 import math
@@ -26,7 +32,8 @@ from transformers import DynamicCache
 
 from kvnet.transport import MAX_PAYLOAD
 
-BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8")
+DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts")
+BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP)
 FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in ("text", "chain_text"))
 KV_OF_TEXT = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8"}  # cache of written text, same KV codecs
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
@@ -34,9 +41,10 @@ QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along hea
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
 
 
-def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None):
+def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None, prompt_lens=None):
     """msg: str for text, token ids (1, T) for chain_text, DynamicCache or legacy ((k, v), ...) for kv_*/chain_kv*.
-    rope_theta: model.config.rope_theta, needed by kv_latent_only/kv_topk (None skips re-rotation).
+    rope_theta: model.config.rope_theta, needed by kv_latent_only/kv_topk/kv_drop_* (None skips re-rotation).
+    prompt_lens: the sender agents' prompt lengths, needed by kv_drop_*.
     Returns (header, payload, t_encode seconds)."""
     t0 = time.perf_counter()
     base = _base(fmt)
@@ -53,6 +61,8 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
             kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)
         elif base == "kv_topk":
             kv = _topk(kv, keep_ratio, rope_theta)
+        elif base in DROP:
+            kv = _compact(kv, drop_keep(base, T, prompt_lens, latent_steps), rope_theta)
         header = {"fmt": fmt, "shape": list(kv.shape), "dtype": str(kv.dtype).removeprefix("torch.")}
         if base in QUANT:
             q, scale = quantize(kv, *QUANT[base])
@@ -141,6 +151,25 @@ def _topk(kv, keep_ratio, rope_theta):
         keep = torch.cat([torch.arange(N_SINK), mid, torch.arange(T - WINDOW, T)])
         out.append(_compact(layer, keep, rope_theta))
     return torch.stack(out)
+
+
+def drop_keep(fmt, T, prompt_lens, latent_steps):
+    """Positions (sorted) a kv_drop_* format keeps of a T-position sender cache laid out as, per agent,
+    [prompt_i: prompt_lens[i] tokens][latent_steps positions]. Raises on a missing or mismatched layout."""
+    if prompt_lens is None:
+        raise ValueError(f"{fmt} needs prompt_lens, the sender agents' prompt lengths")
+    if sum(prompt_lens) + len(prompt_lens) * latent_steps != T:
+        raise ValueError(f"{fmt}: prompt_lens {list(prompt_lens)} + {len(prompt_lens)} x {latent_steps} latent steps != cache length {T}")
+    starts = [sum(prompt_lens[:i]) + i * latent_steps for i in range(len(prompt_lens))]
+    spans = {
+        "kv_drop_critic": [(starts[1], starts[1] + prompt_lens[1])],
+        "kv_drop_planner": [(N_SINK, prompt_lens[0])],  # keep the sinks: dropping them would confound the control
+        "kv_drop_prompts": [(max(s, N_SINK), s + n) for s, n in zip(starts, prompt_lens)],
+    }[fmt]
+    keep = torch.ones(T, dtype=torch.bool)
+    for a, b in spans:
+        keep[a:b] = False
+    return keep.nonzero().flatten()
 
 
 def _compact(kv, keep, rope_theta):

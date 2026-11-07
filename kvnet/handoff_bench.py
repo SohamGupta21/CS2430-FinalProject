@@ -122,7 +122,9 @@ def run_source(model, args, gen, meta, f):
                 header, text, t_text_encode = codec.encode(ids, "chain_text")
                 t_text_xfer = transport.send(sock, header, text)
                 rt = transport.recv(sock)[0]
-                cache = agent.prefill(model, ids)  # the sender's cache: a free by-product of writing, not timed
+                # the sender's cache: a free by-product of writing, not timed. Sync before encode: CUDA/MPS run the
+                # prefill asynchronously, and without it the prefill's tail lands in t_encode (the agents sync too)
+                cache, _ = timed(lambda: agent.prefill(model, ids), dev)
                 header, payload, t_encode = codec.encode(cache, "kv_full")
                 del cache
                 if len(payload) > transport.MAX_PAYLOAD:

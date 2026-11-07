@@ -288,28 +288,28 @@ Without \boxed{} the grader takes the last number in the answer.
 
 ## Send state vs recompute, per context length (256-16384 tokens, medians, Qwen3-1.7B)
 
-Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: agents' transport, 1 TCP stream (bwpass, RTT 2 ms) 3.3 Gbps; iperf3, 1 TCP stream (unshaped link) 4.9 Gbps; low-copy KV over 8 TCP streams (measured, unshaped) 20.6 Gbps.
+Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link; [brackets] = 90% bootstrap interval over reps and hosts (1000 resamples). Ceilings: agents' transport, 1 TCP stream (bwpass, RTT 2 ms) 3.3 Gbps; iperf3, 1 TCP stream (unshaped link) 4.9 Gbps; low-copy KV over 8 TCP streams (measured, unshaped) 20.6 Gbps.
 
 | tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | low-copy | pinned | zero-copy | int8 | receiver 2x slower |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 256 | 29 MB | 47 ms | 42 ms | 10 ms | 9 ms | 15 MB | 28 ms | 0.0127 | 46.6 Gbps | 6.4 Gbps | 6.3 Gbps | 5.0 Gbps | 6.3 Gbps | 4.6 Gbps |
-| 512 | 59 MB | 78 ms | 81 ms | 19 ms | 18 ms | 30 MB | 63 ms | 0.0130 | never | 8.0 Gbps | 7.9 Gbps | 6.0 Gbps | 15.9 Gbps | 6.3 Gbps |
-| 1024 | 117 MB | 160 ms | 297 ms | 38 ms | 37 ms | 60 MB | 247 ms | 0.0133 | never | 7.7 Gbps | 7.6 Gbps | 5.9 Gbps | never | 42.1 Gbps |
-| 2048 | 235 MB | 335 ms | 590 ms | 76 ms | 73 ms | 119 MB | 529 ms | 0.0134 | never | 7.3 Gbps | 7.2 Gbps | 5.6 Gbps | never | 23.6 Gbps |
-| 4096 | 470 MB | 743 ms | 1183 ms | 152 ms | 146 ms | 239 MB | 1050 ms | 0.0137 | never | 6.4 Gbps | 6.3 Gbps | 5.1 Gbps | never | 12.4 Gbps |
-| 8192 | 940 MB | 1785 ms | 2379 ms | 304 ms | 292 ms | 477 MB | 2110 ms | 0.0137 | never | 5.1 Gbps | 5.0 Gbps | 4.2 Gbps | never | 6.3 Gbps |
-| 16384 | 1879 MB | 5069 ms | 4777 ms | 608 ms | 579 ms | 954 MB | 4268 ms | 0.0137 | 51.5 Gbps | 3.4 Gbps | 3.3 Gbps | 3.0 Gbps | 9.5 Gbps | 2.8 Gbps |
+| 256 | 29 MB | 47 ms | 42 ms | 10 ms | 9 ms | 15 MB | 28 ms | 0.0127 | 46.6 Gbps [13.3-inf] | 6.4 Gbps [5.8-7.2] | 6.3 Gbps | 5.0 Gbps [4.6-5.5] | 6.3 Gbps | 4.6 Gbps |
+| 512 | 59 MB | 78 ms | 81 ms | 19 ms | 18 ms | 30 MB | 63 ms | 0.0130 | never | 8.0 Gbps [8.0-8.1] | 7.9 Gbps | 6.0 Gbps [6.0-6.1] | 15.9 Gbps | 6.3 Gbps |
+| 1024 | 117 MB | 160 ms | 297 ms | 38 ms | 37 ms | 60 MB | 247 ms | 0.0133 | never | 7.7 Gbps [7.7-7.8] | 7.6 Gbps | 5.9 Gbps [5.9-5.9] | never | 42.1 Gbps |
+| 2048 | 235 MB | 335 ms | 590 ms | 76 ms | 73 ms | 119 MB | 529 ms | 0.0134 | never | 7.3 Gbps [7.2-7.3] | 7.2 Gbps | 5.6 Gbps [5.6-5.6] | never | 23.6 Gbps |
+| 4096 | 470 MB | 743 ms | 1183 ms | 152 ms | 146 ms | 239 MB | 1050 ms | 0.0137 | never | 6.4 Gbps [6.3-6.4] | 6.3 Gbps | 5.1 Gbps [5.0-5.1] | never | 12.4 Gbps |
+| 8192 | 940 MB | 1785 ms | 2379 ms | 304 ms | 292 ms | 477 MB | 2110 ms | 0.0137 | never | 5.1 Gbps [5.0-5.1] | 5.0 Gbps | 4.2 Gbps [4.2-4.2] | never | 6.3 Gbps |
+| 16384 | 1879 MB | 5069 ms | 4777 ms | 608 ms | 579 ms | 954 MB | 4268 ms | 0.0137 | 51.5 Gbps [47.5-86.5] | 3.4 Gbps [3.4-3.4] | 3.3 Gbps | 3.0 Gbps [3.0-3.0] | 9.5 Gbps | 2.8 Gbps |
 
 Qwen3-4B, same method (the agents run Qwen3-1.7B):
 
 | tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | break-even: codec | low-copy | zero-copy |
 |---|---|---|---|---|---|---|---|
-| 256 | 38 MB | 96 ms | 67 ms | 13 ms | 10.4 Gbps | 3.6 Gbps | 3.2 Gbps |
-| 512 | 75 MB | 183 ms | 194 ms | 25 ms | never | 3.8 Gbps | 3.3 Gbps |
-| 1024 | 151 MB | 368 ms | 385 ms | 49 ms | never | 3.8 Gbps | 3.3 Gbps |
-| 2048 | 302 MB | 775 ms | 772 ms | 97 ms | 837.9 Gbps | 3.6 Gbps | 3.1 Gbps |
-| 4096 | 604 MB | 1779 ms | 1532 ms | 194 ms | 19.6 Gbps | 3.0 Gbps | 2.7 Gbps |
-| 8192 | 1208 MB | 4483 ms | 3075 ms | 390 ms | 6.9 Gbps | 2.4 Gbps | 2.2 Gbps |
+| 256 | 38 MB | 96 ms | 67 ms | 13 ms | 10.4 Gbps [7.5-inf] | 3.6 Gbps [3.6-3.7] | 3.2 Gbps [3.1-3.2] |
+| 512 | 75 MB | 183 ms | 194 ms | 25 ms | never | 3.8 Gbps [3.8-3.8] | 3.3 Gbps [3.3-3.3] |
+| 1024 | 151 MB | 368 ms | 385 ms | 49 ms | never | 3.8 Gbps [3.8-3.8] | 3.3 Gbps [3.3-3.3] |
+| 2048 | 302 MB | 775 ms | 772 ms | 97 ms | 837.9 Gbps [207.7-inf] | 3.6 Gbps [3.5-3.6] | 3.1 Gbps [3.1-3.1] |
+| 4096 | 604 MB | 1779 ms | 1532 ms | 194 ms | 19.6 Gbps [18.3-20.4] | 3.0 Gbps [3.0-3.1] | 2.7 Gbps [2.7-2.7] |
+| 8192 | 1208 MB | 4483 ms | 3075 ms | 390 ms | 6.9 Gbps [6.6-7.2] | 2.4 Gbps [2.3-2.4] | 2.2 Gbps [2.1-2.2] |
 
 Where sending KV wins (break-even at or below a ceiling), out of the context lengths measured per model:
 
@@ -348,22 +348,67 @@ The agents' kv_full path step by step (encode: stack, GPU -> pageable host, tens
 
 ## Measured hand-offs across machines (medians)
 
-text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = kvnet.fastkv pack + one stream + unpack; striped = the same over 8 streams. a -> b on the netem-shaped link. Predicted: text and kv = local bench medians + bwpass link model (the agents' transport); low-copy and striped = local pack + unpack + bwpass latency term + bytes / iperf3 goodput on that link (1 stream; striped on the unshaped link: 8 streams; striped on a shaped link: 1 stream, as netem's rate caps the aggregate).
+text = token ids over TCP + receiver re-prefill; kv = the agents' codec (encode + transfer + decode); low-copy = kvnet.fastkv pack + one stream + unpack; striped = the same over 8 streams. a -> b on the netem-shaped link. Predicted: text and kv = local bench medians + bwpass link model (the agents' transport); low-copy and striped = local pack + unpack + bwpass latency term + bytes / iperf3 goodput on that link (1 stream; striped on the unshaped link: 8 streams; striped on a shaped link: 1 stream, as netem's rate caps the aggregate). [brackets] = 90% bootstrap interval of the measured median over reps (1000 resamples; with 3 reps it is close to their range).
 
 | link | tokens | text measured | text predicted | kv measured | kv predicted | low-copy measured | low-copy predicted | striped measured | striped predicted | striped goodput | fastest |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| unshaped, RTT 2 ms | 256 | 45 ms | 50 ms | 144 ms | 116 ms | 59 ms | 62 ms | 25 ms | 24 ms | 15.6 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 1024 | 163 ms | 164 ms | 570 ms | 583 ms | 229 ms | 233 ms | 87 ms | 85 ms | 19.3 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 4096 | 748 ms | 747 ms | 2278 ms | 2314 ms | 912 ms | 920 ms | 323 ms | 326 ms | 21.9 Gbps | KV, low-copy, striped |
-| unshaped, RTT 2 ms | 16384 | 5042 ms | 5073 ms | 9126 ms | 9293 ms | 3646 ms | 3670 ms | 1338 ms | 1291 ms | 20.6 Gbps | KV, low-copy, striped |
-| 1000 Mbps, RTT 2 ms | 256 | 45 ms | 48 ms | 335 ms | 301 ms | 249 ms | 250 ms | 249 ms | 250 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 1024 | 162 ms | 161 ms | 1330 ms | 1333 ms | 987 ms | 994 ms | 988 ms | 994 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 4096 | 747 ms | 744 ms | 5302 ms | 5324 ms | 3940 ms | 3972 ms | 3940 ms | 3972 ms | 1.0 Gbps | text, receiver re-prefills |
-| 1000 Mbps, RTT 2 ms | 16384 | 5011 ms | 5071 ms | 21245 ms | 21340 ms | 15756 ms | 15885 ms | 15754 ms | 15885 ms | 1.0 Gbps | text, receiver re-prefills |
+| unshaped, RTT 2 ms | 256 | 45 ms [45-45] | 50 ms | 144 ms [144-145] | 116 ms | 59 ms [59-59] | 62 ms | 25 ms [24-26] | 24 ms | 15.6 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 1024 | 163 ms [162-163] | 164 ms | 570 ms [569-571] | 583 ms | 229 ms [229-231] | 233 ms | 87 ms [86-90] | 85 ms | 19.3 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 4096 | 748 ms [748-756] | 747 ms | 2278 ms [2274-2278] | 2314 ms | 912 ms [912-912] | 920 ms | 323 ms [321-355] | 326 ms | 21.9 Gbps | KV, low-copy, striped |
+| unshaped, RTT 2 ms | 16384 | 5042 ms [5018-5046] | 5073 ms | 9126 ms [9097-9132] | 9293 ms | 3646 ms [3646-3646] | 3670 ms | 1338 ms [1271-1399] | 1291 ms | 20.6 Gbps | KV, low-copy, striped |
+| 1000 Mbps, RTT 2 ms | 256 | 45 ms [45-45] | 48 ms | 335 ms [335-336] | 301 ms | 249 ms [249-249] | 250 ms | 249 ms [249-249] | 250 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 1024 | 162 ms [162-164] | 161 ms | 1330 ms [1329-1330] | 1333 ms | 987 ms [987-987] | 994 ms | 988 ms [987-988] | 994 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 4096 | 747 ms [747-747] | 744 ms | 5302 ms [5297-5304] | 5324 ms | 3940 ms [3940-3940] | 3972 ms | 3940 ms [3940-3940] | 3972 ms | 1.0 Gbps | text, receiver re-prefills |
+| 1000 Mbps, RTT 2 ms | 16384 | 5011 ms [5008-5046] | 5071 ms | 21245 ms [21231-21247] | 21340 ms | 15756 ms [15756-15756] | 15885 ms | 15754 ms [15754-15754] | 15885 ms | 1.0 Gbps | text, receiver re-prefills |
 
 Prediction error |predicted - measured| / measured, worst over links at 1k-16k tokens: text 1%, agents' codec 2%, low-copy 2%, striped 4%.
 
 iperf3 with 8 streams on the 1000 Mbps, RTT 2 ms link measured 0.34 Gbps, below its 1-stream 0.98 Gbps; the striped hand-offs reached 0.99 Gbps there: treated as anomalous and not used.
+
+## Per-message choice over context lengths (replay on the measured hand-offs)
+
+Mean measured hand-off time per message over a mix of context lengths. Fixed = every message one way; per-message = for each message the path with the lowest predicted time at its length (local floors + link models, as in the table above); oracle = the lowest measured time. Mixes: uniform 256/1k/4k/16k; mostly short + long tail (35% 1k, 35% 4k, 30% 16k).
+
+| link | paths | mix | always text | always codec KV | always low-copy KV | always striped KV | per-message | oracle | per-message vs best fixed | per-message picks |
+|---|---|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1 stream | uniform 256/1k/4k/16k | 1.50 s | 3.03 s | 1.21 s | - | 1.15 s | 1.15 s | -5% vs low-copy KV | 256, 1k, 4k: text; 16k: low-copy KV |
+| unshaped, RTT 2 ms | 1 stream | mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 1.83 s | 3.73 s | 1.49 s | - | 1.41 s | 1.41 s | -5% vs low-copy KV | 1k, 4k: text; 16k: low-copy KV |
+| unshaped, RTT 2 ms | with striping | uniform 256/1k/4k/16k | 1.50 s | 3.03 s | 1.21 s | 0.44 s | 0.44 s | 0.44 s | = striped KV | 256, 1k, 4k, 16k: striped KV |
+| unshaped, RTT 2 ms | with striping | mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 1.83 s | 3.73 s | 1.49 s | 0.55 s | 0.55 s | 0.55 s | = striped KV | 1k, 4k, 16k: striped KV |
+| 1000 Mbps, RTT 2 ms | 1 stream | uniform 256/1k/4k/16k | 1.49 s | 7.05 s | 5.23 s | - | 1.49 s | 1.49 s | = text | 256, 1k, 4k, 16k: text |
+| 1000 Mbps, RTT 2 ms | 1 stream | mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 1.82 s | 8.69 s | 6.45 s | - | 1.82 s | 1.82 s | = text | 1k, 4k, 16k: text |
+| 1000 Mbps, RTT 2 ms | with striping | uniform 256/1k/4k/16k | 1.49 s | 7.05 s | 5.23 s | 5.23 s | 1.49 s | 1.49 s | = text | 256, 1k, 4k, 16k: text |
+| 1000 Mbps, RTT 2 ms | with striping | mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 1.82 s | 8.69 s | 6.45 s | 6.45 s | 1.82 s | 1.82 s | = text | 1k, 4k, 16k: text |
+
+- unshaped, RTT 2 ms, 1 stream, uniform 256/1k/4k/16k: per-message beats the best fixed path (low-copy KV) by 5%.
+- unshaped, RTT 2 ms, 1 stream, mostly short + long tail: per-message beats the best fixed path (low-copy KV) by 5%.
+- unshaped, RTT 2 ms, with striping, uniform 256/1k/4k/16k: one path (striped KV) wins at every length, so per-message equals it.
+- unshaped, RTT 2 ms, with striping, mostly short + long tail: one path (striped KV) wins at every length, so per-message equals it.
+- 1000 Mbps, RTT 2 ms, 1 stream, uniform 256/1k/4k/16k: one path (text) wins at every length, so per-message equals it.
+- 1000 Mbps, RTT 2 ms, 1 stream, mostly short + long tail: one path (text) wins at every length, so per-message equals it.
+- 1000 Mbps, RTT 2 ms, with striping, uniform 256/1k/4k/16k: one path (text) wins at every length, so per-message equals it.
+- 1000 Mbps, RTT 2 ms, with striping, mostly short + long tail: one path (text) wins at every length, so per-message equals it.
+
+## Per-message choice vs fixed paths across link goodput (modeled, fig8)
+
+text = re-prefill + latency; low-copy KV = pack + unpack + latency + bytes / goodput; per-message = the faster per length. Local bench medians; mean hand-off time per message.
+
+| mix | goodput | always text | always low-copy KV | per-message | per-message vs best fixed |
+|---|---|---|---|---|---|
+| uniform 256/1k/4k/16k | 1 Gbps | 1.51 s | 5.20 s | 1.51 s | +0% |
+| uniform 256/1k/4k/16k | 2 Gbps | 1.51 s | 2.70 s | 1.51 s | +0% |
+| uniform 256/1k/4k/16k | 5 Gbps | 1.51 s | 1.20 s | 1.14 s | -5% |
+| uniform 256/1k/4k/16k | 10 Gbps | 1.51 s | 0.71 s | 0.71 s | +0% |
+| uniform 256/1k/4k/16k | 25 Gbps | 1.51 s | 0.41 s | 0.41 s | +0% |
+| mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 1 Gbps | 1.84 s | 6.41 s | 1.84 s | +0% |
+| mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 2 Gbps | 1.84 s | 3.33 s | 1.84 s | +0% |
+| mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 5 Gbps | 1.84 s | 1.48 s | 1.40 s | -5% |
+| mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 10 Gbps | 1.84 s | 0.87 s | 0.87 s | +0% |
+| mostly short + long tail (35% 1k, 35% 4k, 30% 16k) | 25 Gbps | 1.84 s | 0.50 s | 0.50 s | +0% |
+
+uniform 256/1k/4k/16k: per-message beats both fixed paths by more than 1% only at 3.5-6.0 Gbps, by at most 9% (at 3.8 Gbps).
+
+mostly short + long tail: per-message beats both fixed paths by more than 1% only at 3.5-6.3 Gbps, by at most 9% (at 4.0 Gbps).
 
 ## Network share of end-to-end time (compute pass + bwpass link model, RTT 2 ms)
 

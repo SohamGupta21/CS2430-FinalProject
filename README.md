@@ -155,13 +155,14 @@ scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 # 3. spot check (~40 min, after 1): real a->b runs under netem
 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 
-# send state vs recompute (~30-45 min): waits out boot-time apt; per context length 256..32k on both machines,
-# Qwen3-1.7B and Qwen3-4B: re-prefill vs the agents' KV codec (step by step), the low-copy path (kvnet.fastkv),
-# pinned copies, int8 on GPU; then measured a -> b hand-offs (unshaped + 1 Gbps): text, codec KV, low-copy KV on
-# one stream and over 8; iperf3 with 1 and 8 streams. TAG names the output files (default run2).
+# send state vs recompute (~30-60 min): waits out boot-time apt (up to 15 min) and checks the GPU; per context
+# length 256..32k on both machines, Qwen3-1.7B and Qwen3-4B: re-prefill vs the agents' KV codec (step by step),
+# the low-copy path (kvnet.fastkv), pinned copies, int8 on GPU; then per link (unshaped + 1 Gbps, RTT 2 ms):
+# iperf3 with 1 and 8 streams, and measured a -> b hand-offs (text, codec KV, low-copy KV on 1 stream and over 8).
+# TAG names the output files (default run2).
 scripts/bench_pass.sh
 # then add to analyze below: --bench results/aws/a/bench_run2_a.jsonl results/aws/b/bench_run2_b.jsonl results/aws/a/bench_link_run2.jsonl
-#                            --iperf results/aws/a/iperf_run2_P1.json results/aws/a/iperf_run2_P8.json   (fig6, fig7, fig_midterm)
+#                            --iperf results/aws/a/iperf_run2_bw0_P1.json results/aws/a/iperf_run2_bw0_P8.json   (fig6, fig7, fig_midterm)
 # (run 1's results/aws/a/bench_link.jsonl overstates KV encode: its sender did not sync after prefill; use run 2's)
 
 # optional, KV-of-text end to end (~1.5 h): one generation shipped three ways, split across both machines

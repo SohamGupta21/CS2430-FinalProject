@@ -4,15 +4,21 @@
 
 e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) + LinkModel.t(measured payload bytes).
 Controller replay: profile fit on even item ids, evaluated on odd ones (no in-sample numbers).
+chain_* records in --compute add the KV-of-text section (fig5): same reasoning, text vs KV hand-off.
+--bench (kvnet.handoff_bench) adds send-state vs recompute per context length (fig6), measured hand-offs across
+machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf adds a multi-stream ceiling.
 """
 
 import argparse
+import json
 import math
 import random
+import re
 import statistics as st
 from pathlib import Path
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -30,7 +36,13 @@ STYLE = {
     "kv_latent_only": ("#008300", "P", "KV latent-only"),
     "cost": ("#4a3aa7", "*", "cost-model controller"),
 }
+CHAIN_STYLE = {  # same slots as their text / kv_full / kv_int8 counterparts
+    "chain_text": ("#2a78d6", "o", "tokens, receiver re-prefills"),
+    "chain_kv": ("#eb6834", "s", "KV cache, fp16"),
+    "chain_kv_int8": ("#1baf7a", "^", "KV cache, int8"),
+}
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e6e5e0"
+N_SENDERS = 3  # Planner, Critic, Refiner
 
 
 def ci95(k, n):  # Wilson interval
@@ -53,6 +65,10 @@ def auc(scores, labels):  # P(score of a positive > score of a negative), ties =
 
 def compute_s(r):
     return r["t_sender_gen"] + r["t_encode"] + r["t_decode"] + r["t_recv_gen"]
+
+
+def handoff_s(r, xfer_s):  # the part of e2e a hand-off format changes (KV-of-text shares sender gen and judger)
+    return r["t_encode"] + xfer_s + r["t_decode"] + r["t_recv_prefill"]
 
 
 def style_axes(ax, title, xlabel, ylabel):
@@ -79,6 +95,8 @@ def main():
     p.add_argument("--bw", required=True)
     p.add_argument("--jev", default=None, help="kvnet.jev output: per-item P(needs full fidelity) + call latency")
     p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
+    p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
+    p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -253,8 +271,310 @@ def main():
             mx, px = st.mean(r["t_xfer"] for r in rs), st.mean(link.t(r["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
             md.append(f"| {f} | {bw:g} | {len(rs)} | {meas:.1f} s | {pred:.1f} s | {(pred - meas) / meas * 100:+.0f}% | {mx:.2f} s | {px:.2f} s |")
 
+    # 9. KV-of-text (figure 5)
+    chain = [f for f in CHAIN_STYLE if f in {r["fmt"] for r in recs}]
+    if {"chain_text", "chain_kv"} <= set(chain):
+        kv_of_text(md, out, by, chain, link, rtts)
+
+    # 10. accuracy audit: where the KV formats lose points
+    accuracy_audit(md, by, fmts, items)
+
+    # 11. send state vs recompute per context length (figures 6, 7) + two-panel midterm figure
+    model = recs[0]["model"]
+    bench = [r for r in load_jsonl(*args.bench) if r.get("model") == model]  # panel (b) on panel (a)'s model only
+    if args.bench and not bench:
+        md.append(f"\n(--bench has no {model} rows: send-state vs recompute skipped)")
+    if bench:
+        local = [r for r in bench if r.get("mode", "local") == "local"]
+        rows = breakeven(local)
+        top = max(link.fit, key=lambda k: link.goodput_mbps(*k))
+        ceilings = [(link.goodput_mbps(*top) / 1e3, f"testbed max single-stream goodput (RTT {top[1]:g} ms)")]
+        ceilings += [(g, f"unshaped NIC, {k} TCP streams (iperf3)") for g, k in map(iperf_gbps, args.iperf)]
+        # a KV-of-text hand-off carries the sender prompts plus their writing; prompts = latent cache - latent steps
+        ctx = [by[("text", i)]["n_ctx_tokens"] + by[("kv_full", i)]["n_ctx_tokens"] - N_SENDERS * by[("kv_full", i)]["latent_steps"] for i in items]
+        breakeven_section(md, out, rows, local, ceilings, ctx)
+        if links := [r for r in bench if r.get("mode") == "link"]:
+            link_section(md, out, links, rows, link)
+        midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx)
+
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
+
+
+def kv_of_text(md, out, by, chain, link, rtts):
+    """One sender generation handed off as token ids (Judger re-prefills) or as its KV cache: the pure
+    send-state vs recompute trade-off. Medians (robust to each machine's warmup item)."""
+    items = sorted({i for (f, i) in by if f == "chain_text" and all((g, i) in by for g in chain)})
+    rs = {f: [by[(f, i)] for i in items] for f in chain}
+    med = lambda f, key: st.median(r[key] for r in rs[f])  # noqa: E731
+    md.append(f"\n## KV-of-text: same reasoning, token vs KV hand-off ({len(items)} items, medians)\n\n"
+              "The sender agents write text into one shared cache. `chain_text` ships its token ids and the Judger "
+              "re-prefills them; `chain_kv*` ship the cache itself.\n\n"
+              "| format | acc (95% CI) | identical output | same final answer | tokens | payload | encode | decode | re-prefill | sender gen | judger |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for f in chain:
+        k = sum(r["correct"] for r in rs[f])
+        lo, hi = ci95(k, len(items))
+        same_out = st.mean(by[(f, i)]["answer"] == by[("chain_text", i)]["answer"] for i in items)
+        same_pred = st.mean(by[(f, i)]["pred"] == by[("chain_text", i)]["pred"] for i in items)
+        md.append(f"| {f} | {k / len(items):.2f} ({lo:.2f}-{hi:.2f}) | {same_out:.2f} | {same_pred:.2f} | {med(f, 'n_ctx_tokens'):.0f} | "
+                  f"{med(f, 'payload_bytes') / 1e6:.2f} MB | {med(f, 't_encode') * 1e3:.0f} ms | {med(f, 't_decode') * 1e3:.0f} ms | "
+                  f"{med(f, 't_recv_prefill') * 1e3:.0f} ms | {med(f, 't_sender_gen'):.1f} s | {st.median(r['t_recv_gen'] - r['t_recv_prefill'] for r in rs[f]):.1f} s |")  # fmt: skip
+
+    p_text = med("chain_text", "t_recv_prefill")
+    md.append("\nKV beats tokens above bw* = 8 (B_kv - B_text) / (P - (E + D)): P = re-prefill the KV saves, "
+              "E + D = encode + decode, the hand-off floor at infinite bandwidth (ideal link).\n\n"
+              "| format | floor E + D | re-prefill saved | bw* |\n|---|---|---|---|")  # fmt: skip
+    for f in chain[1:]:
+        floor = st.median(r["t_encode"] + r["t_decode"] for r in rs[f])
+        saved = p_text - med(f, "t_recv_prefill")
+        b = med(f, "payload_bytes") - med("chain_text", "payload_bytes")
+        bw_star = f"{8 * b / (saved - floor) / 1e9:.1f} Gbps" if saved > floor else "never: floor > re-prefill"
+        md.append(f"| {f} | {floor * 1e3:.0f} ms | {saved * 1e3:.0f} ms | {bw_star} |")
+
+    md.append("\nMedian hand-off time (encode + transfer + decode + re-prefill) on the measured link:\n\n"
+              f"| rtt | goodput | {' | '.join(chain)} | fastest |\n|---|---|{'---|' * (len(chain) + 1)}")  # fmt: skip
+    for rtt in rtts:
+        keys = sorted((k for k in link.fit if k[1] == rtt), key=lambda k: link.goodput_mbps(*k))
+        xs = [link.goodput_mbps(*k) for k in keys]
+        ys = {f: [st.median(handoff_s(r, link.t(r["payload_bytes"], *k)) for r in rs[f]) for k in keys] for f in chain}
+        for j, x in enumerate(xs):
+            md.append(f"| {rtt:g} | {x:.0f} Mbps | {' | '.join(f'{ys[f][j] * 1e3:.0f} ms' for f in chain)} | {min(chain, key=lambda f: ys[f][j])} |")
+
+        # figure 5: measured link up to the testbed's goodput, then an ideal link (bytes*8/bw) out to 100 Gbps
+        ext = [x for x in (5e3, 1e4, 2.5e4, 5e4, 1e5) if x > xs[-1]]
+        fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
+        for f in chain:
+            col, mk, lab = CHAIN_STYLE[f]
+            ideal = [st.median(handoff_s(r, r["payload_bytes"] * 8 / (x * 1e6)) for r in rs[f]) for x in ext]
+            acc = st.mean(r["correct"] for r in rs[f])
+            ax.plot(xs, ys[f], color=col, marker=mk, markersize=5, linewidth=2, label=f"{lab} (acc {acc:.2f})")
+            ax.plot(xs[-1:] + ext, ys[f][-1:] + ideal, color=col, linewidth=2, linestyle="--")
+        if ext:
+            ax.axvspan(xs[-1], ext[-1], color=GRID, alpha=0.6, zorder=0, linewidth=0)
+            ax.annotate("beyond testbed:\nideal-link model", (xs[-1], 1), xycoords=("data", "axes fraction"),
+                        xytext=(6, -6), textcoords="offset points", va="top", fontsize=8, color=INK2)  # fmt: skip
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        style_axes(ax, f"Handing off the same reasoning: tokens vs KV cache (RTT {rtt:g} ms)",
+                   "achieved goodput (Mbps)", "median hand-off time (s, log)")  # fmt: skip
+        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())  # spans decades; major labels suffice
+        ax.legend(frameon=False, fontsize=8, loc="lower left")
+        fig.tight_layout()
+        fig.savefig(out / f"fig5_kv_of_text_rtt{rtt:g}.png")
+        plt.close(fig)
+
+
+def accuracy_audit(md, by, fmts, items):
+    """With the whole cache the Judger often finishes reasoning, then answers in the Critic's 'Original Plan: /
+    Feedback:' template (that prompt is in the cache) instead of \\boxed{}. Unboxed answers are graded by their
+    last number (extract_gsm8k_answer), which is right less often than a boxed answer."""
+    critic = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)
+    acc = lambda rs: f"{st.mean(r['correct'] for r in rs):.2f}" if rs else "-"  # noqa: E731
+    md.append("\n## Accuracy audit: answers without \\boxed{}\n\nWithout \\boxed{} the grader takes the last number in the answer.\n\n"
+              "| format | acc | boxed | acc among boxed | acc among unboxed | unboxed in Critic template |\n|---|---|---|---|---|---|")  # fmt: skip
+    for f in fmts:
+        rs = [by[(f, i)] for i in items]
+        boxed = [r for r in rs if "\\boxed" in r["answer"]]
+        unboxed = [r for r in rs if "\\boxed" not in r["answer"]]
+        md.append(f"| {f} | {st.mean(r['correct'] for r in rs):.2f} | {len(boxed) / len(rs):.2f} | "
+                  f"{acc(boxed)} | {acc(unboxed)} | "
+                  f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |")  # fmt: skip
+
+
+def breakeven(bench):
+    """Per context length n (medians over reps and hosts): KV bytes B, re-prefill P, and the goodput (bit/s)
+    above which shipping KV beats re-prefilling n tokens of text (token ids, 4 B each): 8 (B - 4n) / (P - F)
+    for a hand-off floor F (time spent outside the link):
+      host       F = codec encode + decode, the agents' path (GPU -> host -> bytes and back)
+      pinned     F = PCIe copies through pinned host memory only, a tuned host path
+      zero_copy  F = 0 (e.g. GPUDirect RDMA)
+      q8         int8 quantized on the GPU: fewer bytes, its own floor
+      busy2x     host path with a receiver twice as slow (P doubled)"""
+    be = lambda bits, p, f: bits / (p - f) if p > f else math.inf  # noqa: E731
+    ok = [r for r in bench if not r.get("oom")]
+    rows = []
+    for n in sorted({r["n_tokens"] for r in ok}):
+        rs = [r for r in ok if r["n_tokens"] == n]
+        med = lambda key: st.median(r[key] for r in rs)  # noqa: E731
+        b, p, c = med("payload_bytes"), med("t_prefill"), st.median(r["t_encode"] + r["t_decode"] for r in rs)
+        pin = st.median(r["t_d2h"] + r["t_h2d"] for r in rs) if all("t_d2h" in r for r in rs) else None
+        b8, c8 = med("q8_bytes"), st.median(r["t_q8_encode"] + r["t_q8_decode"] for r in rs)
+        bits, bits8 = 8 * (b - 4 * n), 8 * (b8 - 4 * n)
+        rows.append({"n": n, "bytes": b, "prefill": p, "codec": c, "pcie": pin, "q8_bytes": b8, "q8_codec": c8,
+                     "q8_err": med("q8_rel_err"), "host": be(bits, p, c), "pinned": None if pin is None else be(bits, p, pin),
+                     "zero_copy": be(bits, p, 0), "q8": be(bits8, p, c8), "busy2x": be(bits, 2 * p, c)})  # fmt: skip
+    return rows
+
+
+PATHS = {  # break-even key -> (label, plotted style or None = table only)
+    "host": ("fp16 KV via host memory (measured codec)", ("kv_full", "-")),
+    "pinned": ("fp16 KV, pinned PCIe copies only", None),
+    "zero_copy": ("fp16 KV, zero-copy bound", ("kv_full", "--")),
+    "q8": ("int8 KV quantized on GPU (timing only)", ("kv_int8", "-")),
+}
+
+
+def gbps(bps):
+    return "-" if bps is None else "never" if math.isinf(bps) else f"{bps / 1e9:.1f} Gbps"
+
+
+def ms(s):
+    return "-" if s is None else f"{s * 1e3:.0f} ms"
+
+
+def iperf_gbps(path):  # iperf3 -J output: (received Gbps, parallel streams)
+    d = json.load(open(path))
+    return d["end"]["sum_received"]["bits_per_second"] / 1e9, d["start"]["test_start"]["num_streams"]
+
+
+def breakeven_section(md, out, rows, local, ceilings, ctx):
+    md.append(f"\n## Send state vs recompute, per context length ({rows[0]['n']}-{rows[-1]['n']} tokens, medians)\n\n"
+              "Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: "
+              "~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput "
+              "above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: "
+              + "; ".join(f"{lab} {g:.1f} Gbps" for g, lab in ceilings) + ".\n\n"
+              "| tokens | KV fp16 | re-prefill P | codec E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | pinned | zero-copy | int8 | receiver 2x slower |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for r in rows:
+        md.append(f"| {r['n']} | {r['bytes'] / 1e6:.0f} MB | {ms(r['prefill'])} | {ms(r['codec'])} | {ms(r['pcie'])} | "
+                  f"{r['q8_bytes'] / 1e6:.0f} MB | {ms(r['q8_codec'])} | {r['q8_err']:.4f} | {gbps(r['host'])} | {gbps(r['pinned'])} | "
+                  f"{gbps(r['zero_copy'])} | {gbps(r['q8'])} | {gbps(r['busy2x'])} |")  # fmt: skip
+
+    md.append(f"\nWhere sending KV wins (break-even at or below a ceiling), out of {len(rows)} context lengths:\n\n"
+              f"| path | {' | '.join(f'{g:.1f} Gbps ceiling' for g, _ in ceilings)} |\n|---|{'---|' * len(ceilings)}")  # fmt: skip
+    for key, (lab, _) in PATHS.items():
+        cells = []
+        for g, _ in ceilings:
+            wins = [r["n"] for r in rows if r[key] is not None and r[key] <= g * 1e9]
+            measured = any(r[key] is not None for r in rows)  # pinned copies exist on CUDA only
+            cells.append(f"n >= {min(wins)} ({len(wins)}/{len(rows)})" if wins else "none" if measured else "-")
+        md.append(f"| {lab} | {' | '.join(cells)} |")
+
+    n = np.array([r["n"] for r in rows], dtype=float)
+    pc = np.polyfit(n, [r["prefill"] for r in rows], 2)[::-1]
+    cc = np.polyfit(n, [r["codec"] for r in rows], 1)[::-1]
+    md.append("\nCost model for a controller (least squares over the medians; n in tokens, k = 1000 tokens): "
+              f"re-prefill(n) = {pc[0] * 1e3:.1f} ms + {pc[1] * 1e6:.1f} ms/k * n + {pc[2] * 1e9:.3f} ms/k^2 * n^2; "
+              f"codec(n) = {cc[0] * 1e3:.1f} ms + {cc[1] * 1e6:.1f} ms/k * n; "
+              f"KV = {st.median(r['bytes'] / r['n'] for r in rows) / 1e3:.1f} KB/token fp16, "
+              f"{st.median(r['q8_bytes'] / r['n'] for r in rows) / 1e3:.1f} KB/token int8.")  # fmt: skip
+    hosts = sorted({r.get("host") for r in local})
+    if len(hosts) > 1:
+        dev = max(abs(st.median(x["t_prefill"] for x in local if x.get("host") == h and x["n_tokens"] == r["n"]) / r["prefill"] - 1)
+                  for r in rows for h in hosts if any(x.get("host") == h and x["n_tokens"] == r["n"] for x in local))  # fmt: skip
+        md.append(f"\nAcross {len(hosts)} hosts ({', '.join(map(str, hosts))}), per-host re-prefill medians are within "
+                  f"{dev * 100:.1f}% of the pooled median at every context length.")  # fmt: skip
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
+    plot_breakeven(ax, rows, ceilings, ctx)
+    style_axes(ax, "Bandwidth sending KV needs to beat recomputing it", "context length (tokens)", "break-even goodput (Gbps, log; KV faster above)")
+    breakeven_ticks(ax, rows)
+    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)  # below: data and labels move
+    fig.tight_layout()
+    fig.savefig(out / "fig6_breakeven_vs_ctx.png")
+    plt.close(fig)
+
+
+def plot_breakeven(ax, rows, ceilings, ctx):
+    for key, (lab, plotted) in PATHS.items():
+        if plotted is None:
+            continue
+        col, mk, _ = STYLE[plotted[0]]
+        never = [r["n"] for r in rows if math.isinf(r[key])]
+        pts = [(r["n"], r[key] / 1e9) for r in rows if not math.isinf(r[key])]
+        lab += f"\n  never for n <= {max(never)}: floor > re-prefill" if never else ""
+        if pts:
+            ax.plot(*zip(*pts), color=col, marker=mk if plotted[1] == "-" else None, markersize=4, linewidth=2, linestyle=plotted[1], label=lab)
+        else:
+            ax.plot([], [], color=col, linestyle=plotted[1], label=lab)
+    for j, (g, lab) in enumerate(ceilings):  # first label left-aligned, others right-aligned, so close ceilings don't collide
+        ax.axhline(g, color=INK2, linestyle=":" if j == 0 else "-.", linewidth=1.2)
+        ax.annotate(f"{lab}: {g:.1f} Gbps", (rows[0]["n"] if j == 0 else rows[-1]["n"], g), xytext=(0, 3),
+                    textcoords="offset points", ha="left" if j == 0 else "right", fontsize=7, color=INK2)  # fmt: skip
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    lo, hi = sorted(ctx)[len(ctx) // 10], sorted(ctx)[len(ctx) * 9 // 10]
+    ax.axvspan(lo, hi, color=GRID, alpha=0.6, linewidth=0, zorder=0)
+    y0, y1 = ax.get_ylim()
+    low = all(math.log(g / y0) / math.log(y1 / y0) < 0.5 for g, _ in ceilings)  # ceiling labels low: band label on top
+    ax.annotate("GSM8K hand-offs\n(prompts + writing)", ((lo * hi) ** 0.5, 0.97 if low else 0.03), xycoords=("data", "axes fraction"),
+                ha="center", va="top" if low else "bottom", fontsize=7, color=INK2)  # fmt: skip
+
+
+def breakeven_ticks(ax, rows):  # after style_axes, whose log-axis formatters would replace these
+    ax.set_xticks([r["n"] for r in rows], [f"{r['n'] // 1024}k" if r["n"] >= 1024 else str(r["n"]) for r in rows])
+    ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))  # labels even within one decade
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+
+
+def link_section(md, out, links, rows, link):
+    """Hand-offs measured across machines vs the composition behind the break-even figure (local medians + link model)."""
+    local = {r["n"]: r for r in rows}
+    groups = {}
+    for r in links:
+        groups.setdefault((r["bw_mbps"], r["rtt_ms"]), {}).setdefault(r["n_tokens"], []).append(r)
+    md.append("\n## Measured hand-offs across machines (medians)\n\n"
+              "text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode, a -> b on the netem-shaped link. "
+              "Predicted = local bench medians + bwpass link model, the composition behind the break-even figure.\n\n"
+              "| link | tokens | text measured | text predicted | kv measured | kv predicted | kv transfer | faster |\n|---|---|---|---|---|---|---|---|")  # fmt: skip
+    fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
+    for j, ((bw, rtt), by_n) in enumerate(sorted(groups.items())):
+        name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+        ns = sorted(by_n)
+        med = {key: [st.median(r[key] for r in by_n[n]) for n in ns] for key in ("handoff_text", "handoff_kv", "t_xfer", "text_bytes", "payload_bytes")}
+        for i, n in enumerate(ns):
+            known = n in local and (bw, rtt) in link.fit
+            tp = local[n]["prefill"] + link.t(med["text_bytes"][i], bw, rtt) if known else None
+            kp = local[n]["codec"] + link.t(med["payload_bytes"][i], bw, rtt) if known else None
+            md.append(f"| {name} | {n} | {ms(med['handoff_text'][i])} | {ms(tp)} | {ms(med['handoff_kv'][i])} | {ms(kp)} | "
+                      f"{ms(med['t_xfer'][i])} | {'kv' if med['handoff_kv'][i] < med['handoff_text'][i] else 'text'} |")  # fmt: skip
+        style = ("-", "--", ":", "-.")[j % 4]
+        ax.plot(ns, med["handoff_text"], color=STYLE["text"][0], marker="o", markersize=4, linewidth=2, linestyle=style, label=f"text, {name}")
+        ax.plot(ns, med["handoff_kv"], color=STYLE["kv_full"][0], marker="s", markersize=4, linewidth=2, linestyle=style, label=f"KV fp16, {name}")
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    style_axes(ax, "Measured hand-off across machines: re-prefill text vs send KV", "context length (tokens)", "median hand-off time (s, log)")
+    ns = sorted({n for by_n in groups.values() for n in by_n})
+    ax.set_xticks(ns, [f"{n // 1024}k" if n >= 1024 else str(n) for n in ns])
+    ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax.legend(frameon=False, fontsize=8, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(out / "fig7_link_handoffs.png")
+    plt.close(fig)
+
+
+def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx):
+    """Two panels at ICML figure* width: (a) e2e vs bandwidth, text marked as a different reasoning method;
+    (b) send-state vs recompute break-even per context length."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 3.3), dpi=300)
+    for f in fmts:
+        col, mk, lab = STYLE[f]
+        ys = [st.mean(compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt) for i in items) for bw in bws]
+        if f == "text":
+            a.plot(bws, ys, color=INK2, linestyle="--", linewidth=1.2, label="text: written reasoning\n(different method)")
+        else:
+            a.plot(bws, ys, color=col, marker=mk, markersize=3, linewidth=1.5, label=lab)
+    a.set_xscale("log")
+    a.set_yscale("log")
+    style_axes(a, f"(a) Time per question vs bandwidth (RTT {rtt:g} ms)", "link bandwidth (Mbps)", "mean end-to-end time (s)")
+    a.legend(frameon=False, fontsize=5.5, loc="center right")
+    plot_breakeven(b, rows, ceilings, ctx)
+    style_axes(b, "(b) Bandwidth KV needs to beat recompute", "context length (tokens)", "break-even goodput (Gbps; KV faster above)")
+    breakeven_ticks(b, rows)
+    b.legend(frameon=False, fontsize=5.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
+    for ax in (a, b):
+        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=7.5, color=INK, fontweight="bold")
+        ax.xaxis.label.set_fontsize(6.5)
+        ax.yaxis.label.set_fontsize(6.5)
+        ax.tick_params(labelsize=6, which="both")
+        for t in ax.texts:
+            t.set_fontsize(5.5)
+    fig.tight_layout()
+    fig.savefig(out / "fig_midterm.png")
+    fig.savefig(out / "fig_midterm.pdf")
+    plt.close(fig)
 
 
 if __name__ == "__main__":

@@ -308,14 +308,14 @@ def main():
         top = max(link.fit, key=lambda k: link.goodput_mbps(*k))
         # bwpass sends through the agents' transport, whose receive side joins and copies every payload: its
         # single-stream ceiling is that transport's, not the NIC's (iperf3 with 1 stream measures the NIC's)
-        ceilings = [(link.goodput_mbps(*top) / 1e3, f"agents' transport, 1 TCP stream (bwpass, RTT {top[1]:g} ms)")]
+        ceilings = [(link.goodput_mbps(*top) / 1e3, f"agents' original transport, 1 stream (RTT {top[1]:g} ms)")]
         runs = iperf_runs(args.iperf)
         iperfs = [(g, k) for _, g, k, lk in runs if lk is None or lk[0] == 0]  # runs on a shaped link are no ceiling
-        ceilings += [(g, "iperf3, 1 TCP stream (unshaped link)") for g, k in iperfs if k == 1]
+        ceilings += [(g, "NIC, 1 TCP stream (iperf3)") for g, k in iperfs if k == 1]
         if striped := [r for r in links if r.get("bw_mbps") == 0 and "t_xfer_striped" in r]:
             n_max = max(r["n_tokens"] for r in striped)
             g = st.median(r["payload_bytes"] * 8 / r["t_xfer_striped"] for r in striped if r["n_tokens"] == n_max) / 1e9
-            ceilings.append((g, f"low-copy KV over {striped[0]['stripes']} TCP streams (measured, unshaped)"))
+            ceilings.append((g, f"low-copy KV, {striped[0]['stripes']} TCP streams (measured)"))
         else:  # no striped hand-offs measured: the multi-stream iperf3 run is the best multi-stream ceiling we have
             ceilings += [(g, f"iperf3, {k} TCP streams (unshaped link)") for g, k in iperfs if k > 1]
         # a KV-of-text hand-off carries the sender prompts plus their writing; prompts = latent cache - latent steps
@@ -329,10 +329,10 @@ def main():
             link_section(md, out, links, rows, link, runs)
             replay_section(md, links, rows, link, runs)
         marks = [(g, f"{link_name(*lk)}, 1 stream") for (lk, streams), g in sorted(iperf_goodput(runs).items()) if streams == 1]
-        marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV over")]
+        marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV, ")]
         modeled_sweep(md, out, rows, link, marks)
         if loaded := [r for r in bench if r.get("mode", "local") == "local" and r.get("load")]:
-            one = next(((g, lab.split(" (")[0]) for g, lab in ceilings if lab.startswith("iperf3, 1 TCP stream")), None)
+            one = next(((g, lab.split(" (")[0]) for g, lab in ceilings if lab.startswith("NIC, 1 TCP stream")), None)
             load_section(md, rows, loaded, load_jsonl(*args.stress), out, one)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
@@ -743,10 +743,10 @@ def breakeven(bench):
 
 
 PATHS = {  # break-even key -> (label, plotted style or None = table only)
-    "host": ("fp16 KV, agents' codec (measured)", ("kv_full", "-")),
-    "lowcopy": ("fp16 KV, low-copy path (measured)", ("cost", "-")),
+    "host": ("agents' codec (measured)", ("kv_full", "-")),
+    "lowcopy": ("low-copy path (measured)", ("cost", "-")),
     "pinned": ("fp16 KV, pinned PCIe copies only", None),
-    "zero_copy": ("fp16 KV, zero-copy bound", ("kv_full", "--")),
+    "zero_copy": ("zero-copy bound (no host copies)", ("cost", "--")),  # dashed in its low-copy line's color
     "q8": ("int8 KV quantized on GPU (timing only)", None),
 }
 EXTRA_PATHS = ("lowcopy", "zero_copy")  # lines drawn for the additional models
@@ -884,7 +884,7 @@ def never_label(rows, key):
         return ""
     span = len(idx) > 2 and idx == list(range(idx[0], idx[-1] + 1))
     names = f"{ntok(rows[idx[0]]['n'])}-{ntok(rows[idx[-1]]['n'])}" if span else ", ".join(ntok(rows[i]["n"]) for i in idx)
-    return f"\n  never at n = {names}: floor > re-prefill"
+    return f"\n  never at {names} tokens"
 
 
 def plot_breakeven(ax, rows, ceilings, ctx, extra=None, model=None):
@@ -915,7 +915,7 @@ def plot_breakeven(ax, rows, ceilings, ctx, extra=None, model=None):
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     lo, hi = sorted(ctx)[len(ctx) // 10], sorted(ctx)[len(ctx) * 9 // 10]
-    ax.axvspan(lo, hi, color=GRID, alpha=0.6, linewidth=0, zorder=0, label="GSM8K hand-off lengths (prompts + writing)")
+    ax.axvspan(lo, hi, color=GRID, alpha=0.6, linewidth=0, zorder=0, label="GSM8K hand-off lengths as text (10th-90th pct.)")
 
 
 def breakeven_ticks(ax, rows):  # after style_axes, whose log-axis formatters would replace these
@@ -1315,7 +1315,7 @@ def load_section(md, rows, loaded, stress, out=None, ceiling=None):
 def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, extra=None, model=None):
     """Two panels at ICML figure* width: (a) e2e vs bandwidth, text marked as a different reasoning method;
     (b) send-state vs recompute break-even per context length."""
-    fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 3.3), dpi=300)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 3.6), dpi=300)
     for f in fmts:
         col, mk, lab = STYLE[f]
         ys = [st.mean(compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt) for i in items) for bw in bws]
@@ -1326,20 +1326,22 @@ def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, ex
     a.set_xscale("log")
     a.set_yscale("log")
     style_axes(a, "(a) Does the latent speedup survive the network?", f"link bandwidth (Mbps, RTT {rtt:g} ms)", "mean end-to-end time (s)")
-    a.legend(frameon=False, fontsize=5.5, loc="upper right", bbox_to_anchor=(1.0, 0.93))  # under the text line, above the KV lines
+    a.legend(frameon=False, fontsize=6, loc="upper right", bbox_to_anchor=(1.0, 0.93))  # under the text line, above the KV lines
     plot_breakeven(b, rows, ceilings, ctx, extra, model)
     style_axes(b, "(b) When does sending KV beat recomputing?", "context length (tokens)", "break-even goodput (Gbps)")
     breakeven_ticks(b, rows)
-    b.legend(frameon=False, fontsize=5.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
-             title="sending KV is faster above a line", title_fontsize=5.5)  # short y label: (a)'s title ends near it
+    # (b)'s legend spans the figure's width under both panels, so neither panel shrinks to make room for it
+    handles, labels = b.get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=6, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=3,
+               title="Panel (b): sending KV beats recomputing on links faster than a line", title_fontsize=6)  # fmt: skip
     for ax in (a, b):
-        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=7.5, color=INK, fontweight="bold")
-        ax.xaxis.label.set_fontsize(6.5)
-        ax.yaxis.label.set_fontsize(6.5)
-        ax.tick_params(labelsize=6, which="both")
+        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=8, color=INK, fontweight="bold")
+        ax.xaxis.label.set_fontsize(7)
+        ax.yaxis.label.set_fontsize(7)
+        ax.tick_params(labelsize=6.5, which="both")
         for t in ax.texts:
-            t.set_fontsize(5.5)
-    fig.tight_layout(w_pad=2)
+            t.set_fontsize(6)
+    fig.tight_layout(w_pad=2, rect=(0, 0.21, 1, 1))  # bottom 21%: the shared legend
     fig.savefig(out / "fig_midterm.png", bbox_inches="tight")  # tight: panel (b)'s legend sits below the axes
     fig.savefig(out / "fig_midterm.pdf", bbox_inches="tight")
     plt.close(fig)

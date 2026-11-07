@@ -288,7 +288,7 @@ Without \boxed{} the grader takes the last number in the answer.
 
 ## Send state vs recompute, per context length (256-16384 tokens, medians, Qwen3-1.7B)
 
-Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link; [brackets] = 90% bootstrap interval over reps and hosts (1000 resamples). Ceilings: agents' transport, 1 TCP stream (bwpass, RTT 2 ms) 3.3 Gbps; iperf3, 1 TCP stream (unshaped link) 4.9 Gbps; low-copy KV over 8 TCP streams (measured, unshaped) 20.6 Gbps.
+Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: ~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link; [brackets] = 90% bootstrap interval over reps and hosts (1000 resamples). Ceilings: agents' original transport, 1 stream (RTT 2 ms) 3.3 Gbps; NIC, 1 TCP stream (iperf3) 4.9 Gbps; low-copy KV, 8 TCP streams (measured) 20.6 Gbps.
 
 | tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | PCIe copies | int8 KV | int8 E+D | int8 error | break-even: codec | low-copy | pinned | zero-copy | int8 | receiver 2x slower |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -315,13 +315,13 @@ Where sending KV wins (break-even at or below a ceiling), out of the context len
 
 | path | 3.3 Gbps ceiling | 4.9 Gbps ceiling | 20.6 Gbps ceiling |
 |---|---|---|---|
-| Qwen3-1.7B: fp16 KV, agents' codec (measured) | none | none | none |
-| Qwen3-1.7B: fp16 KV, low-copy path (measured) | none | n >= 16384 (1/7) | n >= 256 (7/7) |
+| Qwen3-1.7B: agents' codec (measured) | none | none | none |
+| Qwen3-1.7B: low-copy path (measured) | none | n >= 16384 (1/7) | n >= 256 (7/7) |
 | Qwen3-1.7B: fp16 KV, pinned PCIe copies only | none | n >= 16384 (1/7) | n >= 256 (7/7) |
-| Qwen3-1.7B: fp16 KV, zero-copy bound | n >= 16384 (1/7) | n >= 8192 (2/7) | n >= 256 (7/7) |
+| Qwen3-1.7B: zero-copy bound (no host copies) | n >= 16384 (1/7) | n >= 8192 (2/7) | n >= 256 (7/7) |
 | Qwen3-1.7B: int8 KV quantized on GPU (timing only) | none | none | n >= 256 (3/7) |
-| Qwen3-4B: fp16 KV, low-copy path (measured) | n >= 4096 (2/6) | n >= 256 (6/6) | n >= 256 (6/6) |
-| Qwen3-4B: fp16 KV, zero-copy bound | n >= 256 (6/6) | n >= 256 (6/6) | n >= 256 (6/6) |
+| Qwen3-4B: low-copy path (measured) | n >= 4096 (2/6) | n >= 256 (6/6) | n >= 256 (6/6) |
+| Qwen3-4B: zero-copy bound (no host copies) | n >= 256 (6/6) | n >= 256 (6/6) | n >= 256 (6/6) |
 
 Cost model for a controller (least squares over the medians; n in tokens, k = 1000 tokens):
 

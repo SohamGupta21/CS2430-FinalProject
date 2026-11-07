@@ -472,39 +472,57 @@ def breakeven_section(md, out, rows, local, ceilings, ctx):
     breakeven_ticks(ax, rows)
     ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)  # below: data and labels move
     fig.tight_layout()
-    fig.savefig(out / "fig6_breakeven_vs_ctx.png")
+    fig.savefig(out / "fig6_breakeven_vs_ctx.png", bbox_inches="tight")  # tight: the legend sits outside the axes
     plt.close(fig)
 
 
+def ntok(n):
+    return f"{n // 1024}k" if n >= 1024 else str(n)
+
+
+def finite_runs(rows, key):
+    """Consecutive rows with a finite break-even, as (n, Gbps) segments: a 'never' row breaks the line, so the plot
+    never bridges context lengths where KV cannot win."""
+    runs = [[]]
+    for r in rows:
+        if math.isinf(r[key]):
+            runs.append([])
+        else:
+            runs[-1].append((r["n"], r[key] / 1e9))
+    return [run for run in runs if run]
+
+
+def never_label(rows, key):
+    idx = [i for i, r in enumerate(rows) if math.isinf(r[key])]
+    if not idx:
+        return ""
+    span = len(idx) > 2 and idx == list(range(idx[0], idx[-1] + 1))
+    names = f"{ntok(rows[idx[0]]['n'])}-{ntok(rows[idx[-1]]['n'])}" if span else ", ".join(ntok(rows[i]["n"]) for i in idx)
+    return f"\n  never at n = {names}: floor > re-prefill"
+
+
 def plot_breakeven(ax, rows, ceilings, ctx):
+    """Ceilings and the GSM8K band are legend entries rather than in-plot labels, so no text sits on the data."""
     for key, (lab, plotted) in PATHS.items():
         if plotted is None:
             continue
         col, mk, _ = STYLE[plotted[0]]
-        never = [r["n"] for r in rows if math.isinf(r[key])]
-        pts = [(r["n"], r[key] / 1e9) for r in rows if not math.isinf(r[key])]
-        lab += f"\n  never for n <= {max(never)}: floor > re-prefill" if never else ""
-        if pts:
-            ax.plot(*zip(*pts), color=col, marker=mk if plotted[1] == "-" else None, markersize=4, linewidth=2, linestyle=plotted[1], label=lab)
-        else:
-            ax.plot([], [], color=col, linestyle=plotted[1], label=lab)
-    for j, (g, lab) in enumerate(ceilings):  # first label left-aligned, others right-aligned, so close ceilings don't collide
-        ax.axhline(g, color=INK2, linestyle=":" if j == 0 else "-.", linewidth=1.2)
-        ax.annotate(f"{lab}: {g:.1f} Gbps", (rows[0]["n"] if j == 0 else rows[-1]["n"], g), xytext=(0, 3),
-                    textcoords="offset points", ha="left" if j == 0 else "right", fontsize=7, color=INK2)  # fmt: skip
+        lab += never_label(rows, key)
+        for j, run in enumerate(finite_runs(rows, key) or [[]]):
+            xy = zip(*run) if run else ([], [])
+            ax.plot(*xy, color=col, marker=mk if plotted[1] == "-" or len(run) == 1 else None, markersize=4, linewidth=2,
+                    linestyle=plotted[1], label=lab if j == 0 else None)  # fmt: skip
+    for j, (g, lab) in enumerate(ceilings):
+        ax.axhline(g, color=INK2, linestyle=":" if j == 0 else "-.", linewidth=1.2, label=f"{lab}: {g:.1f} Gbps")
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     lo, hi = sorted(ctx)[len(ctx) // 10], sorted(ctx)[len(ctx) * 9 // 10]
-    ax.axvspan(lo, hi, color=GRID, alpha=0.6, linewidth=0, zorder=0)
-    y0, y1 = ax.get_ylim()
-    low = all(math.log(g / y0) / math.log(y1 / y0) < 0.5 for g, _ in ceilings)  # ceiling labels low: band label on top
-    ax.annotate("GSM8K hand-offs\n(prompts + writing)", ((lo * hi) ** 0.5, 0.97 if low else 0.03), xycoords=("data", "axes fraction"),
-                ha="center", va="top" if low else "bottom", fontsize=7, color=INK2)  # fmt: skip
+    ax.axvspan(lo, hi, color=GRID, alpha=0.6, linewidth=0, zorder=0, label="GSM8K hand-off lengths (prompts + writing)")
 
 
 def breakeven_ticks(ax, rows):  # after style_axes, whose log-axis formatters would replace these
     ax.set_xticks([r["n"] for r in rows], [f"{r['n'] // 1024}k" if r["n"] >= 1024 else str(r["n"]) for r in rows])
-    ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))  # labels even within one decade
+    ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 3, 5)))  # labels even within one decade
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
     ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
 
@@ -572,8 +590,8 @@ def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx):
         for t in ax.texts:
             t.set_fontsize(5.5)
     fig.tight_layout()
-    fig.savefig(out / "fig_midterm.png")
-    fig.savefig(out / "fig_midterm.pdf")
+    fig.savefig(out / "fig_midterm.png", bbox_inches="tight")  # tight: panel (b)'s legend sits below the axes
+    fig.savefig(out / "fig_midterm.pdf", bbox_inches="tight")
     plt.close(fig)
 
 

@@ -89,7 +89,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | path | what |
 |---|---|
 | `kvnet/agent.py` | the two agents: `--role sender` / `--role receiver` |
-| `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation |
+| `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation, kv_drop_* (causal test) |
 | `kvnet/transport.py` | length-prefixed TCP frames with ack-based timing |
 | `kvnet/controller.py` | cost-model controller (profile + link model); live per message via `kvnet.agent --policy cost` |
 | `profiles/` | controller profiles fit by `python -m kvnet.controller fit` (even items; odd ones held out) |
@@ -169,7 +169,8 @@ scripts/controller_check.sh 10 "10 100 1000"
 # TAG names the output files (default run2).
 scripts/bench_pass.sh
 # then add to analyze below: --bench results/aws/a/bench_run2_a.jsonl results/aws/b/bench_run2_b.jsonl results/aws/a/bench_link_run2.jsonl
-#                            --iperf results/aws/a/iperf_run2_bw0_P1.json results/aws/a/iperf_run2_bw0_P8.json   (fig6, fig7, fig_midterm)
+#                            --iperf results/aws/a/iperf_run2_bw{0,1000}_P{1,8}.json   (fig6, fig7, fig_midterm)
+#   (the link comes from each iperf3 file name: every run feeds the low-copy/striped predictions, unshaped runs also set ceilings)
 # (run 1's results/aws/a/bench_link.jsonl overstates KV encode: its sender did not sync after prefill; use run 2's)
 
 # optional, KV-of-text end to end (~1.5 h): one generation shipped three ways, split across both machines
@@ -177,6 +178,12 @@ scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh r
 scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh results/chain_b.jsonl 101 chain_text,chain_kv,chain_kv_int8 > results/chain_b.log 2>&1 < /dev/null &'
 scripts/spot_check.sh 10 "0" "chain_text,chain_kv,chain_kv_int8"   # after it: real a->b runs, unshaped link
 # then add results/aws/{a,b}/chain_*.jsonl to --compute and results/aws/a/spot_bw0.jsonl to --spot below
+
+# causal test of the Critic-template copying (~1-1.5 h per machine): kv_full and the kv_drop_* formats in ONE comma
+# group, so every format of an item hands off the same sender generation; split across both machines
+scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh results/causal_a.jsonl 51 kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts > results/causal_a.log 2>&1 < /dev/null &'
+scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh results/causal_b.jsonl 101 kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts > results/causal_b.log 2>&1 < /dev/null &'
+# then add --causal results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl to analyze (never to --compute)
 
 # 4. pull results and analyze
 scripts/aws.sh pull
@@ -206,7 +213,8 @@ Each experiment writes **one JSON line per question** (sender side):
 | field | meaning |
 |---|---|
 | `item_id`, `task`, `model`, `fmt` | which GSM8K question, model, and format |
-| `n_ctx_tokens`, `payload_bytes` | tokens shipped, bytes on the wire |
+| `n_ctx_tokens`, `payload_bytes` | tokens in the sender's message, bytes on the wire |
+| `kv_positions` | KV positions actually shipped (fewer than `n_ctx_tokens` for position-dropping formats) |
 | `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
 | `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |
 | `t_recv_gen` | Judger time (prefill + answer) |

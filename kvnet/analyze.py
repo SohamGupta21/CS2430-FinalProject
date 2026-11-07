@@ -555,6 +555,17 @@ def accuracy_audit(md, by, fmts, items):
                   f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |")  # fmt: skip
 
 
+def boot_ci(rows, stat, n_boot=1000, seed=0):
+    """90% bootstrap interval of stat(rows): n_boot resamples of the rows (reps and hosts) with replacement. stat may
+    return inf (no break-even); then the interval reaches inf."""
+    rng = random.Random(seed)
+    vals = sorted(stat([rng.choice(rows) for _ in rows]) for _ in range(n_boot))
+    return vals[int(0.05 * n_boot)], vals[int(0.95 * n_boot) - 1]
+
+
+CI_PATHS = ("host", "lowcopy", "zero_copy")  # break-even columns that get a bootstrap interval
+
+
 def breakeven(bench):
     """Per context length n (medians over reps and hosts): KV bytes B, re-prefill P, and the goodput (bit/s)
     above which shipping KV beats re-prefilling n tokens of text (token ids, 4 B each): 8 (B - 4n) / (P - F)
@@ -565,7 +576,8 @@ def breakeven(bench):
       zero_copy  F = 0 (e.g. GPUDirect RDMA)
       q8         int8 quantized on the GPU: fewer bytes, its own floor
       busy2x     host path with a receiver twice as slow (P doubled)
-    A floor that was not measured (older rows, or no CUDA for pinned copies) gives None."""
+    A floor that was not measured (older rows, or no CUDA for pinned copies) gives None. ci[key] = 90% bootstrap
+    interval of that break-even (boot_ci over the rows at this length) for the CI_PATHS that were measured."""
     be = lambda bits, p, f: bits / (p - f) if p > f else math.inf  # noqa: E731
     ok = [r for r in bench if not r.get("oom")]
     rows = []
@@ -581,6 +593,11 @@ def breakeven(bench):
                      "q8_err": med("q8_rel_err"), "host": be(bits, p, c), "lowcopy": None if fast is None else be(bits, p, fast),
                      "pinned": None if pin is None else be(bits, p, pin), "zero_copy": be(bits, p, 0), "q8": be(bits8, p, c8),
                      "busy2x": be(bits, 2 * p, c)})  # fmt: skip
+        floors = {"host": lambda r: r["t_encode"] + r["t_decode"], "zero_copy": lambda r: 0.0}
+        if fast is not None:
+            floors["lowcopy"] = lambda r: r["t_fast_pack"] + r["t_fast_unpack"]
+        stat = lambda f: lambda xs: be(8 * (st.median(x["payload_bytes"] for x in xs) - 4 * n), st.median(x["t_prefill"] for x in xs), st.median(map(f, xs)))  # noqa: E731
+        rows[-1]["ci"] = {key: boot_ci(rs, stat(f)) for key, f in floors.items()}
     return rows
 
 
@@ -602,6 +619,12 @@ def short(model):
 
 def gbps(bps):
     return "-" if bps is None else "never" if math.isinf(bps) else f"{bps / 1e9:.1f} Gbps"
+
+
+def gbps_ci(r, key):  # break-even with its 90% bootstrap interval: "6.4 Gbps [5.9-7.1]"
+    ci = r.get("ci", {}).get(key)
+    g = lambda v: "inf" if math.isinf(v) else f"{v / 1e9:.1f}"  # noqa: E731
+    return gbps(r[key]) + (f" [{g(ci[0])}-{g(ci[1])}]" if ci and not math.isinf(ci[0]) else "")  # never [inf-inf] -> never
 
 
 def ms(s):
@@ -652,22 +675,23 @@ def breakeven_section(md, out, rows, local, ceilings, ctx, extra, model):
     md.append(f"\n## Send state vs recompute, per context length ({rows[0]['n']}-{rows[-1]['n']} tokens, medians, {short(model)})\n\n"
               "Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: "
               "~3e-5 relative KV difference in fp32; identical answers on its 2-question, 64-token check). Break-even = goodput "
-              "above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link. Ceilings: "
+              "above which sending KV is faster, 8 (B - 4n) / (P - F) for a floor F spent outside the link; [brackets] = 90% bootstrap "
+              "interval over reps and hosts (1000 resamples). Ceilings: "
               + "; ".join(f"{lab} {g:.1f} Gbps" for g, lab in ceilings) + ".\n\n"
               "| tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | PCIe copies | int8 KV | int8 E+D | int8 error | "
               "break-even: codec | low-copy | pinned | zero-copy | int8 | receiver 2x slower |\n"
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
     for r in rows:
         md.append(f"| {r['n']} | {r['bytes'] / 1e6:.0f} MB | {ms(r['prefill'])} | {ms(r['codec'])} | {ms(r['fast'])} | {ms(r['pcie'])} | "
-                  f"{r['q8_bytes'] / 1e6:.0f} MB | {ms(r['q8_codec'])} | {r['q8_err']:.4f} | {gbps(r['host'])} | {gbps(r['lowcopy'])} | "
-                  f"{gbps(r['pinned'])} | {gbps(r['zero_copy'])} | {gbps(r['q8'])} | {gbps(r['busy2x'])} |")  # fmt: skip
+                  f"{r['q8_bytes'] / 1e6:.0f} MB | {ms(r['q8_codec'])} | {r['q8_err']:.4f} | {gbps_ci(r, 'host')} | {gbps_ci(r, 'lowcopy')} | "
+                  f"{gbps(r['pinned'])} | {gbps_ci(r, 'zero_copy')} | {gbps(r['q8'])} | {gbps(r['busy2x'])} |")  # fmt: skip
     for m, mrows in extra.items():
         md.append(f"\n{short(m)}, same method (the agents run {short(model)}):\n\n"
                   "| tokens | KV fp16 | re-prefill P | codec E+D | low-copy E+D | break-even: codec | low-copy | zero-copy |\n"
                   "|---|---|---|---|---|---|---|---|")  # fmt: skip
         for r in mrows:
             md.append(f"| {r['n']} | {r['bytes'] / 1e6:.0f} MB | {ms(r['prefill'])} | {ms(r['codec'])} | {ms(r['fast'])} | "
-                      f"{gbps(r['host'])} | {gbps(r['lowcopy'])} | {gbps(r['zero_copy'])} |")  # fmt: skip
+                      f"{gbps_ci(r, 'host')} | {gbps_ci(r, 'lowcopy')} | {gbps_ci(r, 'zero_copy')} |")  # fmt: skip
 
     md.append(f"\nWhere sending KV wins (break-even at or below a ceiling), out of the context lengths measured per model:\n\n"
               f"| path | {' | '.join(f'{g:.1f} Gbps ceiling' for g, _ in ceilings)} |\n|---|{'---|' * len(ceilings)}")  # fmt: skip
@@ -736,10 +760,15 @@ def plot_breakeven(ax, rows, ceilings, ctx, extra=None, model=None):
             col, mk, _ = STYLE[plotted[0]]
             col, mk = (color, "D") if color else (col, mk)
             label = (f"{short(name)}: " if extra else "") + lab + never_label(rs, key)
+            cis = {r["n"]: r.get("ci", {}).get(key) for r in rs}
             for j, run in enumerate(finite_runs(rs, key) or [[]]):
                 xy = zip(*run) if run else ([], [])
                 ax.plot(*xy, color=col, marker=mk if plotted[1] == "-" or len(run) == 1 else None, markersize=4, linewidth=2,
                         linestyle=plotted[1], label=label if j == 0 else None)  # fmt: skip
+                for x, y in run:  # thin 90% bootstrap bars; an interval reaching "never" has no top to draw
+                    if (ci := cis.get(x)) and not math.isinf(ci[1]):
+                        ax.errorbar([x], [y], yerr=[[max(y - ci[0] / 1e9, 0)], [max(ci[1] / 1e9 - y, 0)]], fmt="none",
+                                    ecolor=col, elinewidth=0.8, capsize=0, alpha=0.8)  # fmt: skip
     for j, (g, lab) in enumerate(ceilings):
         ax.axhline(g, color=INK2, linestyle=CEILING_STYLES[j % len(CEILING_STYLES)], linewidth=1.2, label=f"{lab}: {g:.1f} Gbps")
     ax.set_xscale("log", base=2)
@@ -834,7 +863,8 @@ def link_section(md, out, links, rows, link, runs):
               f"kvnet.fastkv pack + one stream + unpack; striped = the same over {k or '-'} streams. a -> b on the netem-shaped link. "
               "Predicted: text and kv = local bench medians + bwpass link model (the agents' transport); low-copy and striped = "
               "local pack + unpack + bwpass latency term + bytes / iperf3 goodput on that link (1 stream; striped on the unshaped "
-              f"link: {k or '-'} streams; striped on a shaped link: 1 stream, as netem's rate caps the aggregate).\n\n"
+              f"link: {k or '-'} streams; striped on a shaped link: 1 stream, as netem's rate caps the aggregate). [brackets] = 90% "
+              "bootstrap interval of the measured median over reps (1000 resamples; with 3 reps it is close to their range).\n\n"
               "| link | tokens | text measured | text predicted | kv measured | kv predicted | low-copy measured | low-copy predicted | "
               "striped measured | striped predicted | striped goodput | fastest |\n|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
     errs, notes = {h: [] for h in HANDOFFS}, []
@@ -852,9 +882,11 @@ def link_section(md, out, links, rows, link, runs):
                     errs[h].append(abs(v - m[h]) / m[h])
             rate = f"{m['payload_bytes'] * 8 / m['t_xfer_striped'] / 1e9:.1f} Gbps" if m["t_xfer_striped"] else "-"
             fastest = min((h for h in HANDOFFS if m[h] is not None), key=lambda h: m[h])
-            md.append(f"| {name} | {n} | {ms(m['handoff_text'])} | {ms(pred['handoff_text'])} | {ms(m['handoff_kv'])} | "
-                      f"{ms(pred['handoff_kv'])} | {ms(m['handoff_fast'])} | {ms(pred['handoff_fast'])} | "
-                      f"{ms(m['handoff_striped'])} | {ms(pred['handoff_striped'])} | {rate} | {HANDOFFS[fastest][0]} |")  # fmt: skip
+            meas = {h: ms(m[h]) if m[h] is None else f"{ms(m[h])} [{'-'.join(f'{v * 1e3:.0f}' for v in boot_ci(by_n[n], lambda xs, h=h: st.median(x[h] for x in xs)))}]"
+                    for h in HANDOFFS}  # fmt: skip
+            md.append(f"| {name} | {n} | {meas['handoff_text']} | {ms(pred['handoff_text'])} | {meas['handoff_kv']} | "
+                      f"{ms(pred['handoff_kv'])} | {meas['handoff_fast']} | {ms(pred['handoff_fast'])} | "
+                      f"{meas['handoff_striped']} | {ms(pred['handoff_striped'])} | {rate} | {HANDOFFS[fastest][0]} |")  # fmt: skip
         g1 = goodput.get(((bw, rtt), 1))
         for (lk, streams), g in sorted(goodput.items()):  # a multi-stream run below the link's 1-stream run is suspect
             if lk == (bw, rtt) and bw > 0 and streams > 1 and g1 and g < g1:

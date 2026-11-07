@@ -298,10 +298,13 @@ def main():
             n_max = max(r["n_tokens"] for r in striped)
             g = st.median(r["payload_bytes"] * 8 / r["t_xfer_striped"] for r in striped if r["n_tokens"] == n_max) / 1e9
             ceilings.append((g, f"low-copy KV over {striped[0]['stripes']} TCP streams (measured, unshaped)"))
-        ceilings += [(g, f"unshaped NIC, {k} TCP streams (iperf3)") for g, k in map(iperf_gbps, args.iperf) if k > 1]
+        ceilings += [(g, f"iperf3, {k} TCP streams (unshaped link)") for g, k in map(iperf_gbps, args.iperf) if k > 1]
         # a KV-of-text hand-off carries the sender prompts plus their writing; prompts = latent cache - latent steps
         ctx = [by[("text", i)]["n_ctx_tokens"] + by[("kv_full", i)]["n_ctx_tokens"] - N_SENDERS * by[("kv_full", i)]["latent_steps"] for i in items]
         breakeven_section(md, out, rows, local, ceilings, ctx, extra, model)
+        if args.iperf:  # all runs, including single-stream ones (a cross-check on the bwpass link model)
+            md.append("\niperf3 a -> b, on the same netem setting as the hand-offs: "
+                      + "; ".join(f"{Path(p).stem} {g:.2f} Gbps ({k} stream{'s' * (k > 1)})" for p in args.iperf for g, k in [iperf_gbps(p)]) + ".")
         breakdown_section(md, local)
         if links:
             link_section(md, out, links, rows, link)

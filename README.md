@@ -97,15 +97,17 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
 | `kvnet/gpu_load.py` | GPU stressor for the receiver-load measurement (another Judger request in a loop) |
+| `kvnet/longqa.py` | long-document QA workload (LongBench-E multifieldqa_en): loader, Reader/Solver prompts, F1/EM |
 | `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream, KV-of-text (cache = KV of its ids) |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
 | `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
-| `scripts/midterm_pass.sh` | the rest of the midterm in one resumable session: live controller, causal test, receiver load, sustained bandwidth |
+| `scripts/midterm_pass.sh` | the rest of the midterm, two resumable phases: causal test, receiver load, sustained bandwidth; then the live controller |
+| `scripts/longqa_pilot.sh` | pilot of the long-document QA workload (one host pair, two links) |
 | `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
 | `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
@@ -130,8 +132,15 @@ uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_na
 uv run python -m kvnet.agent --role sender --port 5555 --device mps --model_name Qwen/Qwen3-0.6B \
     --fmt kv_int8 --max_samples 3 --out results/demo.jsonl
 
-# KV parity: networked kv_full answer == upstream in-process LatentMAS (~2 min)
+# KV parity: networked kv_full answer == upstream in-process LatentMAS (~2 min); add --transport fast for kvnet.fastkv
 uv run python -m kvnet.test_agent_parity --device mps --model_name Qwen/Qwen3-0.6B
+# both transports end to end (codec vs fastkv with 3 stripes: same answers, same payloads)
+uv run python -m kvnet.test_agent_transport --device mps --model_name Qwen/Qwen3-0.6B
+
+# long-document QA on short documents (downloads LongBench's data.zip, 114 MB, once)
+uv run python -m kvnet.agent --role receiver --port 5556 --device mps --model_name Qwen/Qwen3-0.6B &
+uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name Qwen/Qwen3-0.6B --task longqa \
+    --fmt doc_text doc_kv doc_kv_noinstr notes --transport fast --doc_tokens 1000 2000 --max_samples 4 --out results/longqa_demo.jsonl
 ```
 
 Already cloned without submodules? `git submodule update --init`.
@@ -181,17 +190,32 @@ scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh 
 scripts/spot_check.sh 10 "0" "chain_text,chain_kv,chain_kv_int8"   # after it: real a->b runs, unshaped link
 # then add results/aws/{a,b}/chain_*.jsonl to --compute and results/aws/a/spot_bw0.jsonl to --spot below
 
-# the rest of the midterm in one session (~2 h; prints its plan): the live controller, the causal test of the
-# Critic-template copying (kv_full + kv_drop_* in ONE comma group, so every format of an item hands off the same
-# sender generation), receiver load (kvnet.gpu_load next to handoff_bench --load), sustained 8-stream bandwidth.
-# Resumable: long jobs run detached on the hosts; rerun it after a failure, a dropped ssh or a sleeping laptop.
-scripts/midterm_pass.sh                       # or STEPS="stress sustain" scripts/midterm_pass.sh for a subset
+# the rest of the midterm, in two phases (each prints its plan; resumable: long jobs run detached on the hosts, so
+# rerun after a failure, a dropped ssh or a sleeping laptop; STEPS="..." runs any subset)
+# phase 1 (~105 min): the causal test of the Critic-template copying (kv_full + kv_drop_* in ONE comma group, so every
+# format of an item hands off the same sender generation), receiver load (kvnet.gpu_load next to handoff_bench --load),
+# sustained 8-stream bandwidth
+scripts/midterm_pass.sh
+# between the phases, on the laptop: refit the controller's profile with the causal pass's formats too (a format in
+# several files comes from the first listed, so the midterm pass keeps kv_full; --prefer <file> overrides), commit, sync
+scripts/aws.sh pull
+uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
+    results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4_causal.json
+git add -f profiles/qwen3-1.7b_t4_causal.json results/aws && git commit -m "Profile refit with the causal pass"
+scripts/aws.sh sync
+# phase 2 (~20 min): the live controller with that profile (fp16 KV over kvnet.fastkv, 1 stream: TRANSPORT/STRIPES)
+PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass.sh
 # outputs -> analyze flags (never put causal_* in --compute: it would change the figures and every section above):
-#   results/aws/a/controller_live_bw{10,100,1000}.jsonl              --live      (controller, live)
-#   results/aws/{a,b}/causal_{a,b}.jsonl                              --causal    (causal test)
+#   results/aws/a/controller_live_bw{10,100,1000}.jsonl              --live      (controller, live; it loads the profile the
+#                                                                                 rows name, or --profile)
+#   results/aws/{a,b}/causal_{a,b}.jsonl                              --causal    (causal test; also replays kv_drop_* picks)
 #   results/aws/{a,b}/bench_load_{a,b}.jsonl                          --bench     (rows labelled "load": receiver under load only)
 #   results/aws/{a,b}/stress_{a,b}.jsonl                              --stress    (the stressor's throughput)
 #   results/aws/a/iperf_sustain_P8.json                               --sustain   (fig9)
+
+# long-document QA pilot (~21 min, one host pair, unshaped + 1 Gbps): kvnet.longqa, formats notes / doc_text / doc_kv /
+# doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10)
+scripts/longqa_pilot.sh
 
 # 4. pull results and analyze
 scripts/aws.sh pull
@@ -223,10 +247,12 @@ Each experiment writes **one JSON line per question** (sender side):
 | `item_id`, `task`, `model`, `fmt` | which GSM8K question, model, and format |
 | `n_ctx_tokens`, `payload_bytes` | tokens in the sender's message, bytes on the wire |
 | `kv_positions` | KV positions actually shipped (fewer than `n_ctx_tokens` for position-dropping formats) |
+| `transport`, `stripes` | the path the message took: `codec` or `fast` (kvnet.fastkv, `--transport fast`), TCP connections |
+| `f1`, `em`, `doc_tokens`, `lb_id` | `--task longqa` only: LongBench scores, document length, item id (`n_ctx_tokens` = shipped length) |
 | `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
 | `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |
 | `t_recv_gen` | Judger time (prefill + answer) |
-| `t_recv_prefill` | part of `t_recv_gen` spent re-prefilling shipped tokens (`chain_text`; 0 otherwise) |
+| `t_recv_prefill` | part of `t_recv_gen` spent re-prefilling shipped tokens (`chain_text`, `doc_text`; 0 otherwise) |
 | `t_e2e` | sum of the above |
 | `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
 | `bw_mbps`, `rtt_ms` | link labels when run under `netem` |

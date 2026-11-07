@@ -95,6 +95,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
+| `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
 | `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream, KV-of-text (cache = KV of its ids) |
@@ -102,6 +103,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
 | `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
+| `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
 | `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
 | `PLAN.md` | design decisions, what changed and why, next steps |
@@ -117,7 +119,7 @@ git clone --recurse-submodules https://github.com/SohamGupta21/CS2430-FinalProje
 cd CS2430-FinalProject
 uv sync
 
-# self-checks (~1 min): codecs, RoPE re-rotation, 50 MB TCP loopback, real-cache round trip
+# self-checks (~1 min): codecs, RoPE re-rotation, 50 MB TCP loopback, low-copy KV path, real-cache round trip
 uv run python -m kvnet.test_transport_codec
 
 # two agents over loopback, small model (use --device cpu if not on Apple Silicon)
@@ -153,11 +155,14 @@ scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 # 3. spot check (~40 min, after 1): real a->b runs under netem
 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 
-# send state vs recompute (~20 min): prefill vs KV codec (fp16, int8 on GPU, pinned copies) at 256..32k tokens
-# on both machines, measured a -> b hand-offs (unshaped + 1 Gbps), iperf3 multi-stream ceiling
+# send state vs recompute (~30-45 min): waits out boot-time apt; per context length 256..32k on both machines,
+# Qwen3-1.7B and Qwen3-4B: re-prefill vs the agents' KV codec (step by step), the low-copy path (kvnet.fastkv),
+# pinned copies, int8 on GPU; then measured a -> b hand-offs (unshaped + 1 Gbps): text, codec KV, low-copy KV on
+# one stream and over 8; iperf3 with 1 and 8 streams. TAG names the output files (default run2).
 scripts/bench_pass.sh
-# then add to analyze below: --bench results/aws/a/bench_a.jsonl results/aws/b/bench_b.jsonl results/aws/a/bench_link.jsonl
-#                            --iperf results/aws/a/iperf_P8.json        (fig6, fig7, two-panel fig_midterm)
+# then add to analyze below: --bench results/aws/a/bench_run2_a.jsonl results/aws/b/bench_run2_b.jsonl results/aws/a/bench_link_run2.jsonl
+#                            --iperf results/aws/a/iperf_run2_P1.json results/aws/a/iperf_run2_P8.json   (fig6, fig7, fig_midterm)
+# (run 1's results/aws/a/bench_link.jsonl overstates KV encode: its sender did not sync after prefill; use run 2's)
 
 # optional, KV-of-text end to end (~1.5 h): one generation shipped three ways, split across both machines
 scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh results/chain_a.jsonl 51 chain_text,chain_kv,chain_kv_int8 > results/chain_a.log 2>&1 < /dev/null &'

@@ -7,6 +7,8 @@ Controller replay: profile fit on even item ids, evaluated on odd ones (no in-sa
 chain_* records in --compute add the KV-of-text section (fig5): same reasoning, text vs KV hand-off.
 --bench (kvnet.handoff_bench) adds send-state vs recompute per context length (fig6), measured hand-offs across
 machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf adds a multi-stream ceiling.
+--causal (a kv_full + kv_drop_* pass) adds the causal test of Critic-template copying; keep those records out of
+--compute, which would change the figures and every section above.
 """
 
 import argparse
@@ -98,6 +100,7 @@ def main():
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
+    p.add_argument("--causal", nargs="*", default=[], help="compute_pass.sh outputs of kv_full,kv_drop_* (one comma group)")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -324,6 +327,10 @@ def main():
     if args.live:
         controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof)
 
+    # 14. causal test of the Critic-template copying (kv_drop_* pass), paired within its own run
+    if args.causal:
+        causal_section(md, [r for r in load_jsonl(*args.causal) if r["item_id"] > 0], by)
+
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
 
@@ -453,6 +460,78 @@ def controller_live_section(md, live, by, link, fmts, prof):
         md.append(f"| {name} | {len(rs)} | {est_s} | {picks} | {st.mean(r['t_e2e'] for r in rs):.1f} s | "
                   f"{'-' if replay is None else f'{replay:.1f} s'} | {st.mean(r['correct'] for r in rs):.2f} | {agree} | {best} | "
                   f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
+
+
+DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts")  # codec.DROP (not imported: keeps analyze torch-free)
+CRITIC = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)  # the answer template the Critic's prompt asks for
+
+
+def mcnemar(b, c):  # exact two-sided McNemar test: binomial(b + c, 1/2) on the discordant pairs
+    n = b + c
+    return 1.0 if n == 0 else min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2**n)
+
+
+def causal_section(md, recs, by):
+    """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
+    host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.
+    Paired against kv_full from the same run, exact McNemar on correctness and on Critic-template use."""
+    rb = {(r["fmt"], r["item_id"]): r for r in recs}
+    fmts = [f for f in ("kv_full", *DROP) if any(k[0] == f for k in rb)]
+    if "kv_full" not in fmts or len(fmts) < 2:
+        md.append("\n(--causal needs kv_full and at least one kv_drop_* format from the same run: section skipped)")
+        return
+    items = sorted({i for _, i in rb if all((f, i) in rb for f in fmts)})
+    tmpl = lambda r: bool(CRITIC.search(r["answer"]))  # noqa: E731
+    model = rb[("kv_full", items[0])]["model"]
+    md.append(f"\n## Causal test: does the Critic's prompt make the Judger copy its template? ({len(items)} items, {short(model)})\n\n"
+              "The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes "
+              "the Critic's prompt span; kv_drop_planner (control) removes the Planner's except the first 4 attention-sink "
+              "positions; kv_drop_prompts keeps only the sinks and the latent steps. Kept keys are re-rotated. All formats of an "
+              "item share one sender generation; lost/gained = kv_full right and this format wrong / the reverse; template "
+              "dropped/added likewise; p = exact McNemar.\n\n"
+              "| format | n | acc (95% CI) | boxed | acc among boxed | Critic template | payload | positions kept | dropped | "
+              "correct: lost/gained (p) | template: dropped/added (p) |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    full = [rb[("kv_full", i)] for i in items]
+    p_tmpl, share = {}, {}
+    for f in fmts:
+        rs = [rb[(f, i)] for i in items]
+        k = sum(r["correct"] for r in rs)
+        lo, hi = ci95(k, len(rs))
+        boxed = [r for r in rs if "\\boxed" in r["answer"]]
+        acc_boxed = f"{st.mean(r['correct'] for r in boxed):.2f}" if boxed else "-"
+        share[f] = st.mean(map(tmpl, rs))
+        kept = [r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
+        dropped = [r["n_ctx_tokens"] - r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
+        paired = ["-", "-"]
+        if f != "kv_full":
+            lost = sum(a["correct"] and not b["correct"] for a, b in zip(full, rs))
+            gained = sum(b["correct"] and not a["correct"] for a, b in zip(full, rs))
+            t_drop = sum(tmpl(a) and not tmpl(b) for a, b in zip(full, rs))
+            t_add = sum(tmpl(b) and not tmpl(a) for a, b in zip(full, rs))
+            p_tmpl[f] = mcnemar(t_drop, t_add)
+            paired = [f"{lost}/{gained} (p = {mcnemar(lost, gained):.3g})", f"{t_drop}/{t_add} (p = {p_tmpl[f]:.3g})"]
+        md.append(f"| {f} | {len(rs)} | {k / len(rs):.2f} ({lo:.2f}-{hi:.2f}) | {len(boxed) / len(rs):.2f} | "
+                  f"{acc_boxed} | "
+                  f"{share[f]:.2f} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | "
+                  f"{st.median(kept) if kept else '-'} | {st.median(dropped) if dropped else '-'} | {paired[0]} | {paired[1]} |")  # fmt: skip
+
+    crit, ctrl = p_tmpl.get("kv_drop_critic"), p_tmpl.get("kv_drop_planner")
+    if crit is not None and ctrl is not None:
+        moved = lambda f: f"{share['kv_full']:.0%} -> {share[f]:.0%}, p = {p_tmpl[f]:.3g}"  # noqa: E731
+        verdict = {(True, False): "consistent with the Critic's prompt causing the copying",
+                   (True, True): "the effect is not specific to the Critic's prompt",
+                   (False, False): "no evidence here that the Critic's prompt causes it",
+                   (False, True): "only the control changes it, so the Critic's prompt is not supported as the cause"}[(crit < 0.05, ctrl < 0.05)]  # fmt: skip
+        md.append(f"\nCritic-template share, kv_full -> drop: Critic's prompt {moved('kv_drop_critic')}; Planner's prompt "
+                  f"(control) {moved('kv_drop_planner')}. At p < 0.05: {verdict}.")  # fmt: skip
+    mid = [i for i in items if ("kv_full", i) in by]
+    if mid and by[("kv_full", mid[0])]["model"] == model:
+        same = sum(rb[("kv_full", i)]["answer"] == by[("kv_full", i)]["answer"] for i in mid)
+        pred = sum(rb[("kv_full", i)]["pred"] == by[("kv_full", i)]["pred"] for i in mid)
+        md.append(f"\nReproducibility: this run's kv_full vs the compute pass's kv_full on the same {len(mid)} items: identical "
+                  f"answer on {same}, same final answer on {pred}.")  # fmt: skip
+    else:
+        md.append("\nReproducibility vs the compute pass: skipped (no shared items, or a different model).")
 
 
 def accuracy_audit(md, by, fmts, items):

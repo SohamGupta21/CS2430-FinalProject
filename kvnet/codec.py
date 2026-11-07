@@ -54,15 +54,7 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
         header, payload = {"fmt": fmt}, _bytes(msg.to(torch.int32).cpu())
     else:
         base = KV_OF_TEXT.get(base, base)
-        layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
-        kv = torch.stack([torch.stack(layer) for layer in layers]).cpu()  # (L, 2, B, H, T, D)
-        T = kv.shape[-2]
-        if base == "kv_latent_only" and N_SINK + latent_steps < T:
-            kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)
-        elif base == "kv_topk":
-            kv = _topk(kv, keep_ratio, rope_theta)
-        elif base in DROP:
-            kv = _compact(kv, drop_keep(base, T, prompt_lens, latent_steps), rope_theta)
+        kv = select(msg, fmt, latent_steps, keep_ratio, rope_theta, prompt_lens)
         header = {"fmt": fmt, "shape": list(kv.shape), "dtype": str(kv.dtype).removeprefix("torch.")}
         if base in QUANT:
             q, scale = quantize(kv, *QUANT[base])
@@ -72,6 +64,24 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
     if fmt.endswith("+zstd"):
         payload = zstandard.ZstdCompressor(level=3).compress(payload)
     return header, payload, time.perf_counter() - t0
+
+
+def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_lens=None):
+    """The (L, 2, B, H, T', D) host tensor a KV format ships, before serialization: the cache stacked and copied to the
+    host, then the format's positions kept and their keys re-rotated (kv_latent_only, kv_topk, kv_drop_*). encode
+    serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead."""
+    base = _base(fmt)
+    base = KV_OF_TEXT.get(base, base)
+    layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
+    kv = torch.stack([torch.stack(layer) for layer in layers]).cpu()  # (L, 2, B, H, T, D)
+    T = kv.shape[-2]
+    if base == "kv_latent_only" and N_SINK + latent_steps < T:
+        kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)
+    elif base == "kv_topk":
+        kv = _topk(kv, keep_ratio, rope_theta)
+    elif base in DROP:
+        kv = _compact(kv, drop_keep(base, T, prompt_lens, latent_steps), rope_theta)
+    return kv
 
 
 def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:

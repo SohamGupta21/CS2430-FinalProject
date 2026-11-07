@@ -10,6 +10,11 @@ receiver: TCP -> codec -> Judger answers -> reply (answer + timings).
 Several --fmt values run in one pass; formats that need the same sender reasoning share one generation
 (e.g. --fmt chain_text chain_kv hands the Judger identical state two ways).
 
+--transport fast: fp16 KV formats (FAST_FMTS) go through kvnet.fastkv (one pinned buffer, sent from memory, optional
+--stripes connections) after the codec's own position selection and RoPE re-rotation; quantized, zstd and text
+formats keep the codec path, and so does the default --transport codec (every earlier result). The receiver reads
+every frame with fastkv.recv_frame, which handles both. Rows record the transport and stripes each message used.
+
 --policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
 (--profile), this question's exact KV length, and the link (--link online: probed at connect, then updated from every
 transfer; --link given: the profile's bwpass fit at --bw_mbps/--rtt_ms). Its decision time counts in t_e2e.
@@ -24,7 +29,7 @@ from pathlib import Path
 
 import torch
 
-from kvnet import codec, lm, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
+from kvnet import codec, fastkv, lm, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
 from kvnet import controller as ctl
 from data import load_gsm8k
 from methods import default_agents
@@ -34,6 +39,7 @@ from prompts import build_agent_messages_sequential_text_mas as text_prompt
 from utils import extract_gsm8k_answer, normalize_answer
 
 *SENDERS, JUDGER = default_agents()  # Planner, Critic, Refiner | Judger
+FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP)  # fp16 KV: fastkv under --transport fast
 
 
 def sync(device):
@@ -95,14 +101,58 @@ def latent_ctx_len(model, args, question):
     return sum(latent_prompt_lens(model, args, question)) + len(SENDERS) * args.latent_steps
 
 
-def probe_link(sock, link, target_s=0.05, max_bytes=32 << 20):
+class Wire:
+    """Sender side of the link (see the module doc). send() returns (header, payload bytes, t_encode, t_xfer, path) with
+    path = (transport, stripes) actually used; probe() sends n bytes through the same path the messages take."""
+
+    def __init__(self, sock, args):
+        self.sock, self.args, self.fast = sock, args, args.transport == "fast"
+        self.pool = fastkv.HostPool() if self.fast else None
+        self.data = None  # stripe connections, opened on the first fast frame (the receiver accepts them then)
+        self.rope_theta = None  # model.config.rope_theta, for formats that drop positions (run_sender sets it)
+
+    def _stripes(self):
+        if self.data is None:
+            self.data = fastkv.connect_stripes(self.args.host, self.args.port, self.args.stripes)
+        return self.data
+
+    def send(self, msg, fmt, extra, prompt_lens=None):
+        a = self.args
+        if self.fast and fmt in FAST_FMTS:
+            t0 = time.perf_counter()
+            if fmt in ("kv_full", "chain_kv"):  # the cache as is: GPU layers straight into the pinned buffer
+                layers = msg
+            else:  # the codec's position selection and re-rotation, then the same pinned buffer
+                kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens)
+                layers = tuple((kv[i, 0], kv[i, 1]) for i in range(kv.shape[0]))
+            header, buf, _ = fastkv.pack(layers, self.pool)
+            t_encode = time.perf_counter() - t0
+            data = self._stripes()
+            t_xfer = fastkv.send(self.sock, data, {**header, **extra, "wire_fmt": fmt}, buf)
+            return header, header["nbytes"], t_encode, t_xfer, ("fast", max(1, len(data)))
+        header, payload, t_encode = codec.encode(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens)
+        return header, len(payload), t_encode, transport.send(self.sock, {**header, **extra}, payload), ("codec", 1)
+
+    def probe(self, nbytes):
+        if self.fast and nbytes:  # a kv_fast frame the receiver only acks; contents irrelevant
+            header = {"fmt": "kv_fast", "shape": [1, 1, 1, 1, 1, nbytes // 2], "dtype": "float16", "nbytes": nbytes, "probe": True}
+            return fastkv.send(self.sock, self._stripes(), header, self.pool.get(nbytes))
+        return transport.send(self.sock, {"fmt": "probe"}, bytes(nbytes))
+
+    def close(self):
+        for s in self.data or []:
+            s.close()
+
+
+def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
     """Seed an OnlineLink at connect: one empty frame (latency), then 256 KB, 1 MB, 4 MB, ... until one transfer
-    takes target_s or reaches max_bytes (goodput). The receiver only acks probes. Returns seconds spent."""
+    takes target_s or reaches max_bytes (goodput), through the same transport as the messages. The receiver only acks
+    probes. Returns seconds spent."""
     t0 = time.perf_counter()
-    link.observe(0, transport.send(sock, {"fmt": "probe"}, b""))
+    link.observe(0, wire.probe(0))
     n = 256 << 10
     while True:
-        t = transport.send(sock, {"fmt": "probe"}, bytes(n))
+        t = wire.probe(n)
         if t >= target_s or n >= max_bytes:
             link.seed(n, t)
             return time.perf_counter() - t0
@@ -144,32 +194,44 @@ def judge(model, args, question, msg):
 
 
 def serve(model, args, srv):
-    """Receiver loop: one connection, one reply per message, until the sender closes."""
+    """Receiver loop: one connection, one reply per message, until the sender closes. fastkv.recv_frame reads codec
+    frames exactly as transport.recv does and kv_fast frames into a reusable buffer (striped ones over the sender's
+    data connections, accepted from srv on first use)."""
     conn, _ = srv.accept()
+    pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
     with conn:
-        while True:
-            try:
-                header, payload = transport.recv(conn)
-            except ConnectionError:
-                return
-            if header.get("fmt") == "probe":  # controller link probe: transport.recv's ack is the whole reply
-                continue
-            msg, t_decode = codec.decode(header, payload, model.device)
-            t0 = time.perf_counter()
-            if header["fmt"] == "chain_text":
-                msg = prefill(model, msg)
+        try:
+            while True:
+                try:
+                    header, payload = fastkv.recv_frame(conn, pool, stripes)
+                except ConnectionError:
+                    return
+                if header.get("fmt") == "probe" or header.get("probe"):  # link probe: recv_frame's ack is the reply
+                    continue
+                if header["fmt"] == "kv_fast":
+                    msg, t_decode = fastkv.unpack(header, payload, model.device)
+                else:
+                    msg, t_decode = codec.decode(header, payload, model.device)
+                t0 = time.perf_counter()
+                if header.get("wire_fmt", header["fmt"]) == "chain_text":
+                    msg = prefill(model, msg)
+                    sync(model.device)
+                t_prefill = time.perf_counter() - t0
+                answer = judge(model, args, header["question"], msg)
                 sync(model.device)
-            t_prefill = time.perf_counter() - t0
-            answer = judge(model, args, header["question"], msg)
-            sync(model.device)
-            reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": time.perf_counter() - t0}
-            transport.send(conn, reply, b"")
+                reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": time.perf_counter() - t0}
+                transport.send(conn, reply, b"")
+        finally:
+            stripes.close()
 
 
 def run_sender(model, args, sock, items, done=frozenset(), controller=None):
     """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
     Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
-    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate."""
+    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate.
+    sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
+    wire = sock if isinstance(sock, Wire) else Wire(sock, args)
+    wire.rope_theta = model.model.config.rope_theta
     for i, item in items:
         decision = None
         if controller is not None:
@@ -191,26 +253,25 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
             sync(model.device)
             t_sender_gen = time.perf_counter() - t0
             for fmt in fmts:
-                rec = send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision)
+                rec = send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision)
                 if controller is not None:
                     controller.observe(rec["payload_bytes"], rec["t_xfer"])
                 yield rec
 
 
-def send_one(model, args, sock, i, item, fmt, msg, t_sender_gen, decision=None):
+def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     if isinstance(msg, tuple):  # chain_*: (ids, cache); chain_text ships the ids, chain_kv* the cache
         n_ctx, msg = msg[0].shape[-1], msg[0] if fmt == "chain_text" else msg[1]
     else:
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
     lens = latent_prompt_lens(model, args, item["question"]) if fmt.removesuffix("+zstd") in codec.DROP else None
-    header, payload, t_encode = codec.encode(msg, fmt, args.latent_steps, args.keep_ratio, model.model.config.rope_theta, lens)
-    t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
-    reply = transport.recv(sock)[0]
+    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, {"question": item["question"]}, lens)
+    reply = transport.recv(wire.sock)[0]
     pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
     t_decide = decision["t_decide"] if decision else 0.0
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
-        "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": len(payload),
+        "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path, "stripes": stripes,
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
@@ -227,6 +288,9 @@ def parse_args(argv=None):
     p.add_argument("--bind", default="127.0.0.1", help="receiver: use 0.0.0.0 on AWS (security group limits peers)")
     p.add_argument("--port", type=int, default=5555)
     p.add_argument("--fmt", nargs="+", choices=codec.FORMATS, default=["kv_full"], help="one or more; see module doc")
+    p.add_argument("--transport", choices=["codec", "fast"], default="codec",
+                   help="fast: fp16 KV formats through kvnet.fastkv (see module doc); codec: every format through the codec")
+    p.add_argument("--stripes", type=int, default=1, help="fast: TCP connections per KV message (1 = the control socket)")
     p.add_argument("--policy", choices=["fixed", "cost"], default="fixed",
                    help="fixed: every --fmt; cost: kvnet.controller picks one format per message (uses --profile)")
     p.add_argument("--profile", default="profiles/qwen3-1.7b_t4.json", help="cost: python -m kvnet.controller fit output")
@@ -286,15 +350,17 @@ def main():
     keep = {"all": lambda i: True, "even": lambda i: i % 2 == 0, "odd": lambda i: i % 2 == 1}[args.parity]
     items = ((i, it) for i, it in islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples) if i == 0 or keep(i))
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
+        wire = Wire(sock, args)
         if controller is not None and args.link == "online":
-            controller.t_probe = probe_link(sock, controller.link)
+            controller.t_probe = probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
-        for rec in run_sender(model, args, sock, items, done, controller):
+        for rec in run_sender(model, args, wire, items, done, controller):
             f.write(json.dumps(rec) + "\n")
             f.flush()
             picked = f" (cost, n_ctx pred {rec['controller']['n_ctx_pred']})" if rec["controller"] else ""
             print(f"item {rec['item_id']} {rec['fmt']}{picked} {rec['payload_bytes'] / 1e6:.1f} MB  "
                   f"e2e {rec['t_e2e']:.1f}s (xfer {rec['t_xfer'] * 1000:.0f} ms)  correct={rec['correct']}")  # fmt: skip
+        wire.close()
 
 
 if __name__ == "__main__":

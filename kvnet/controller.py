@@ -187,21 +187,24 @@ def load_jsonl(*paths):
 def main():
     p = argparse.ArgumentParser(description="fit a controller profile from a compute pass + bwpass")
     p.add_argument("cmd", choices=["fit"])
-    p.add_argument("--compute", nargs="+", required=True, help="compute passes; a format in several comes from the first listed")
-    p.add_argument("--prefer", default=None, help="one of --compute: wins for every format it contains")
+    p.add_argument("--compute", nargs="+", required=True,
+                   help="compute passes, one argument each; a pass split across hosts is comma-joined (a.jsonl,b.jsonl). "
+                        "A format in several passes comes from the first listed")  # fmt: skip
+    p.add_argument("--prefer", default=None, help="one of the --compute arguments: wins for every format it contains")
     p.add_argument("--bw", required=True)
     p.add_argument("--train", choices=["even", "all"], default="even", help="even: odd items stay held out (as in the replay)")
     p.add_argument("--out", required=True)
     args = p.parse_args()
     if args.prefer and args.prefer not in args.compute:
-        raise SystemExit("--prefer must be one of the --compute files")
+        raise SystemExit("--prefer must be one of the --compute arguments")
     keep = lambda r: r["item_id"] > 0 and (args.train == "all" or r["item_id"] % 2 == 0)  # noqa: E731
-    by_file = {path: [r for r in load_jsonl(path) if keep(r)] for path in args.compute}
-    source = {}  # format -> the one file it is fit from
-    for path in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:
-        for f in dict.fromkeys(r["fmt"] for r in by_file[path]):
-            source.setdefault(f, path)
-    recs = [r for path, rs in by_file.items() for r in rs if source[r["fmt"]] == path]
+    # one pass = one argument, its comma-joined files pooled (e.g. the two hosts' halves of one causal pass)
+    by_pass = {arg: [r for path in arg.split(",") for r in load_jsonl(path) if keep(r)] for arg in args.compute}
+    source = {}  # format -> the one pass it is fit from
+    for arg in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:
+        for f in dict.fromkeys(r["fmt"] for r in by_pass[arg]):
+            source.setdefault(f, arg)
+    recs = [r for arg, rs in by_pass.items() for r in rs if source[r["fmt"]] == arg]
     profile, link = Profile(recs), LinkModel(load_jsonl(args.bw))
     meta = {"model": recs[0]["model"], "train": args.train, "n_items": len({r["item_id"] for r in recs}),
             "sources": [*args.compute, args.bw], "prefer": args.prefer, "format_source": source,

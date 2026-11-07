@@ -10,21 +10,28 @@ BWS=${1:-"0 1000"} RTT=2
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 BENCH="~/.local/bin/uv run python -m kvnet.handoff_bench"
+# full output goes to results/*.log on each host (tracebacks included); the terminal shows only progress lines
+APT="sudo env DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y -qq iperf3 >/dev/null < /dev/null"
 
-$A "cd kvnet && $BENCH --out results/bench_a.jsonl 2>&1 | grep --line-buffered '^n='" | sed 's/^/a: /' &
-$BB "cd kvnet && $BENCH --out results/bench_b.jsonl 2>&1 | grep --line-buffered '^n='" | sed 's/^/b: /' &
-wait
+$A "set -o pipefail; cd kvnet && $BENCH --out results/bench_a.jsonl 2>&1 | tee results/bench_a.log | grep --line-buffered '^n='" | sed 's/^/a: /' & PA=$!
+$BB "set -o pipefail; cd kvnet && $BENCH --out results/bench_b.jsonl 2>&1 | tee results/bench_b.log | grep --line-buffered '^n='" | sed 's/^/b: /' & PB=$!
+fail=0
+wait $PA || { echo "a: local bench failed; see kvnet/results/bench_a.log on a"; fail=1; }
+wait $PB || { echo "b: local bench failed; see kvnet/results/bench_b.log on b"; fail=1; }
+[[ $fail == 0 ]] || exit 1
 
 $BB "pkill -f '[h]andoff_bench'; cd kvnet && (setsid nohup $BENCH --role sink --bind 0.0.0.0 > results/bench_sink.log 2>&1 < /dev/null &) && sleep 30"
 trap '$A kvnet/scripts/netem.sh off >/dev/null; $BB kvnet/scripts/netem.sh off >/dev/null; $BB "pkill -f [h]andoff_bench; true"' EXIT
 for bw in $BWS; do
   $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
-  $A "cd kvnet && $BENCH --role source --host $B --bw_mbps $bw --rtt_ms $RTT --reps 3 --sizes 256 1024 4096 16384 --out results/bench_link.jsonl 2>&1 | grep --line-buffered '^n='"
+  $A "set -o pipefail; cd kvnet && $BENCH --role source --host $B --bw_mbps $bw --rtt_ms $RTT --reps 3 --sizes 256 1024 4096 16384 --out results/bench_link.jsonl 2>&1 | tee -a results/bench_link.log | grep --line-buffered '^n='" \
+    || { echo "link bench failed at bw=$bw; see kvnet/results/bench_link.log on a, bench_sink.log on b"; exit 1; }
 done
 $A "kvnet/scripts/netem.sh off" >/dev/null
 $BB "kvnet/scripts/netem.sh off" >/dev/null
 
 # unshaped NIC: how much more than one TCP stream gets (optional; skipped if iperf3 can't be installed)
-$BB "command -v iperf3 >/dev/null || sudo timeout 120 apt-get install -y -qq iperf3 >/dev/null; (setsid nohup iperf3 -s -1 >/dev/null 2>&1 < /dev/null &); sleep 2" || true
-$A "command -v iperf3 >/dev/null || sudo timeout 120 apt-get install -y -qq iperf3 >/dev/null; iperf3 -c $B -P 8 -t 10 -J > kvnet/results/iperf_P8.json && echo 'iperf3: done'" || echo "iperf3: skipped"
+# noninteractive: the iperf3 package asks whether to start a daemon, which would wait on stdin until the timeout
+$BB "command -v iperf3 >/dev/null || $APT; (setsid nohup iperf3 -s -1 >/dev/null 2>&1 < /dev/null &); sleep 2" || true
+$A "command -v iperf3 >/dev/null || $APT; iperf3 -c $B -P 8 -t 10 -J > kvnet/results/iperf_P8.json && echo 'iperf3: done'" || echo "iperf3: skipped"

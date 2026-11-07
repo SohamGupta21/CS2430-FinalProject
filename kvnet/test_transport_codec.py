@@ -78,6 +78,44 @@ def test_transport():
     print(f"  50 MB loopback in {t * 1000:.0f} ms ({len(payload) * 8 / t / 1e9:.1f} Gbps)")
 
 
+def test_fastkv():
+    # low-copy path, one stream and 4 stripes, then an agents' frame through the same reader: exact bytes back
+    from kvnet import fastkv
+
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    layers = tuple((torch.randn(1, 8, 301, 128), torch.randn(1, 8, 301, 128)) for _ in range(3))  # 301: uneven stripes
+    want = torch.stack([torch.stack(layer) for layer in layers])
+    got = {"kv": []}
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in range(3):
+                header, payload = fastkv.recv_frame(conn, pool, stripes)
+                if header["fmt"] == "kv_fast":
+                    cache = fastkv.unpack(header, payload, "cpu")[0]
+                    got["kv"].append(torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()]))
+                else:
+                    got["text"] = codec.decode(header, payload)[0]
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ctrl = transport.connect("127.0.0.1", port)
+    data = fastkv.connect_stripes("127.0.0.1", port, 4)
+    header, buf, _ = fastkv.pack(DynamicCache.from_legacy_cache(layers), fastkv.HostPool())
+    t1 = fastkv.send(ctrl, [], header, buf)
+    t4 = fastkv.send(ctrl, data, header, buf)
+    transport.send(ctrl, *codec.encode("hi", "text")[:2])
+    th.join()
+    for s in [ctrl, *data]:
+        s.close()
+    assert len(got["kv"]) == 2 and all(torch.equal(kv, want) for kv in got["kv"]) and got["text"] == "hi"
+    print(f"  kv_fast {len(buf) / 1e6:.1f} MB: 1 stream {t1 * 1e3:.0f} ms, 4 stripes {t4 * 1e3:.0f} ms, exact")
+
+
 def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
     # greedy continuation from a shipped cache must equal continuation from the original
     tok = AutoTokenizer.from_pretrained(model_name)
@@ -94,6 +132,6 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_rope_rotate, test_transport, test_real_cache):
+    for t in (test_codec, test_rope_rotate, test_transport, test_fastkv, test_real_cache):
         t()
         print(f"ok {t.__name__}")

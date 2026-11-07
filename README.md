@@ -96,6 +96,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
+| `kvnet/gpu_load.py` | GPU stressor for the receiver-load measurement (another Judger request in a loop) |
 | `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
@@ -104,6 +105,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
 | `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
+| `scripts/midterm_pass.sh` | the rest of the midterm in one resumable session: live controller, causal test, receiver load, sustained bandwidth |
 | `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
 | `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
@@ -179,11 +181,17 @@ scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh 
 scripts/spot_check.sh 10 "0" "chain_text,chain_kv,chain_kv_int8"   # after it: real a->b runs, unshaped link
 # then add results/aws/{a,b}/chain_*.jsonl to --compute and results/aws/a/spot_bw0.jsonl to --spot below
 
-# causal test of the Critic-template copying (~1-1.5 h per machine): kv_full and the kv_drop_* formats in ONE comma
-# group, so every format of an item hands off the same sender generation; split across both machines
-scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh results/causal_a.jsonl 51 kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts > results/causal_a.log 2>&1 < /dev/null &'
-scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh results/causal_b.jsonl 101 kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts > results/causal_b.log 2>&1 < /dev/null &'
-# then add --causal results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl to analyze (never to --compute)
+# the rest of the midterm in one session (~2 h; prints its plan): the live controller, the causal test of the
+# Critic-template copying (kv_full + kv_drop_* in ONE comma group, so every format of an item hands off the same
+# sender generation), receiver load (kvnet.gpu_load next to handoff_bench --load), sustained 8-stream bandwidth.
+# Resumable: long jobs run detached on the hosts; rerun it after a failure, a dropped ssh or a sleeping laptop.
+scripts/midterm_pass.sh                       # or STEPS="stress sustain" scripts/midterm_pass.sh for a subset
+# outputs -> analyze flags (never put causal_* in --compute: it would change the figures and every section above):
+#   results/aws/a/controller_live_bw{10,100,1000}.jsonl              --live      (controller, live)
+#   results/aws/{a,b}/causal_{a,b}.jsonl                              --causal    (causal test)
+#   results/aws/{a,b}/bench_load_{a,b}.jsonl                          --bench     (rows labelled "load": receiver under load only)
+#   results/aws/{a,b}/stress_{a,b}.jsonl                              --stress    (the stressor's throughput)
+#   results/aws/a/iperf_sustain_P8.json                               --sustain   (fig9)
 
 # 4. pull results and analyze
 scripts/aws.sh pull

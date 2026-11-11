@@ -20,6 +20,7 @@ import math
 import random
 import re
 import statistics as st
+from itertools import groupby
 from pathlib import Path
 
 import matplotlib
@@ -29,7 +30,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 
-from kvnet.controller import Controller, LinkModel, Profile, choose_cost, file_sha256, load_jsonl, load_profile  # noqa: E402
+from kvnet.controller import (  # noqa: E402
+    PARTS, Controller, LinkModel, Profile, choose_cost, file_sha256, load_jsonl, load_profile, part_times, predict, record_folds,
+)  # fmt: skip
 
 # fixed slot per entity (validated categorical order); marker = secondary encoding (3 slots < 3:1 contrast)
 STYLE = {
@@ -109,6 +112,10 @@ def main():
     p.add_argument("--sustain", default=None, help="iperf3 -P 8 -t 300 -i 10 -J output: does the multi-stream rate hold?")
     p.add_argument("--longqa", nargs="*", default=[], help="kvnet.agent --task longqa outputs (long-document workload)")
     p.add_argument("--f1_tol", type=float, default=0.05, help="longqa per-message choice: formats within this F1 of the best")
+    p.add_argument("--longqa_live", nargs="*", default=[], help="scripts/longqa_controller.sh outputs (controller live, long documents)")
+    p.add_argument("--lq_gbps", type=float, nargs="+", default=[1, 2, 3, 5, 10, 20], help="longqa controller replay: link goodputs")
+    p.add_argument("--lq_loads", type=float, nargs="+", default=[1.0, 1.9],
+                   help="longqa controller replay: receiver slowdowns (1.9 = re-prefill next to kvnet.gpu_load, measured)")  # fmt: skip
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -353,8 +360,12 @@ def main():
         causal_section(md, causal, by, out)
 
     # 16. long-document QA: which hand-off wins per document length and link
-    if args.longqa:
-        longqa_section(md, out, [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0], args.f1_tol)
+    lq = [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0]
+    if lq:
+        longqa_section(md, out, lq, args.f1_tol)
+        longqa_controller_section(md, lq, args.lq_gbps, args.lq_loads)
+    if args.longqa_live:
+        longqa_live_section(md, load_jsonl(*args.longqa_live), lq)
 
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
@@ -1169,9 +1180,10 @@ LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], 
 def longqa_section(md, out, recs, f1_tol):
     """Long-document QA (kvnet.longqa): the sender read the document, the receiver has only the question. Per link and
     document-length bucket: each format's mean end-to-end time, F1 and EM, the fastest and the best-F1 format. Then a
-    per-message choice, fit on even items and scored on odd ones: per link and format, e2e ~ a + b * doc tokens (least
-    squares on even items); per message, the fastest predicted format among those whose even-item F1 is within f1_tol
-    of the best; compared with the best fixed format (fastest on the odd items among those within f1_tol) (fig10)."""
+    per-message choice, fit on fold 0 and scored on fold 1 (kvnet.controller.folds: alternating within each length
+    bucket, so both halves span every length): per link and format, e2e ~ a + b * doc tokens (least squares on fold 0);
+    per message, the fastest predicted format among those whose fold-0 F1 is within f1_tol of the best; compared with
+    the best fixed format (fastest on fold 1 among those within f1_tol) (fig10)."""
     fmts = [f for f in LQ_STYLE if any(r["fmt"] == f for r in recs)]
     links = sorted({(r["bw_mbps"], r["rtt_ms"]) for r in recs}, key=lambda k: (k[1] or 0, k[0] or 0))
     if not fmts:
@@ -1195,13 +1207,15 @@ def longqa_section(md, out, recs, f1_tol):
             n = max(len(x) for x in cell.values())
             cells = " | ".join(f"{e2e[f]:.1f} s, {f1[f]:.2f}" if f in e2e else "-" for f in fmts)
             md.append(f"| {link_name(bw, rtt)} | {bucket(a)} | {n} | {cells} | {min(e2e, key=e2e.get)} | {max(f1, key=f1.get)} |")
-    md.append(f"\nPer-message choice (fit on even items, scored on odd; formats within {f1_tol:g} F1 of the best on even items):\n\n"
-              "| link | odd items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |\n|---|---|---|---|---|---|")  # fmt: skip
+    md.append(f"\nPer-message choice (fit on half the items, scored on the other half, alternating within each length bucket; "
+              f"formats within {f1_tol:g} F1 of the best on the fitted half):\n\n"
+              "| link | held-out items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |\n|---|---|---|---|---|---|")  # fmt: skip
+    fold = record_folds(recs)
     for bw, rtt in links:
         rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
         by = {(r["fmt"], r["item_id"]): r for r in rs}
         ids = sorted({r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in fmts)})
-        even, odd = [i for i in ids if i % 2 == 0], [i for i in ids if i % 2 == 1]
+        even, odd = [i for i in ids if fold[i] == 0], [i for i in ids if fold[i] == 1]  # fit half, held-out half
         if len(even) < 2 or not odd:
             md.append(f"| {link_name(bw, rtt)} | {len(odd)} | - | too few items to fit and test | - | - |")
             continue
@@ -1234,6 +1248,135 @@ def longqa_section(md, out, recs, f1_tol):
     fig.tight_layout()
     fig.savefig(out / "fig10_longqa.png", bbox_inches="tight")
     plt.close(fig)
+
+
+LQ_CHOICE = ("doc_text", "doc_kv")  # the same state two ways (identical answers): the receiver recomputes it, or loads it
+
+
+def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
+    """The controller on long-document QA, replayed on held-out documents. Its choice here is doc_text (the receiver
+    re-prefills the document) vs doc_kv (it loads the sender's cache): the same state, so the same answers, and only
+    time differs. Profiles fit on fold 0 (kvnet.controller.folds), scored on fold 1. A held-out item's outcome = its
+    measured parts (mean over the runs that measured it: compute does not depend on the link) + a modeled link
+    (rtt_s + bytes / goodput) under a receiver load (the receiver's part x load; decode is not scaled, as measured).
+    Policies: each fixed format; the midterm controller (one mean compute time per format, so blind to length); by
+    length (assumes load 1); by length + load (told the load); oracle (the faster per item, known afterwards)."""
+    by = {}
+    for r in recs:
+        if r["fmt"] in LQ_CHOICE:
+            by.setdefault((r["fmt"], r["item_id"]), []).append(r)
+    ids = sorted({i for (_, i) in by if all((f, i) in by for f in LQ_CHOICE)})
+    fold = record_folds([r for rs in by.values() for r in rs])
+    fit_ids, test = [i for i in ids if fold[i] == 0], [i for i in ids if fold[i] == 1]
+    if len(fit_ids) < 3 or not test:
+        return
+    train = [r for f in LQ_CHOICE for i in fit_ids for r in by[(f, i)]]
+    aware, blind = Profile(train, by_length=True), Profile(train, by_length=False)
+    meas = {(f, i): {k: st.mean(part_times(r)[k] for r in by[(f, i)]) for k in PARTS} | {"bytes": st.mean(r["payload_bytes"] for r in by[(f, i)])}
+            for f in LQ_CHOICE for i in test}  # fmt: skip
+    n = {i: by[("doc_kv", i)][0]["doc_tokens"] for i in test}
+
+    def realized(f, i, g, load):
+        m = meas[(f, i)]
+        return (m["sender_gen"] + m["encode"] + m["decode"] + load * (m["recv_prefill"] + m["recv_answer"]) + rtt_s
+                + m["bytes"] * 8 / (g * 1e9))  # fmt: skip
+
+    def kv_wins(link, g, load):  # document lengths (1k-16k) the by-length profile would ship as KV, as intervals
+        grid = list(range(1000, 16001, 100))
+        win = [predict(aware, link, "doc_kv", x, g, 0, load) < predict(aware, link, "doc_text", x, g, 0, load) for x in grid]
+        if all(win) or not any(win):
+            return "every length" if all(win) else "never"
+        runs = []
+        for w, grp in groupby(zip(grid, win), key=lambda p: p[1]):
+            xs = [x for x, _ in grp]
+            if w:
+                runs.append(f"{xs[0] / 1e3:.1f}k+" if xs[-1] == grid[-1] else f"{xs[0] / 1e3:.1f}-{xs[-1] / 1e3:.1f}k")
+        return ", ".join(runs)
+
+    names = ("always doc_text", "always doc_kv", "midterm controller", "by length", "by length + load", "oracle")
+    md.append(f"\n## Controller on long-document QA: recompute or send, per document (replay, {len(test)} held-out documents)\n\n"
+              f"Held out: {len(test)} documents of {min(n[i] for i in test)}-{max(n[i] for i in test)} tokens; profiles fit on the "
+              f"other {len(fit_ids)} (the other half of each length bucket). Choice: doc_text (the receiver re-prefills) or doc_kv "
+              "(it loads the cache): the same state, so the same answers. Mean end-to-end time per document = measured compute + "
+              f"modeled link ({rtt_s * 1e3:g} ms + bytes / goodput) + receiver load (its re-prefill and answer x load; "
+              f"{max(loads):g}x = re-prefill's slowdown measured next to kvnet.gpu_load, applied to the answer too, an assumption). "
+              "Midterm controller = one mean compute time per format (blind to length); by length = the by-length profile at "
+              "load 1; + load = told the load; oracle = the faster per document, known afterwards. 'doc_kv wins at' = document "
+              "lengths the by-length + load profile would send as KV.\n\n"
+              f"| goodput | receiver load | {' | '.join(names)} | doc_kv wins at | by length + load: picks | vs best fixed |\n"
+              f"|---|---|{'---|' * len(names)}---|---|---|")  # fmt: skip
+    gains, regret = [], {k: [] for k in names}  # regret: each policy vs the best fixed format, per setting
+    for g in gbps_pts:
+        link = LinkModel.from_list([[g, 0, rtt_s, 8 / (g * 1e9)]])
+        for load in loads:
+            pick = {
+                "always doc_text": {i: "doc_text" for i in test},
+                "always doc_kv": {i: "doc_kv" for i in test},
+                "midterm controller": {i: choose_cost(blind, link, n[i], g, 0, 1.0) for i in test},
+                "by length": {i: choose_cost(aware, link, n[i], g, 0, 1.0) for i in test},
+                "by length + load": {i: choose_cost(aware, link, n[i], g, 0, 1.0, load) for i in test},
+                "oracle": {i: min(LQ_CHOICE, key=lambda f: realized(f, i, g, load)) for i in test},
+            }
+            t = {k: st.mean(realized(p[i], i, g, load) for i in test) for k, p in pick.items()}
+            best_fixed = min(t["always doc_text"], t["always doc_kv"])
+            for k in names:
+                regret[k].append(t[k] / best_fixed - 1)
+            gains.append((g, load, regret["by length + load"][-1]))
+            counts = {f: list(pick["by length + load"].values()).count(f) for f in LQ_CHOICE}
+            md.append(f"| {g:g} Gbps | {load:g}x | {' | '.join(f'{t[k]:.2f} s' for k in names)} | {kv_wins(link, g, load)} | "
+                      f"{counts} | {gains[-1][2]:+.1%} |")  # fmt: skip
+    better, worse = [x for x in gains if x[2] < -0.01], [x for x in gains if x[2] > 0.01]
+    where = lambda xs: ", ".join(f"{g:g} Gbps at {ld:g}x" for g, ld, _ in xs)  # noqa: E731
+    md.append(f"\nBy length + load vs the better fixed format of each setting: more than 1% faster at {len(better)} of {len(gains)} "
+              f"settings{f' ({where(better)})' if better else ''}, more than 1% slower at {len(worse)}"
+              f"{f' ({where(worse)}, up to {max(x[2] for x in worse):+.1%})' if worse else ''}, within 1% elsewhere. "
+              f"Each policy against the best fixed format of each setting (which fixed format that is changes), over all {len(gains)} "
+              "settings:\n\n| policy | worst | mean |\n|---|---|---|")  # fmt: skip
+    for k in names:
+        md.append(f"| {k} | {max(regret[k]):+.1%} | {st.mean(regret[k]):+.1%} |")
+
+
+def longqa_live_section(md, live, fixed):
+    """The controller live on long documents (scripts/longqa_controller.sh): per link and receiver load, its picks,
+    end-to-end time and F1, against every format it could pick measured on the same documents in a fixed-format run
+    (--longqa) at the same link and load, when there is one: the best fixed format and the per-document oracle. Also
+    what it believed (link estimate, load factor: median over its decisions, and at the last one) and what deciding
+    cost (decision time, re-probes). Item 0 is warmup."""
+    rows = [r for r in live if r.get("controller") and r.get("task") == "longqa" and r["item_id"] > 0]
+    if not rows:
+        return
+    key = lambda r: (r["bw_mbps"], r["rtt_ms"], r.get("load") or "none")  # noqa: E731
+    look = {(*key(r), r["fmt"], r["item_id"]): r for r in fixed}
+    groups = {}
+    for r in rows:
+        groups.setdefault(key(r), []).append(r)
+    med = lambda xs: st.median(xs) if xs else None  # noqa: E731
+    md.append("\n## Controller live on long-document QA (held-out documents)\n\n"
+              "Per link and receiver load: the controller's picks and mean end-to-end time and F1; best fixed / oracle = the "
+              "formats it could pick, measured on the same documents in a fixed-format run at the same link and load (- when "
+              "there is none); link and load = its own estimates (median over decisions, last decision); decision = median "
+              "per message, re-probes included.\n\n"
+              "| link | receiver | n | picks | live: e2e, F1 | best fixed: e2e | oracle: e2e | link estimate | load factor (median, last) | decision | re-probes |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for (bw, rtt, load), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0, kv[0][2])):
+        rs = sorted(rs, key=lambda r: r["item_id"])
+        choices = rs[0]["controller"].get("choices") or sorted({r["fmt"] for r in rs})
+        picks = {f: sum(r["fmt"] == f for r in rs) for f in choices if any(r["fmt"] == f for r in rs)}
+        ids = [r["item_id"] for r in rs]
+        best = oracle = "-"
+        if all((bw, rtt, load, f, i) in look for f in choices for i in ids):
+            e2e = {f: st.mean(look[(bw, rtt, load, f, i)]["t_e2e"] for i in ids) for f in choices}
+            f = min(e2e, key=e2e.get)
+            best = f"{f} {e2e[f]:.2f} s"
+            oracle = f"{st.mean(min(look[(bw, rtt, load, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
+        g = med([r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")])
+        lf = [r["controller"]["load"]["factor"] for r in rs if r["controller"].get("load")]
+        reprobes = [r["controller"]["t_reprobe"] for r in rs if r["controller"].get("t_reprobe") is not None]
+        name = "unlabeled" if bw is None or rtt is None else link_name(bw, rtt)
+        md.append(f"| {name} | {load} | {len(rs)} | {picks} | {st.mean(r['t_e2e'] for r in rs):.2f} s, {st.mean(r['f1'] for r in rs):.2f} | "
+                  f"{best} | {oracle} | {'-' if g is None else f'{g / 1e3:.2f} Gbps'} | "
+                  f"{f'{st.median(lf):.2f}, {lf[-1]:.2f}' if lf else '-'} | {st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | "
+                  f"{f'{len(reprobes)}, {sum(reprobes) * 1e3:.0f} ms total' if reprobes else '0'} |")  # fmt: skip
 
 
 def sustain_section(md, out, path, floor=10.0):

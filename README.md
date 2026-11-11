@@ -91,8 +91,8 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/agent.py` | the two agents: `--role sender` / `--role receiver` |
 | `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation, kv_drop_* (causal test) |
 | `kvnet/transport.py` | length-prefixed TCP frames with ack-based timing |
-| `kvnet/controller.py` | cost-model controller (profile + link model); live per message via `kvnet.agent --policy cost` |
-| `profiles/` | controller profiles fit by `python -m kvnet.controller fit` (even items; odd ones held out) |
+| `kvnet/controller.py` | cost-model controller (profile + link model); live per message via `kvnet.agent --policy cost`. Long-document QA: by-length profile (each time part a function of document tokens), receiver-load factor, link-change detection |
+| `profiles/` | controller profiles fit by `python -m kvnet.controller fit` on one fold (`folds()`: item parity for GSM8K, alternating within length buckets for long documents); the other stays held out |
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
@@ -101,13 +101,14 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end, controller (numpy only) |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
 | `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
 | `scripts/midterm_pass.sh` | the rest of the midterm, two resumable phases: causal test, receiver load, sustained bandwidth; then the live controller |
 | `scripts/longqa_pilot.sh` | pilot of the long-document QA workload (one host pair, two links) |
+| `scripts/longqa_controller.sh` | the controller live on held-out long documents, per link, receiver alone and next to `kvnet.gpu_load` (not run yet) |
 | `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
 | `third_party/LatentMAS` | upstream LatentMAS (submodule, unmodified) |
@@ -126,6 +127,8 @@ uv sync
 
 # self-checks (~1 min): codecs, RoPE re-rotation, 50 MB TCP loopback, low-copy KV path, real-cache round trip
 uv run python -m kvnet.test_transport_codec
+# controller (~1 s, numpy only): by-length fit, break-even vs length and load, load and link estimates, old profiles
+uv run python -m kvnet.test_controller
 
 # two agents over loopback, small model (use --device cpu if not on Apple Silicon)
 uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_name Qwen/Qwen3-0.6B &
@@ -141,6 +144,11 @@ uv run python -m kvnet.test_agent_transport --device mps --model_name Qwen/Qwen3
 uv run python -m kvnet.agent --role receiver --port 5556 --device mps --model_name Qwen/Qwen3-0.6B &
 uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name Qwen/Qwen3-0.6B --task longqa \
     --fmt doc_text doc_kv doc_kv_noinstr notes --transport fast --doc_tokens 1000 2000 --max_samples 4 --out results/longqa_demo.jsonl
+# the same, with the controller choosing per document (the committed profile is for Qwen3-1.7B on a T4, so on a laptop
+# its load estimate rises: the receiver really is slower than profiled)
+uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name Qwen/Qwen3-0.6B --task longqa \
+    --policy cost --profile profiles/qwen3-1.7b_t4_longqa.json --choices doc_text doc_kv --acc_tol 1 \
+    --recv_load online --reprobe_s 30 --link_jump 2 --transport fast --doc_tokens 1000 2500 --max_samples 4 --out results/longqa_ctl_demo.jsonl
 ```
 
 Already cloned without submodules? `git submodule update --init`.
@@ -214,8 +222,15 @@ PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass
 #   results/aws/a/iperf_sustain_P8.json                               --sustain   (fig9)
 
 # long-document QA pilot (~21 min, one host pair, unshaped + 1 Gbps): kvnet.longqa, formats notes / doc_text / doc_kv /
-# doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10)
+# doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10, and the controller's replay on
+# held-out documents across goodputs and receiver loads: --lq_gbps, --lq_loads)
 scripts/longqa_pilot.sh
+# controller on long documents (not run yet): fit a by-length profile on fold 0 of a fixed-format longqa run (no --bw:
+# it estimates the link online), commit, sync; then the controller live on fold 1, per link, receiver alone and next to
+# kvnet.gpu_load -> results/aws/a/lqctl_bw<bw>_<load>.jsonl -> analyze --longqa_live (with that run as --longqa)
+uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
+    --out profiles/qwen3-1.7b_t4_longqa.json
+scripts/longqa_controller.sh 40 "0 1000" "none prefill-loop"
 
 # 4. pull results and analyze
 scripts/aws.sh pull
@@ -305,9 +320,13 @@ A $50/month budget alert emails Soham if spend climbs.
 
 ## Known limitations
 
-- Same model on both agents; receiver has no competing load; 2 agents only; GSM8K only.
+- Same model on both agents; 2 agents only. Agent accuracy is GSM8K; long-document QA is a 19-document pilot so far.
+- Receiver load is measured for the hand-off alone (`handoff_bench --load`); the long-document controller replay
+  models it (receiver time x load), and only the live run (`scripts/longqa_controller.sh`, not run yet) measures it.
 - The controller's replay is told the link speed; live (`--policy cost --link online`) it estimates the link from
-  its own transfers. On GSM8K its per-message input (KV length) varies little, so choices mostly track bandwidth.
+  its own transfers. On GSM8K its per-message input (KV length) varies little, so choices mostly track bandwidth. On
+  long documents it is told each document's length; in the pilot's replay the per-document headroom is small (the
+  oracle is within ~1% of the better fixed format), while the better fixed format flips with link and receiver load.
 - Text vs KV compares written vs latent reasoning (see caveat above).
 - Accuracy uses 99 questions: about ±8 points per number.
 - LatentMAS samples at temperature 0.6; runs are seeded for reproducibility.

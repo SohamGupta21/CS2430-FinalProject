@@ -14,14 +14,33 @@ sender's own transfers (probes at connect, then every message), with no label at
 
   uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
       --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4.json      # even items only: odd ones stay held out
+  uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
+      --out profiles/qwen3-1.7b_t4_longqa.json                           # by length (--task longqa records)
 
 A format found in several --compute files (kv_full is in the midterm and the causal pass) is fit from the first file
 that has it, in --compute order, or from --prefer when that file has it; meta records each format's source and count.
 Live decisions record the profile's path and sha256, so analyze can load exactly the profile that decided.
+
+By length (--task longqa, where documents run 1k-16k tokens): the profile predicts each part of a message's time from
+the context length the controller knows up front (the document's tokens, ctx_tokens): the sender's generation (reading
+the document), encode, decode, the receiver's re-prefill and its answer (PARTS), each a + b k + c k^2 with k = tokens /
+1000 and every coefficient >= 0 (time
+never falls as the context grows), and the payload a + b k. Quality is mean F1 there. GSM8K profiles keep one mean
+compute time per format, as before: its hand-offs all have about the same length.
+
+Receiver load: the receiver's part of a by-length prediction (re-prefill + answer) is multiplied by a load factor,
+given or estimated online (OnlineLoad). Decode is not scaled: next to kvnet.gpu_load, re-prefill slowed 1.9x and the
+low-copy floor 1.03-1.06x (analyze, receiver-under-load section).
+
+Changing links (both opt-in; the defaults behave as before): OnlineLink(jump=J) restarts its goodput estimate from a
+well-measured transfer more than J times off it instead of averaging toward it, and stale(s) says when no transfer has
+measured goodput for s seconds, so the sender can re-probe (kvnet.agent --reprobe_s) instead of trusting an estimate a
+run of small messages (text, notes) never refreshes.
 """
 
 import argparse
 import hashlib
+import itertools
 import json
 import statistics as st
 import time
@@ -30,36 +49,131 @@ from pathlib import Path
 
 import numpy as np
 
+# a by-length profile's time parts (seconds). sender_gen apart from encode: formats that share one sender generation
+# (doc_text, doc_kv) then get identical sender_gen fits, so fit noise in it cannot tip the choice between them
+PARTS = ("sender_gen", "encode", "decode", "recv_prefill", "recv_answer")
+LONGQA_BUCKETS = ((1000, 2000), (2000, 4000), (4000, 8000), (8000, 16001))  # kvnet.longqa.BUCKETS (torch-free copy)
+
+
+def folds(items):
+    """Held-out split, item_id -> 0 (fit on it) or 1 (held out); items = (item_id, doc_tokens or None) pairs. GSM8K:
+    item parity. Long-document QA: alternate within each document-length bucket in item order, so both halves span
+    every length; kvnet.longqa interleaves the buckets, so parity would put whole buckets on one side (in the 20-item
+    pilot: 1-2k and 4-8k even, 2-4k and 8-16k odd)."""
+    out, seen = {}, {}
+    for i, n in sorted(items, key=lambda x: x[0]):
+        if n is None:
+            out[i] = i % 2
+        else:
+            b = next((j for j, (lo, hi) in enumerate(LONGQA_BUCKETS) if lo <= n < hi), -1)
+            out[i], seen[b] = seen.get(b, 0) % 2, seen.get(b, 0) + 1
+    return out
+
+
+def record_folds(records):
+    return folds({(r["item_id"], r.get("doc_tokens") if r.get("task") == "longqa" else None) for r in records})
+
+
+def ctx_tokens(r):
+    """The context length the controller is told before the sender works: the document's tokens (--task longqa), else
+    n_ctx_tokens (the latent cache for KV formats; the profile has always used it)."""
+    return r["doc_tokens"] if r.get("task") == "longqa" else r["n_ctx_tokens"]
+
+
+def part_times(r):
+    """A record's time as PARTS; they sum to t_e2e - t_decide - t_xfer."""
+    pre = r.get("t_recv_prefill", 0.0)
+    return {"sender_gen": r["t_sender_gen"], "encode": r["t_encode"], "decode": r["t_decode"], "recv_prefill": pre,
+            "recv_answer": r["t_recv_gen"] - pre}  # fmt: skip
+
+
+def poly(coef, n):
+    """coef[0] + coef[1] k + coef[2] k^2 + ..., k = n / 1000 tokens."""
+    k = n / 1e3
+    return sum(c * k**j for j, c in enumerate(coef))
+
+
+def fit_nonneg(xs, ys, deg=2):
+    """Least squares y ~ poly(coef, x) with every coefficient >= 0, so the curve never falls as x grows: the best
+    of the fits on each subset of terms whose unconstrained solution is nonnegative (exact NNLS for this size)."""
+    X = np.stack([(np.asarray(xs, float) / 1e3) ** j for j in range(deg + 1)], 1)
+    y = np.asarray(ys, float)
+    best, best_err = np.zeros(deg + 1), float(y @ y)
+    for mask in itertools.product((False, True), repeat=deg + 1):
+        cols = [j for j, keep in enumerate(mask) if keep]
+        if not cols:
+            continue
+        coef = np.linalg.lstsq(X[:, cols], y, rcond=None)[0]
+        err = float(np.sum((X[:, cols] @ coef - y) ** 2))
+        if (coef >= 0).all() and err < best_err:
+            best, best_err = np.zeros(deg + 1), err
+            best[cols] = coef
+    return [float(c) for c in best]
+
 
 @dataclass
 class FmtProfile:
-    acc: float
+    acc: float  # accuracy (GSM8K) or mean F1 (by-length longqa profiles): Profile.quality says which
     t_compute: float  # sender gen + encode + decode + judger, mean seconds (objective is mean e2e)
     bytes_per_ctx_token: float  # payload scales with the shipped context (text: ~4 B/token)
+    parts: dict | None = None  # by length: PARTS + "bytes" -> poly coefficients; None: t_compute, bytes_per_ctx_token
+    answer_tokens: float | None = None  # mean answer tokens, when records carry n_answer_tokens (OnlineLoad uses it)
+
+    def compute(self, n, load=1.0):
+        """Seconds outside the link for a context of n tokens; `load` scales the receiver's part (by length only)."""
+        if self.parts is None:
+            return self.t_compute
+        p = {k: poly(self.parts[k], n) for k in PARTS}
+        return p["sender_gen"] + p["encode"] + p["decode"] + load * (p["recv_prefill"] + p["recv_answer"])
+
+    def payload(self, n):
+        return self.bytes_per_ctx_token * n if self.parts is None else poly(self.parts["bytes"], n)
+
+    def receiver(self, n, answer_tokens=None):
+        """Unloaded receiver time (re-prefill + answer), the answer scaled to answer_tokens when both counts are known."""
+        answer = poly(self.parts["recv_answer"], n)
+        if answer_tokens and self.answer_tokens:
+            answer *= answer_tokens / self.answer_tokens
+        return poly(self.parts["recv_prefill"], n) + answer
 
 
 class Profile:
-    def __init__(self, records):
+    def __init__(self, records, by_length=None):
+        """by_length: None = on for --task longqa records (see the module doc). Quality is mean F1 by length."""
         by = {}
         for r in records:
             by.setdefault(r["fmt"], []).append(r)
+        if by_length is None:
+            by_length = bool(records) and all(r.get("task") == "longqa" for r in records)
+        self.quality = "f1" if by_length and all("f1" in r for r in records) else "accuracy"
+        q = (lambda r: r["f1"]) if self.quality == "f1" else (lambda r: r["correct"])
         self.fmts = {
             f: FmtProfile(
-                acc=sum(r["correct"] for r in rs) / len(rs),
+                acc=sum(q(r) for r in rs) / len(rs),
                 t_compute=st.mean(r["t_sender_gen"] + r["t_encode"] + r["t_decode"] + r["t_recv_gen"] for r in rs),
-                bytes_per_ctx_token=st.median(r["payload_bytes"] / r["n_ctx_tokens"] for r in rs),
+                bytes_per_ctx_token=st.median(r["payload_bytes"] / ctx_tokens(r) for r in rs),
+                **(self._by_length(rs) if by_length else {}),
             )
             for f, rs in by.items()
         }
 
+    @staticmethod
+    def _by_length(rs):
+        xs = [ctx_tokens(r) for r in rs]
+        parts = {k: fit_nonneg(xs, [part_times(r)[k] for r in rs]) for k in PARTS}
+        parts["bytes"] = fit_nonneg(xs, [r["payload_bytes"] for r in rs], deg=1)
+        answer = [r.get("n_answer_tokens") for r in rs]
+        return {"parts": parts, "answer_tokens": st.mean(answer) if all(answer) else None}
+
     @classmethod
-    def from_dict(cls, d):
+    def from_dict(cls, d, quality="accuracy"):
         p = cls([])
         p.fmts = {f: FmtProfile(**v) for f, v in d.items()}
+        p.quality = quality
         return p
 
-    def to_dict(self):
-        return {f: asdict(p) for f, p in self.fmts.items()}
+    def to_dict(self):  # GSM8K profiles keep their old keys (no parts)
+        return {f: {k: v for k, v in asdict(p).items() if v is not None} for f, p in self.fmts.items()}
 
     def allowed(self, acc_tol):
         best = max(p.acc for p in self.fmts.values())
@@ -103,12 +217,15 @@ class LinkModel:
 class OnlineLink:
     """t_xfer(bytes) = latency + bytes / goodput, estimated from this sender's own transfers, with no link label.
     Tiny transfers (< 64 KB) update the latency, large ones (>= min_bytes) the goodput, each an EWMA; in between are
-    ignored (they mix both). Seed it with kvnet.agent.probe_link at connect. Same t() signature as LinkModel."""
+    ignored (they mix both). Seed it with kvnet.agent.probe_link at connect. Same t() signature as LinkModel.
+    jump (None = off): a goodput sample more than `jump` times above or below the estimate, from a transfer that spent
+    at least min_s on the wire (short ones are mostly latency), replaces the estimate: the link changed."""
 
-    def __init__(self, alpha=0.3, min_bytes=1 << 20):
-        self.alpha, self.min_bytes = alpha, min_bytes
+    def __init__(self, alpha=0.3, min_bytes=1 << 20, jump=None, min_s=0.02):
+        self.alpha, self.min_bytes, self.jump, self.min_s = alpha, min_bytes, jump, min_s
         self.latency, self.goodput = None, None  # seconds, bytes/s
-        self.n_obs = 0
+        self.n_obs, self.n_jumps = 0, 0
+        self.t_goodput = None  # time.monotonic() of the last goodput update (stale())
 
     def _ewma(self, old, new):
         return new if old is None else (1 - self.alpha) * old + self.alpha * new
@@ -117,13 +234,24 @@ class OnlineLink:
         """Set goodput from one probe of any size (observe() ignores mid-size transfers)."""
         self.n_obs += 1
         self.goodput = nbytes / max(t_xfer - (self.latency or 0.0), 1e-6)
+        self.t_goodput = time.monotonic()
 
     def observe(self, nbytes, t_xfer):
         self.n_obs += 1
         if nbytes < 64 << 10:
             self.latency = self._ewma(self.latency, t_xfer)
         elif nbytes >= self.min_bytes:
-            self.goodput = self._ewma(self.goodput, nbytes / max(t_xfer - (self.latency or 0.0), 1e-6))
+            t_wire = max(t_xfer - (self.latency or 0.0), 1e-6)
+            g = nbytes / t_wire
+            if self.jump and self.goodput and t_wire >= self.min_s and not 1 / self.jump <= g / self.goodput <= self.jump:
+                self.goodput, self.n_jumps = g, self.n_jumps + 1
+            else:
+                self.goodput = self._ewma(self.goodput, g)
+            self.t_goodput = time.monotonic()
+
+    def stale(self, max_age_s):
+        """True when no transfer has measured goodput for max_age_s seconds (or none ever has)."""
+        return self.t_goodput is None or time.monotonic() - self.t_goodput > max_age_s
 
     def t(self, nbytes, bw=None, rtt=None):
         if self.goodput is None:
@@ -132,38 +260,76 @@ class OnlineLink:
 
     def describe(self, bw=None, rtt=None):
         return {"mode": "online", "latency_s": self.latency, "goodput_mbps": None if self.goodput is None else self.goodput * 8 / 1e6,
-                "n_obs": self.n_obs}  # fmt: skip
+                "n_obs": self.n_obs, **({"n_jumps": self.n_jumps} if self.jump else {})}  # fmt: skip
 
 
-def predict(profile, link, fmt, n_ctx, bw, rtt):
+class OnlineLoad:
+    """Receiver load as a slowdown factor on the receiver's part of a message (re-prefill + answer): starts at 1 (the
+    receiver as profiled) and after each message moves toward observed / predicted receiver time, an EWMA of samples
+    clipped to [lo, hi]. The prediction uses the answer's own length when the reply reports it (n_answer_tokens), so a
+    long answer does not read as load. Without that count a sample also carries answer-length noise: it matters only
+    near the break-even, where either choice costs about the same. Needs a by-length profile."""
+
+    def __init__(self, alpha=0.3, lo=0.5, hi=4.0):
+        self.alpha, self.lo, self.hi = alpha, lo, hi
+        self.factor, self.n_obs = 1.0, 0
+
+    def observe(self, t_obs, t_pred):
+        if t_pred > 0:
+            self.factor = (1 - self.alpha) * self.factor + self.alpha * min(max(t_obs / t_pred, self.lo), self.hi)
+            self.n_obs += 1
+
+    def describe(self):
+        return {"mode": "online", "factor": self.factor, "n_obs": self.n_obs}
+
+
+def predict(profile, link, fmt, n_ctx, bw, rtt, load=1.0):
     p = profile.fmts[fmt]
-    return p.t_compute + link.t(p.bytes_per_ctx_token * n_ctx, bw, rtt)
+    return p.compute(n_ctx, load) + link.t(p.payload(n_ctx), bw, rtt)
 
 
-def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=0.03):
-    return min(profile.allowed(acc_tol), key=lambda f: predict(profile, link, f, n_ctx, bw, rtt))
+def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=0.03, load=1.0):
+    return min(profile.allowed(acc_tol), key=lambda f: predict(profile, link, f, n_ctx, bw, rtt, load))
 
 
 class Controller:
-    """The cost policy for live runs: choose(n_ctx) -> (format, decision record); observe() after each transfer."""
+    """The cost policy for live runs: choose(n_ctx) -> (format, decision record); observe() after each transfer.
+    load: None = the receiver as profiled; a number = a given slowdown; OnlineLoad = estimated from the replies.
+    choices: formats it may pick (default: every profiled one), before the accuracy tolerance."""
 
-    def __init__(self, profile, link, acc_tol=0.2, bw=None, rtt=None, profile_ref=None):
+    def __init__(self, profile, link, acc_tol=0.2, bw=None, rtt=None, profile_ref=None, load=None, choices=None):
         self.profile, self.link, self.acc_tol, self.bw, self.rtt = profile, link, acc_tol, bw, rtt
         self.profile_ref = profile_ref  # {"path", "sha256"} of the profile file, recorded with every decision
         self.t_probe = 0.0  # set by the caller after probing an OnlineLink (once per connection)
+        self.load, self.choices = load, choices
+
+    def load_factor(self):
+        return 1.0 if self.load is None else self.load.factor if isinstance(self.load, OnlineLoad) else float(self.load)
 
     def choose(self, n_ctx):
         t0 = time.perf_counter()
-        pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt) for f in self.profile.allowed(self.acc_tol)}
+        allowed = [f for f in self.profile.allowed(self.acc_tol) if self.choices is None or f in self.choices]
+        load = self.load_factor()
+        pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt, load) for f in allowed}
         fmt = min(pred, key=pred.get)
         t_decide = time.perf_counter() - t0
-        return fmt, {"policy": "cost", "acc_tol": self.acc_tol, "choice": fmt, "n_ctx_pred": n_ctx, "pred_e2e": pred,
-                     "link": self.link.describe(self.bw, self.rtt), "t_decide": t_decide, "t_probe": self.t_probe,
-                     "profile": self.profile_ref}  # fmt: skip
+        rec = {"policy": "cost", "acc_tol": self.acc_tol, "choice": fmt, "n_ctx_pred": n_ctx, "pred_e2e": pred,
+               "link": self.link.describe(self.bw, self.rtt), "t_decide": t_decide, "t_probe": self.t_probe,
+               "profile": self.profile_ref}  # fmt: skip
+        if self.load is not None:
+            rec["load"] = self.load.describe() if isinstance(self.load, OnlineLoad) else {"mode": "given", "factor": load}
+        if self.choices is not None:
+            rec["choices"] = list(self.choices)
+        return fmt, rec
 
-    def observe(self, nbytes, t_xfer):
+    def observe(self, nbytes, t_xfer, rec=None):
+        """After each message: the transfer updates an OnlineLink; the record (kvnet.agent's row; pass None for a warmup
+        message) updates an OnlineLoad, for formats the profile has by length."""
         if isinstance(self.link, OnlineLink):
             self.link.observe(nbytes, t_xfer)
+        p = self.profile.fmts.get(rec["fmt"]) if rec is not None else None
+        if isinstance(self.load, OnlineLoad) and p is not None and p.parts is not None:
+            self.load.observe(rec["t_recv_gen"], p.receiver(ctx_tokens(rec), rec.get("n_answer_tokens")))
 
 
 def save_profile(path, profile, link, meta):
@@ -173,7 +339,7 @@ def save_profile(path, profile, link, meta):
 
 def load_profile(path):
     d = json.loads(Path(path).read_text())
-    return Profile.from_dict(d["formats"]), LinkModel.from_list(d["link"]), d["meta"]
+    return Profile.from_dict(d["formats"], d["meta"].get("quality", "accuracy")), LinkModel.from_list(d["link"]), d["meta"]
 
 
 def file_sha256(path):
@@ -191,29 +357,44 @@ def main():
                    help="compute passes, one argument each; a pass split across hosts is comma-joined (a.jsonl,b.jsonl). "
                         "A format in several passes comes from the first listed")  # fmt: skip
     p.add_argument("--prefer", default=None, help="one of the --compute arguments: wins for every format it contains")
-    p.add_argument("--bw", required=True)
-    p.add_argument("--train", choices=["even", "all"], default="even", help="even: odd items stay held out (as in the replay)")
+    p.add_argument("--bw", default=None, help="bwpass output: the link fits --link given uses (online runs need none)")
+    p.add_argument("--train", choices=["even", "all"], default="even",
+                   help="even: fit on fold 0, fold 1 stays held out (folds(): item parity for GSM8K, alternate within "
+                        "each length bucket for longqa)")  # fmt: skip
     p.add_argument("--out", required=True)
     args = p.parse_args()
     if args.prefer and args.prefer not in args.compute:
         raise SystemExit("--prefer must be one of the --compute arguments")
-    keep = lambda r: r["item_id"] > 0 and (args.train == "all" or r["item_id"] % 2 == 0)  # noqa: E731
     # one pass = one argument, its comma-joined files pooled (e.g. the two hosts' halves of one causal pass)
-    by_pass = {arg: [r for path in arg.split(",") for r in load_jsonl(path) if keep(r)] for arg in args.compute}
+    loaded = {arg: [r for path in arg.split(",") for r in load_jsonl(path)] for arg in args.compute}
+    fold = record_folds([r for rs in loaded.values() for r in rs])  # GSM8K: item parity, as before
+    keep = lambda r: r["item_id"] > 0 and (args.train == "all" or fold[r["item_id"]] == 0)  # noqa: E731
+    by_pass = {arg: [r for r in rs if keep(r)] for arg, rs in loaded.items()}
     source = {}  # format -> the one pass it is fit from
     for arg in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:
         for f in dict.fromkeys(r["fmt"] for r in by_pass[arg]):
             source.setdefault(f, arg)
     recs = [r for arg, rs in by_pass.items() for r in rs if source[r["fmt"]] == arg]
-    profile, link = Profile(recs), LinkModel(load_jsonl(args.bw))
+    profile, link = Profile(recs), LinkModel(load_jsonl(args.bw) if args.bw else [])
+    by_length = any(fp.parts for fp in profile.fmts.values())
     meta = {"model": recs[0]["model"], "train": args.train, "n_items": len({r["item_id"] for r in recs}),
-            "sources": [*args.compute, args.bw], "prefer": args.prefer, "format_source": source,
+            "sources": [*args.compute, *([args.bw] if args.bw else [])], "prefer": args.prefer, "format_source": source,
             "format_counts": {f: sum(r["fmt"] == f for r in recs) for f in source}}  # fmt: skip
+    if by_length:  # GSM8K profiles keep their old meta keys
+        xs = [ctx_tokens(r) for r in recs]
+        meta |= {"task": recs[0].get("task"), "quality": profile.quality, "by_length": True, "ctx_tokens": [min(xs), max(xs)]}
     save_profile(args.out, profile, link, meta)
+    q = "F1" if profile.quality == "f1" else "acc"
     for f, fp in profile.fmts.items():
-        print(f"{f:16s} acc {fp.acc:.2f}  compute {fp.t_compute:5.1f} s  {fp.bytes_per_ctx_token / 1e3:6.1f} KB/ctx token  "
-              f"({meta['format_counts'][f]} records from {source[f]})")  # fmt: skip
-    print(f"wrote {args.out} ({meta['n_items']} items, {len(link.fit)} link settings)")
+        if fp.parts:  # predicted compute and payload across the fitted range
+            ns = (1000, 4000, 16000)
+            at = "  ".join(f"{n // 1000}k {fp.compute(n):.2f} s/{fp.payload(n) / 1e6:.0f} MB" for n in ns)
+            print(f"{f:16s} {q} {fp.acc:.2f}  {at}  ({meta['format_counts'][f]} records from {source[f]})")
+        else:
+            print(f"{f:16s} {q} {fp.acc:.2f}  compute {fp.t_compute:5.1f} s  {fp.bytes_per_ctx_token / 1e3:6.1f} KB/ctx token  "
+                  f"({meta['format_counts'][f]} records from {source[f]})")  # fmt: skip
+    print(f"wrote {args.out} ({meta['n_items']} items, {len(link.fit)} link settings"
+          + (f", by length over {meta['ctx_tokens'][0]}-{meta['ctx_tokens'][1]} tokens)" if by_length else ")"))
 
 
 if __name__ == "__main__":

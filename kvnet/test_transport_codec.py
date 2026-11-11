@@ -13,15 +13,21 @@ def roundtrip(msg, fmt):
 
 
 def test_codec():
-    assert roundtrip("héllo 42", "text") == "héllo 42"
+    assert roundtrip("héllo 42", "text") == "héllo 42" and roundtrip("notes: x", "notes") == "notes: x"
+    ids = torch.randint(0, 151_936, (1, 50))
+    assert torch.equal(roundtrip(ids, "chain_text"), ids) and torch.equal(roundtrip(ids, "doc_text"), ids)
     for dtype in (torch.bfloat16, torch.float32):
         layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
         full = torch.stack([torch.stack(layer) for layer in layers]).float()
         for fmt in codec.FORMATS[1:]:
+            name = fmt.removesuffix("+zstd")
+            if name in codec.TEXT + codec.IDS or name in codec.DROP or name == "doc_kv_noinstr":  # drops: test_drop_spans
+                continue
             header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
             out = codec.decode(header, payload)[0].to_legacy_cache()
             got = torch.stack([torch.stack(layer) for layer in out]).float()
             base = fmt.removesuffix("+zstd")
+            base = codec.KV_OF_TEXT.get(base, base)
             if base == "kv_full":
                 assert torch.equal(got, full), fmt
             elif base in codec.QUANT:  # relative error of the reconstruction
@@ -38,6 +44,31 @@ def test_codec():
             codec.decode(bad, b"\0" * 8)
             raise AssertionError(f"accepted {bad}")
         except (KeyError, ValueError):
+            pass
+
+
+def test_drop_spans():
+    # kv_drop_*: the right positions kept (each V carries its position), kept keys re-rotated to 0..T'-1
+    lens, steps, theta = [7, 5, 6], 3, 1e6  # Planner [0,7)+[7,10), Critic [10,15)+[15,18), Refiner [18,24)+[24,27)
+    T = sum(lens) + len(lens) * steps
+    k = torch.randn(2, 1, 2, T, 8)
+    v = torch.arange(T, dtype=torch.float32).view(1, 1, 1, T, 1).expand(2, 1, 2, T, 8).contiguous()
+    cache = lambda: DynamicCache.from_legacy_cache(tuple((k[i], v[i]) for i in range(2)))  # noqa: E731
+    want = {"kv_drop_critic": [*range(10), *range(15, 27)], "kv_drop_planner": [*range(4), *range(7, 27)],
+            "kv_drop_prompts": [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 24, 25, 26],
+            "doc_kv_noinstr": [*range(4), *range(9, 27)]}  # instruction span [0, 9): sinks kept  # fmt: skip
+    for fmt, keep in want.items():
+        layout = [9] if fmt == "doc_kv_noinstr" else lens
+        header, payload, _ = codec.encode(cache(), fmt, steps, rope_theta=theta, prompt_lens=layout)
+        got = torch.stack([torch.stack(layer) for layer in codec.decode(header, payload)[0].to_legacy_cache()])
+        keep = torch.tensor(keep)
+        assert torch.equal(got[:, 1, ..., 0], keep.float().expand_as(got[:, 1, ..., 0])), fmt
+        assert torch.allclose(got[:, 0], codec.rope_rotate(k[..., keep, :], torch.arange(len(keep)) - keep, theta), atol=1e-6), fmt
+    for bad in (None, [7, 5, 5]):  # no layout, or one that doesn't add up to the cache: refuse, don't guess
+        try:
+            codec.encode(cache(), "kv_drop_critic", steps, rope_theta=theta, prompt_lens=bad)
+            raise AssertionError(f"accepted prompt_lens={bad}")
+        except ValueError:
             pass
 
 
@@ -73,6 +104,44 @@ def test_transport():
     print(f"  50 MB loopback in {t * 1000:.0f} ms ({len(payload) * 8 / t / 1e9:.1f} Gbps)")
 
 
+def test_fastkv():
+    # low-copy path, one stream and 4 stripes, then an agents' frame through the same reader: exact bytes back
+    from kvnet import fastkv
+
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    layers = tuple((torch.randn(1, 8, 301, 128), torch.randn(1, 8, 301, 128)) for _ in range(3))  # 301: uneven stripes
+    want = torch.stack([torch.stack(layer) for layer in layers])
+    got = {"kv": []}
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in range(3):
+                header, payload = fastkv.recv_frame(conn, pool, stripes)
+                if header["fmt"] == "kv_fast":
+                    cache = fastkv.unpack(header, payload, "cpu")[0]
+                    got["kv"].append(torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()]))
+                else:
+                    got["text"] = codec.decode(header, payload)[0]
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ctrl = transport.connect("127.0.0.1", port)
+    data = fastkv.connect_stripes("127.0.0.1", port, 4)
+    header, buf, _ = fastkv.pack(DynamicCache.from_legacy_cache(layers), fastkv.HostPool())
+    t1 = fastkv.send(ctrl, [], header, buf)
+    t4 = fastkv.send(ctrl, data, header, buf)
+    transport.send(ctrl, *codec.encode("hi", "text")[:2])
+    th.join()
+    for s in [ctrl, *data]:
+        s.close()
+    assert len(got["kv"]) == 2 and all(torch.equal(kv, want) for kv in got["kv"]) and got["text"] == "hi"
+    print(f"  kv_fast {len(buf) / 1e6:.1f} MB: 1 stream {t1 * 1e3:.0f} ms, 4 stripes {t4 * 1e3:.0f} ms, exact")
+
+
 def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
     # greedy continuation from a shipped cache must equal continuation from the original
     tok = AutoTokenizer.from_pretrained(model_name)
@@ -89,6 +158,6 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_rope_rotate, test_transport, test_real_cache):
+    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_real_cache):
         t()
         print(f"ok {t.__name__}")

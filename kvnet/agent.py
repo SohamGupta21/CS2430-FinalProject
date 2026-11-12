@@ -145,21 +145,21 @@ class Wire:
             self.data = fastkv.connect_stripes(self.args.host, self.args.port, self.args.stripes)
         return self.data
 
-    def send(self, msg, fmt, extra, prompt_lens=None):
+    def send(self, msg, fmt, extra, prompt_lens=None, seed=0):
         a = self.args
         if self.fast and fmt in FAST_FMTS:
             t0 = time.perf_counter()
             if fmt in ("kv_full", "chain_kv", "doc_kv"):  # the cache as is: GPU layers straight into the pinned buffer
                 layers = msg
             else:  # the codec's position selection and re-rotation, then the same pinned buffer
-                kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens)
+                kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
                 layers = tuple((kv[i, 0], kv[i, 1]) for i in range(kv.shape[0]))
             header, buf, _ = fastkv.pack(layers, self.pool)
             t_encode = time.perf_counter() - t0
             data = self._stripes()
             t_xfer = fastkv.send(self.sock, data, {**header, **extra, "wire_fmt": fmt}, buf)
             return header, header["nbytes"], t_encode, t_xfer, ("fast", max(1, len(data)))
-        header, payload, t_encode = codec.encode(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens)
+        header, payload, t_encode = codec.encode(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
         return header, len(payload), t_encode, transport.send(self.sock, {**header, **extra}, payload), ("codec", 1)
 
     def probe(self, nbytes):
@@ -298,7 +298,12 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     extra = {"question": item["question"]}
     if args.task == "longqa":
         extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens}
-    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, extra, lens)
+    drop = {}
+    if fmt.removesuffix("+zstd") in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
+        seed = args.seed * 1_000_003 + i
+        drop = {"dropped_by_agent": codec.drop_counts(fmt.removesuffix("+zstd"), n_ctx, lens, args.latent_steps, seed),
+                **({"drop_seed": seed} if fmt.removesuffix("+zstd") in codec.RANDOM_DROP else {})}  # fmt: skip
+    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
     if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
         f1, em = longqa.score(reply["answer"], item["answers"])
@@ -317,7 +322,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
         "n_answer_tokens": reply.get("n_answer_tokens"),
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
-        **grade, "answer": reply["answer"], "controller": decision,
+        **grade, "answer": reply["answer"], "controller": decision, **drop,
         **({"load": args.load_label} if getattr(args, "load_label", None) else {}),  # as handoff_bench --load rows
     }  # fmt: skip
 

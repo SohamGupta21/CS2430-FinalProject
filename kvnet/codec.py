@@ -21,6 +21,11 @@ Causal test of the Judger copying the Critic's answer template. The sender's lat
 kv_drop_critic   the Critic's prompt span removed.
 kv_drop_planner  control: the Planner's prompt span removed except its first N_SINK positions (the attention sinks).
 kv_drop_prompts  every prompt span removed except those first N_SINK positions: sinks + all agents' latent steps.
+Size-matched controls: as many positions as the Critic's prompt (P_1), from the other agents' prompts (never the
+Critic's, the sinks or any latent step), chosen by a seeded generator (kvnet.agent seeds per item):
+kv_drop_random   that many positions, scattered (a uniform sample).
+kv_drop_randspan one contiguous run of them, in the order the droppable positions appear (it can run from the
+                 Planner's prompt into the Refiner's; the Critic's block between them stays).
 
 Long-context QA (kvnet.longqa; the sender read a document): notes = utf-8 text; doc_text = the sender's prompt token
 ids (receiver re-prefills); doc_kv = their cache, as kv_full; doc_kv_noinstr = doc_kv without the sender's
@@ -36,7 +41,8 @@ from transformers import DynamicCache
 
 from kvnet.transport import MAX_PAYLOAD
 
-DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts")
+DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts", "kv_drop_random", "kv_drop_randspan")
+RANDOM_DROP = ("kv_drop_random", "kv_drop_randspan")  # size-matched controls: positions depend on the seed
 DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr")
 TEXT, IDS = ("text", "notes"), ("chain_text", "doc_text")  # utf-8 strings; token ids the receiver re-prefills
 BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP, *DOC)
@@ -47,11 +53,12 @@ QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along hea
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
 
 
-def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None, prompt_lens=None):
+def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope_theta: float | None = None, prompt_lens=None,
+           seed=0):  # fmt: skip
     """msg: str for text, token ids (1, T) for chain_text, DynamicCache or legacy ((k, v), ...) for kv_*/chain_kv*.
     rope_theta: model.config.rope_theta, needed by kv_latent_only/kv_topk/kv_drop_* (None skips re-rotation).
     prompt_lens: the sender agents' prompt lengths (kv_drop_*), or [instruction length] (doc_kv_noinstr).
-    Returns (header, payload, t_encode seconds)."""
+    seed: the positions kv_drop_random / kv_drop_randspan remove. Returns (header, payload, t_encode seconds)."""
     t0 = time.perf_counter()
     base = _base(fmt)
     if base in TEXT:
@@ -60,7 +67,7 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
         header, payload = {"fmt": fmt}, _bytes(msg.to(torch.int32).cpu())
     else:
         base = KV_OF_TEXT.get(base, base)
-        kv = select(msg, fmt, latent_steps, keep_ratio, rope_theta, prompt_lens)
+        kv = select(msg, fmt, latent_steps, keep_ratio, rope_theta, prompt_lens, seed)
         header = {"fmt": fmt, "shape": list(kv.shape), "dtype": str(kv.dtype).removeprefix("torch.")}
         if base in QUANT:
             q, scale = quantize(kv, *QUANT[base])
@@ -72,7 +79,7 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
     return header, payload, time.perf_counter() - t0
 
 
-def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_lens=None):
+def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_lens=None, seed=0):
     """The (L, 2, B, H, T', D) host tensor a KV format ships, before serialization: the cache stacked and copied to the
     host, then the format's positions kept and their keys re-rotated (kv_latent_only, kv_topk, kv_drop_*). encode
     serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead."""
@@ -85,7 +92,7 @@ def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_l
     elif name == "kv_topk":
         kv = _topk(kv, keep_ratio, rope_theta)
     elif name in DROP or name == "doc_kv_noinstr":
-        kv = _compact(kv, drop_keep(name, T, prompt_lens, latent_steps), rope_theta)
+        kv = _compact(kv, drop_keep(name, T, prompt_lens, latent_steps, seed), rope_theta)
     return kv
 
 
@@ -168,10 +175,10 @@ def _topk(kv, keep_ratio, rope_theta):
     return torch.stack(out)
 
 
-def drop_keep(fmt, T, prompt_lens, latent_steps):
+def drop_keep(fmt, T, prompt_lens, latent_steps, seed=0):
     """Positions (sorted) a drop format keeps of a T-position sender cache. kv_drop_*: laid out as, per agent,
     [prompt_i: prompt_lens[i] tokens][latent_steps positions]; doc_kv_noinstr: [instruction: prompt_lens[0]][rest].
-    Raises on a missing or mismatched layout."""
+    seed: kv_drop_random / kv_drop_randspan only. Raises on a missing or mismatched layout."""
     if prompt_lens is None:
         raise ValueError(f"{fmt} needs prompt_lens, the sender's prompt layout")
     if fmt == "doc_kv_noinstr":
@@ -181,15 +188,35 @@ def drop_keep(fmt, T, prompt_lens, latent_steps):
     if sum(prompt_lens) + len(prompt_lens) * latent_steps != T:
         raise ValueError(f"{fmt}: prompt_lens {list(prompt_lens)} + {len(prompt_lens)} x {latent_steps} latent steps != cache length {T}")
     starts = [sum(prompt_lens[:i]) + i * latent_steps for i in range(len(prompt_lens))]
+    keep = torch.ones(T, dtype=torch.bool)
+    if fmt in RANDOM_DROP:  # size-matched to the Critic's span, from the other agents' prompts
+        pool = torch.cat([torch.arange(max(s, N_SINK), s + n) for i, (s, n) in enumerate(zip(starts, prompt_lens)) if i != 1])
+        if len(pool) < prompt_lens[1]:
+            raise ValueError(f"{fmt}: {len(pool)} droppable positions outside the Critic's prompt, fewer than its {prompt_lens[1]}")
+        g = torch.Generator().manual_seed(int(seed))
+        if fmt == "kv_drop_random":
+            drop = pool[torch.randperm(len(pool), generator=g)[: prompt_lens[1]]]
+        else:
+            a = int(torch.randint(len(pool) - prompt_lens[1] + 1, (1,), generator=g))
+            drop = pool[a : a + prompt_lens[1]]
+        keep[drop] = False
+        return keep.nonzero().flatten()
     spans = {
         "kv_drop_critic": [(starts[1], starts[1] + prompt_lens[1])],
         "kv_drop_planner": [(N_SINK, prompt_lens[0])],  # keep the sinks: dropping them would confound the control
         "kv_drop_prompts": [(max(s, N_SINK), s + n) for s, n in zip(starts, prompt_lens)],
     }[fmt]
-    keep = torch.ones(T, dtype=torch.bool)
     for a, b in spans:
         keep[a:b] = False
     return keep.nonzero().flatten()
+
+
+def drop_counts(fmt, T, prompt_lens, latent_steps, seed=0):
+    """Positions a kv_drop_* format removes from each sender agent's [prompt][latent steps] block, in agent order."""
+    keep = torch.zeros(T, dtype=torch.bool)
+    keep[drop_keep(fmt, T, prompt_lens, latent_steps, seed)] = True
+    starts = [sum(prompt_lens[:i]) + i * latent_steps for i in range(len(prompt_lens))]
+    return [int((~keep[s : s + n + latent_steps]).sum()) for s, n in zip(starts, prompt_lens)]
 
 
 def _compact(kv, keep, rope_theta):

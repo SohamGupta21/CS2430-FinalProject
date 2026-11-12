@@ -70,6 +70,34 @@ def test_drop_spans():
             raise AssertionError(f"accepted prompt_lens={bad}")
         except ValueError:
             pass
+    # size-matched controls: exactly the Critic's 5 positions, from the Planner's [4, 7) and the Refiner's [18, 24) only
+    droppable = {4, 5, 6, *range(18, 24)}
+    assert codec.drop_counts("kv_drop_critic", T, lens, steps) == [0, 5, 0]
+    seen = set()
+    for fmt in codec.RANDOM_DROP:
+        for seed in range(40):
+            keep = codec.drop_keep(fmt, T, lens, steps, seed)
+            dropped = sorted(set(range(T)) - set(keep.tolist()))
+            assert len(dropped) == 5 and set(dropped) <= droppable, (fmt, seed, dropped)
+            assert torch.equal(keep, codec.drop_keep(fmt, T, lens, steps, seed))  # reproducible
+            counts = codec.drop_counts(fmt, T, lens, steps, seed)
+            assert counts[1] == 0 and sum(counts) == 5
+            if fmt == "kv_drop_randspan":  # contiguous in the droppable order: Planner tail, then Refiner head
+                order = sorted(droppable)
+                at = order.index(dropped[0])
+                assert dropped == order[at : at + 5], dropped
+            seen.add((fmt, tuple(dropped)))
+        header, payload, _ = codec.encode(cache(), fmt, steps, rope_theta=theta, prompt_lens=lens, seed=7)
+        got = torch.stack([torch.stack(layer) for layer in codec.decode(header, payload)[0].to_legacy_cache()])
+        keep = codec.drop_keep(fmt, T, lens, steps, 7)
+        assert torch.equal(got[:, 1, ..., 0], keep.float().expand_as(got[:, 1, ..., 0])), fmt
+        assert torch.allclose(got[:, 0], codec.rope_rotate(k[..., keep, :], torch.arange(len(keep)) - keep, theta), atol=1e-6), fmt
+    assert len({d for f, d in seen if f == "kv_drop_random"}) > 20 and len({d for f, d in seen if f == "kv_drop_randspan"}) == 5
+    try:  # a Critic's prompt longer than everything else that may go: refuse rather than drop less
+        codec.drop_keep("kv_drop_random", 5 + 20 + 6 + 3 * steps, [5, 20, 6], steps)
+        raise AssertionError("accepted an unmatched size")
+    except ValueError:
+        pass
 
 
 def test_rope_rotate():

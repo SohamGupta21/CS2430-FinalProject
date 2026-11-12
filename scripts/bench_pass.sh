@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the send-state vs recompute session (~30-45 min).
 #   scripts/bench_pass.sh ["<bws>"]      link bandwidths for step 2, default "0 1000" (0 = unshaped); RTT 2 ms
-#   LOCAL=0 scripts/bench_pass.sh        steps 2-3 only
+#   LOCAL=0 APPEND=1 scripts/bench_pass.sh   steps 2-3 only (e.g. after a failure, adding to the same TAG)
 #   env defaults: TAG=run2  MODELS="Qwen/Qwen3-1.7B Qwen/Qwen3-4B"  STRIPES=8
+#   handoff_bench appends, so a TAG whose files already exist on a host stops the run (they would mix sessions, and
+#   `aws.sh pull` would then overwrite the committed copies): use a new TAG, or APPEND=1 to add to them on purpose
 # 0. both hosts: wait for boot-time apt runs (they hold the dpkg lock and use the CPUs), install iperf3, then check
 #    the GPU still answers (an nvidia driver upgrade breaks CUDA until reboot) and log its PCIe link
 # 1. local bench on both machines in parallel, once per model      -> results/bench_${TAG}_{a,b}.jsonl
@@ -19,6 +21,15 @@ B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 BENCH="~/.local/bin/uv run python -m kvnet.handoff_bench"
 # full output goes to results/*.log on each host (tracebacks included); the terminal shows only progress lines
+
+if [[ ${APPEND:-0} != 1 ]]; then
+  for h in a b; do
+    if scripts/aws.sh ssh $h "ls kvnet/results/bench_${TAG}_$h.jsonl kvnet/results/bench_link_${TAG}.jsonl 2>/dev/null | grep -q ."; then
+      echo "$h already has results/bench*_${TAG}* files: use a new TAG (e.g. TAG=final), or APPEND=1 to add to them"
+      exit 1
+    fi
+  done
+fi
 
 echo "step 0: waiting for boot-time apt on both hosts ($(date +%H:%M:%S))"
 $A "kvnet/scripts/wait_apt.sh" | sed 's/^/a: /' &

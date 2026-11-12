@@ -225,6 +225,64 @@ def test_fastkv_pipelined():
     print(f"  pipelined kv_fast {header['nbytes'] / 1e6:.1f} MB, 1 stream and 5 stripes: exact, every layer uploaded on arrival")
 
 
+def test_fastkv_cuda(n_layers=28, tokens=4096, device=None):
+    # the CUDA path for real (skipped without CUDA): pack_pipelined's events, Upload's async copies to the GPU, over 1
+    # stream and 4 stripes on loopback, against the unpipelined path on the same cache; exact bytes either way. Run it
+    # on a GPU host before trusting --pipeline: ~1 s for a Qwen3-1.7B-shaped cache of 4k tokens (470 MB)
+    import time
+
+    from kvnet import fastkv
+
+    if device is None and not torch.cuda.is_available():
+        print("  skipped: no CUDA")
+        return
+    dev = torch.device(device or "cuda")  # device="cpu": a dry run of this harness (pack_pipelined then packs plainly)
+    layers = tuple((torch.randn(1, 8, tokens, 128, device=dev, dtype=torch.float16),
+                    torch.randn(1, 8, tokens, 128, device=dev, dtype=torch.float16)) for _ in range(n_layers))  # fmt: skip
+    want = torch.stack([torch.stack(layer) for layer in layers])
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    got, times = [], {}
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in range(4):
+                header, payload = fastkv.recv_frame(conn, pool, stripes, dev)
+                cache, t_tail = fastkv.unpack(header, payload, dev)
+                got.append((isinstance(payload, fastkv.Upload), torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()])))
+                conn.sendall(b"\x01")  # handed off: the sender's clock stops here
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ctrl = transport.connect("127.0.0.1", port)
+    data = fastkv.connect_stripes("127.0.0.1", port, 4)
+    pool = fastkv.HostPool()
+    for socks in ([], data):
+        for piped in (False, True):
+            t0 = time.perf_counter()
+            if piped:
+                header, buf, _, ready = fastkv.pack_pipelined(layers, pool)
+                assert ready is not None or dev.type != "cuda"
+            else:
+                header, buf, _ = fastkv.pack(layers, pool)
+                header, ready = {**header, "pipeline": False}, None
+            fastkv.send(ctrl, socks, header, buf, ready)
+            assert ctrl.recv(1) == b"\x01"
+            times[(max(1, len(socks)), piped)] = time.perf_counter() - t0
+            if ready is not None:
+                assert ready.done == n_layers
+    th.join()
+    for s in [ctrl, *data]:
+        s.close()
+    assert [p for p, _ in got] == [False, True, False, True] and all(torch.equal(kv, want) for _, kv in got)
+    print(f"  {dev.type.upper()} {want.numel() * 2 / 1e6:.0f} MB, pack + send + unpack: "
+          + ", ".join(f"{k} stream{'s' if k > 1 else ''} {times[(k, False)] * 1e3:.0f} -> {times[(k, True)] * 1e3:.0f} ms pipelined" for k in (1, 4))
+          + "; exact")  # fmt: skip
+
+
 def test_upload_order():
     # Upload without sockets: bytes arrive per slice in random pieces, slices interleaved at random; unfilled bytes hold
     # a sentinel, so a layer copied before all its bytes landed would carry it into the result
@@ -269,7 +327,7 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_upload_order,
+    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_fastkv_cuda, test_upload_order,
               test_real_cache):
         t()
         print(f"ok {t.__name__}")

@@ -547,7 +547,9 @@ def main():
         done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in map(json.loads, open(args.out))}
     controller = None
     if args.policy == "cost":
-        profile, link_model, _ = ctl.load_profile(args.profile)
+        profile, link_model, meta = ctl.load_profile(args.profile)
+        if meta.get("model") and meta["model"] != args.model_name:
+            raise SystemExit(f"--profile {args.profile} was fit on {meta['model']}, not --model_name {args.model_name}")
         if args.link == "given" and (args.bw_mbps, args.rtt_ms) not in link_model.fit:
             raise SystemExit(f"--link given: profile has no link fit for bw={args.bw_mbps}, rtt={args.rtt_ms}")
         task_fmts = set(codec.DOC) if args.task == "longqa" else set(codec.FORMATS) - set(codec.DOC)

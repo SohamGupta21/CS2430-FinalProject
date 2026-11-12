@@ -523,7 +523,8 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
                   f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
 
 
-DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts")  # codec.DROP (not imported: keeps analyze torch-free)
+DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts", "kv_drop_random", "kv_drop_randspan")  # codec.DROP (not
+RANDOM_DROP = ("kv_drop_random", "kv_drop_randspan")  # imported: keeps analyze torch-free); size-matched controls
 CRITIC = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)  # the answer template the Critic's prompt asks for
 
 
@@ -548,12 +549,13 @@ def unboxed_kind(answer):
 
 
 CAUSAL_NAMES = {"kv_full": "full cache", "kv_drop_critic": "drop Critic's\nprompt", "kv_drop_planner": "drop Planner's\nprompt (control)",
-                "kv_drop_prompts": "latent steps\n+ sinks only"}  # fmt: skip
+                "kv_drop_prompts": "latent steps\n+ sinks only", "kv_drop_random": "random\npositions*",
+                "kv_drop_randspan": "random\nspan*"}  # * size-matched to the Critic's prompt  # fmt: skip
 
 
 def causal_figure(out, fmts, box_share, share, acc, ci):
     """fig11 (one ICML column): per shipped format, boxed share, Critic-template share and accuracy (95% Wilson CI)."""
-    fig, ax = plt.subplots(figsize=(3.4, 2.5), dpi=300)
+    fig, ax = plt.subplots(figsize=(3.4 if len(fmts) <= 4 else 7.0, 2.5), dpi=300)  # one column, or two with the controls
     x, w = np.arange(len(fmts)), 0.26
     bars = [("boxed answers", box_share, STYLE["text"][0]), ("Critic template", share, "#9a9893"), ("accuracy", acc, INK)]
     for j, (lab, vals, col) in enumerate(bars):
@@ -625,8 +627,11 @@ def causal_section(md, recs, by, out=None):
     md.append(f"\n## Causal test: does the Critic's prompt make the Judger copy its template? ({len(items)} items, {short(model)})\n\n"
               "The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes "
               "the Critic's prompt span; kv_drop_planner (control) removes the Planner's except the first 4 attention-sink "
-              "positions; kv_drop_prompts keeps only the sinks and the latent steps. Kept keys are re-rotated. All formats of an "
-              "item share one sender generation. Main outcome: boxed share and accuracy among boxed answers; accuracy second. "
+              "positions; kv_drop_prompts keeps only the sinks and the latent steps. "
+              + ("kv_drop_random / kv_drop_randspan (size-matched controls) remove as many positions as kv_drop_critic, scattered / "
+                 "as one run, from the Planner's and Refiner's prompts (never sinks or latent steps; seeded per item). "
+                 if any(f in fmts for f in RANDOM_DROP) else "")
+              + "Kept keys are re-rotated. All formats of an item share one sender generation. Main outcome: boxed share and accuracy among boxed answers; accuracy second. "
               "lost/gained = kv_full yes and this format no / the reverse; p = exact McNemar (accuracy among boxed: on the items "
               "boxed under both).\n\n"
               "| format | n | boxed | boxed: lost/gained (p) | acc among boxed | acc among boxed: lost/gained (p) | acc (95% CI) | "
@@ -664,10 +669,30 @@ def causal_section(md, recs, by, out=None):
         md.append(f"| {f} | {len(kinds[f])} | {counts} | {share[f]:.2f} | {tm} |")
 
     notes = []
+    for f in [x for x in RANDOM_DROP if x in fmts and "kv_drop_critic" in fmts]:  # the size-matched controls, paired with
+        crit, rs = [rb[("kv_drop_critic", i)] for i in items], [rb[(f, i)] for i in items]  # kv_drop_critic itself
+        same = sum(a == b for a, b in zip(drops["kv_drop_critic"], drops[f])) if drops[f] else 0
+        by_agent = [r["dropped_by_agent"] for r in rs if r.get("dropped_by_agent")]
+        where = (f" (median {st.median(a[0] for a in by_agent):.0f} from the Planner's block, {st.median(a[2] for a in by_agent):.0f} "
+                 "from the Refiner's)" if by_agent else "")  # fmt: skip
+        box_cmp, p_b = paired(boxed, rs, crit)
+        tmpl_cmp, p_t = paired(tmpl, rs, crit)
+        how = "scattered positions" if f == "kv_drop_random" else "one contiguous run"
+        tv = ("removing the Critic's prompt ends the copying beyond what removing as many other prompt positions does: specific to "
+              "its content" if p_t < 0.05 and share[f] > share["kv_drop_critic"] else
+              "a size-matched removal elsewhere changes it as much: not specific to the Critic's prompt")  # fmt: skip
+        bv = ("no different from the size-matched removal: consistent with a size effect" if p_b >= 0.05 else
+              "higher than after the size-matched removal: specific to the Critic's prompt" if box_share["kv_drop_critic"] > box_share[f] else
+              "lower than after the size-matched removal")  # fmt: skip
+        notes.append(f"Size-matched control {f}: as many positions as kv_drop_critic drops (equal on {same} of {len(items)} items), {how} "
+                     f"from the other agents' prompts{where}. Paired with kv_drop_critic (kv_drop_critic yes and {f} no / the reverse): "
+                     f"boxed share {box_share['kv_drop_critic']:.0%} vs {box_share[f]:.0%}, {box_cmp}; Critic template "
+                     f"{share['kv_drop_critic']:.0%} vs {share[f]:.0%}, {tmpl_cmp}. Template: {tv}. Boxed share after kv_drop_critic: {bv}.")  # fmt: skip
     if "kv_drop_critic" in drops and "kv_drop_planner" in drops and drops["kv_drop_critic"] and drops["kv_drop_planner"]:
         dc, dp = st.median(drops["kv_drop_critic"]), st.median(drops["kv_drop_planner"])
-        notes.append(f"The control is not size-matched: kv_drop_critic drops a median {dc:.0f} positions, kv_drop_planner {dp:.0f} "
-                     f"({dc / dp:.2f}x); a pure size effect would show up in both, scaled.")  # fmt: skip
+        notes.append(f"kv_drop_planner is not size-matched: kv_drop_critic drops a median {dc:.0f} positions, kv_drop_planner {dp:.0f} "
+                     f"({dc / dp:.2f}x); a pure size effect would show up in both, scaled"
+                     + ("; kv_drop_random / kv_drop_randspan are." if any(f in fmts for f in RANDOM_DROP) else "."))  # fmt: skip
     if "kv_drop_critic" in kinds:
         pc, pf = kinds["kv_drop_critic"].count("plan-style"), kinds["kv_full"].count("plan-style")
         notes.append(f"After kv_drop_critic the Judger falls back to plan-style output: {pc} of its {len(kinds['kv_drop_critic'])} unboxed "

@@ -6,7 +6,11 @@
 #    printed at the end of phase 1 and in the README)
 #   PROFILE=profiles/<new>.json STEPS=controller scripts/midterm_pass.sh      phase 2, ~20 min
 #   STEPS="stress sustain" scripts/midterm_pass.sh   any subset, e.g. to rerun a step that failed
-#   env: CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  POLL=60 (seconds between job checks)
+#   env: CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  CAUSAL_TAG=causal (output names)
+#        POLL=60 (seconds between job checks)
+#   size-matched controls for the causal test (~87 min; kv_full and kv_drop_critic again, so every format of an item
+#   shares one sender generation; analyze --causal with the midterm's causal files first, these after):
+#     STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
 #        PROFILE, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
@@ -16,14 +20,14 @@
 # 1. controller: scripts/controller_check.sh 10 "10 100 1000" (a -> b, under netem)
 #      -> results/controller_live_bw{10,100,1000}.jsonl on a
 # 2. causal: compute_pass.sh with one comma group (every format of an item hands off one sender generation), items
-#    0-50 on a and 51-100 on b, in parallel                      -> results/causal_{a,b}.jsonl
+#    0-50 on a and 51-100 on b, in parallel                      -> results/${CAUSAL_TAG}_{a,b}.jsonl
 # 3. stress: kvnet.gpu_load (another Judger request in a loop) next to handoff_bench --load prefill-loop, both hosts
 #    in parallel, sizes 1k/4k/16k, 3 reps                         -> results/bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
 # 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
 # Then: scripts/aws.sh pull, and analyze with the new flags (README, "Reproducing the AWS experiments").
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
 STEPS=${STEPS:-"causal stress sustain"}
-CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts}
+CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts} CAUSAL_TAG=${CAUSAL_TAG:-causal}
 RTT=2 POLL=${POLL:-60}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
@@ -103,10 +107,10 @@ step_controller() {
 
 step_causal() {
   local ok=0
-  ensure_job a causal_a "FIRST=0 scripts/compute_pass.sh results/causal_a.jsonl 51 $CAUSAL_FMTS" || ok=1
-  ensure_job b causal_b "FIRST=51 scripts/compute_pass.sh results/causal_b.jsonl 101 $CAUSAL_FMTS" || ok=1
-  wait_job a causal_a || ok=1
-  wait_job b causal_b || ok=1
+  ensure_job a ${CAUSAL_TAG}_a "FIRST=0 scripts/compute_pass.sh results/${CAUSAL_TAG}_a.jsonl 51 $CAUSAL_FMTS" || ok=1
+  ensure_job b ${CAUSAL_TAG}_b "FIRST=51 scripts/compute_pass.sh results/${CAUSAL_TAG}_b.jsonl 101 $CAUSAL_FMTS" || ok=1
+  wait_job a ${CAUSAL_TAG}_a || ok=1
+  wait_job b ${CAUSAL_TAG}_b || ok=1
   return $ok
 }
 

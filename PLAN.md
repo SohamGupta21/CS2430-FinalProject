@@ -59,7 +59,11 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
    text never sees the link recover (worst 12%). The sweep found no setting clearly better than the defaults (jump 2x,
    re-probe after 30 s, EWMA 0.3). Next: the live version, conditions changed between messages so every policy
    meets the same ones (the sender applies netem; the receiver starts/stops `kvnet.gpu_load` on a control frame).
-4. **Size-matched random-span control** for the causal test (Yash + Soham).
+4. **Size-matched random-span control** for the causal test (Yash + Soham). Built (branch `random-span-control`):
+   `kv_drop_random` (scattered) and `kv_drop_randspan` (one run) drop exactly as many positions as `kv_drop_critic`,
+   from the Planner's and Refiner's prompts only, seeded per item; analyze pairs each with `kv_drop_critic`. The
+   midterm showed dropping the Planner's prompt also raised the boxed share (59% -> 92%) but left the template at 63%
+   (Critic's: 0%); the controls separate size (boxed share) from content (template). Run: README, ~87 min of AWS.
 5. **Transport** (Soham): low-copy path as the default, pipelined (copy layer i+1 while sending layer i), tuned
    buffers or multiple streams at 50 ms RTT (`net.ipv4.tcp_wmem`), where one stream caps ~500 Mbps.
    Freeze it before the final runs.

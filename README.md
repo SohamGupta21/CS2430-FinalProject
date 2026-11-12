@@ -226,6 +226,13 @@ PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass
 #   results/aws/{a,b}/stress_{a,b}.jsonl                              --stress    (the stressor's throughput)
 #   results/aws/a/iperf_sustain_P8.json                               --sustain   (fig9)
 
+# size-matched controls for the causal test (~87 min, not run yet): kv_drop_random / kv_drop_randspan drop exactly as
+# many positions as kv_drop_critic, from the Planner's and Refiner's prompts; kv_full and kv_drop_critic again in the
+# same comma group, so all four share each item's sender generation
+STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
+#   -> analyze --causal results/aws/{a,b}/causal_{a,b}.jsonl results/aws/{a,b}/causal_ctl_{a,b}.jsonl (later files win
+#      for a format both have; the section pairs each control with kv_drop_critic: template share vs boxed share)
+
 # long-document QA pilot (~21 min, one host pair, unshaped + 1 Gbps): kvnet.longqa, formats notes / doc_text / doc_kv /
 # doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10, and the controller's replay on
 # held-out documents across goodputs and receiver loads: --lq_gbps, --lq_loads)

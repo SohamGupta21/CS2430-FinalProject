@@ -51,9 +51,14 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
    `scripts/longqa_controller.sh` for the live run (not run yet). Pilot replay: per-document headroom is ~1%; the
    better fixed format flips with link and load, and the by-length + load controller stays within 2% of it where
    the midterm controller misses by up to 14%. Refit the profile on the full run's fold 0, then run it live.
-3. **Changing link and load** (Yash): change netem and start/stop the stressor mid-run, and compare the
-   controller against fixed formats chosen for the starting conditions. This is where an adaptive controller
-   should earn its keep; on a fixed link it can at best match the best fixed format.
+3. **Changing link and load** (Yash). Simulated (`kvnet.dynsim`, analyze's fig13): the live estimators replayed
+   on the pilot's held-out documents under a schedule of link and load changes. Over 21 schedules, the controller
+   with jump detection and re-probing is 1.2% over one told the true conditions (worst 3.4%; answer tokens counted);
+   always doc_text is 10% over (worst 23%), tuned once for the starting conditions 14% (worst 63%). Re-probing
+   matters most: doc_text's payloads are too small to measure the link, so without it a controller that switched to
+   text never sees the link recover (worst 12%). The sweep found no setting clearly better than the defaults (jump 2x,
+   re-probe after 30 s, EWMA 0.3). Next: the live version, conditions changed between messages so every policy
+   meets the same ones (the sender applies netem; the receiver starts/stops `kvnet.gpu_load` on a control frame).
 4. **Size-matched random-span control** for the causal test (Yash + Soham).
 5. **Transport** (Soham): low-copy path as the default, pipelined (copy layer i+1 while sending layer i), tuned
    buffers or multiple streams at 50 ms RTT (`net.ipv4.tcp_wmem`), where one stream caps ~500 Mbps.

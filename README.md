@@ -92,6 +92,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation, kv_drop_* (causal test) |
 | `kvnet/transport.py` | length-prefixed TCP frames with ack-based timing |
 | `kvnet/controller.py` | cost-model controller (profile + link model); live per message via `kvnet.agent --policy cost`. Long-document QA: by-length profile (each time part a function of document tokens), receiver-load factor, link-change detection |
+| `kvnet/dynsim.py` | the controller when the link and receiver load change mid-run, simulated: the live estimators replayed against a schedule on measured long-document hand-offs; `--sweep` tunes jump / re-probe / EWMA settings (numpy only) |
 | `profiles/` | controller profiles fit by `python -m kvnet.controller fit` on one fold (`folds()`: item parity for GSM8K, alternating within length buckets for long documents); the other stays held out |
 | `kvnet/jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
@@ -101,7 +102,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end, controller (numpy only) |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end, controller and its simulation (numpy only) |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
@@ -129,6 +130,10 @@ uv sync
 uv run python -m kvnet.test_transport_codec
 # controller (~1 s, numpy only): by-length fit, break-even vs length and load, load and link estimates, old profiles
 uv run python -m kvnet.test_controller
+uv run python -m kvnet.test_dynsim
+# the controller under changing link and load, simulated on the committed pilot (~1 s; --sweep tunes its settings;
+# --tokenizer counts answer tokens the pilot's replies predate, from Hugging Face's cache or a 11 MB download)
+uv run python -m kvnet.dynsim --longqa results/aws/a/longqa_bw0.jsonl results/aws/a/longqa_bw1000.jsonl
 
 # two agents over loopback, small model (use --device cpu if not on Apple Silicon)
 uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_name Qwen/Qwen3-0.6B &
@@ -323,6 +328,8 @@ A $50/month budget alert emails Soham if spend climbs.
 - Same model on both agents; 2 agents only. Agent accuracy is GSM8K; long-document QA is a 19-document pilot so far.
 - Receiver load is measured for the hand-off alone (`handoff_bench --load`); the long-document controller replay
   models it (receiver time x load), and only the live run (`scripts/longqa_controller.sh`, not run yet) measures it.
+- Changing links and load are simulated so far (`kvnet.dynsim`): it tests how fast the estimators follow a change,
+  on measured parts, but the world it simulates has the controller's own cost model, so it cannot test that model.
 - The controller's replay is told the link speed; live (`--policy cost --link online`) it estimates the link from
   its own transfers. On GSM8K its per-message input (KV length) varies little, so choices mostly track bandwidth. On
   long documents it is told each document's length; in the pilot's replay the per-document headroom is small (the

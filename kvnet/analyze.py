@@ -11,7 +11,8 @@ machines (fig7) and the two-panel midterm figure (fig_midterm.png/.pdf); --iperf
 --compute, which would change the figures and every section above. Bench rows with a "load" label (handoff_bench
 --load, next to kvnet.gpu_load) feed only the receiver-under-load section; --stress adds the stressor's throughput.
 --sustain (iperf3 -t 300 -i 10 -J) adds whether the multi-stream rate holds or was burst credit (fig9).
---longqa (kvnet.agent --task longqa) adds the long-document workload by length bucket and link (fig10).
+--longqa (kvnet.agent --task longqa) adds the long-document workload by length bucket and link (fig10), the controller
+replayed on it, and the controller under a schedule of link and load changes, simulated (kvnet.dynsim, fig13).
 """
 
 import argparse
@@ -30,6 +31,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 
+from kvnet import dynsim  # noqa: E402
 from kvnet.controller import (  # noqa: E402
     PARTS, Controller, LinkModel, Profile, choose_cost, file_sha256, load_jsonl, load_profile, part_times, predict, record_folds,
 )  # fmt: skip
@@ -116,6 +118,10 @@ def main():
     p.add_argument("--lq_gbps", type=float, nargs="+", default=[1, 2, 3, 5, 10, 20], help="longqa controller replay: link goodputs")
     p.add_argument("--lq_loads", type=float, nargs="+", default=[1.0, 1.9],
                    help="longqa controller replay: receiver slowdowns (1.9 = re-prefill next to kvnet.gpu_load, measured)")  # fmt: skip
+    p.add_argument("--lq_schedule", default=dynsim.DEFAULT_SCHEDULE,
+                   help="longqa: link and load changes for the simulated run, n:gbps:load,... (kvnet.dynsim)")
+    p.add_argument("--lq_tokenizer", default=None,
+                   help="longqa simulation: count answer tokens for records without n_answer_tokens (e.g. Qwen/Qwen3-0.6B)")
     p.add_argument("--out", default="results/midterm")
     p.add_argument("--acc_tol", type=float, nargs="+", default=[0.0, 0.1, 0.2, 1.0], help="replay each; figure uses the 3rd")
     args = p.parse_args()
@@ -364,6 +370,7 @@ def main():
     if lq:
         longqa_section(md, out, lq, args.f1_tol)
         longqa_controller_section(md, lq, args.lq_gbps, args.lq_loads)
+        longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
     if args.longqa_live:
         longqa_live_section(md, load_jsonl(*args.longqa_live), lq)
 
@@ -1334,6 +1341,91 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
               "settings:\n\n| policy | worst | mean |\n|---|---|---|")  # fmt: skip
     for k in names:
         md.append(f"| {k} | {max(regret[k]):+.1%} | {st.mean(regret[k]):+.1%} |")
+
+
+DYN_STYLE = {  # policy -> (color, linestyle); validated with every pair adjacent (lines cross); told = neutral reference
+    "always doc_text": ("#1baf7a", "-"),
+    "static (starting conditions)": ("#eb6834", "-"),
+    "online": ("#2a78d6", "-"),
+    "online + jump + reprobe": (STYLE["cost"][0], "-"),
+    "told": (INK2, "--"),
+}
+
+
+def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20):
+    """The controller when the link and the receiver's load change during a run, simulated (kvnet.dynsim): the live
+    estimators replayed on the held-out documents' measured parts, per policy and segment of `schedule`; the same over
+    n_random random schedules; fig13 (estimates against the truth, time lost to the oracle)."""
+    if tokenizer:
+        recs = dynsim.count_answer_tokens(recs, tokenizer)
+    try:
+        world, rows, summ = dynsim.compare(recs, dynsim.parse_schedule(schedule))
+    except ValueError:
+        return
+    docs = world.test.values()
+    counted = all(d[f]["answer_tokens"] for d in docs for f in dynsim.CHOICE)
+    md.append(f"\n## Controller under changing link and load (simulated, {len(world.test)} held-out documents)\n\n"
+              f"kvnet.dynsim: the live controller code (OnlineLink, OnlineLoad, probes) through {len(world.msgs)} messages on the "
+              f"held-out documents ({min(d['n'] for d in docs)}-{max(d['n'] for d in docs)} tokens, a seeded shuffled cycle), "
+              "the link and the receiver's load following the schedule below, changed between messages. Each message costs "
+              f"its document's measured parts, the receiver's x the load, plus {world.rtt_s * 1e3:g} ms + bytes / goodput on "
+              f"the wire (x lognormal noise, sigma {world.noise:g}, the same draws for every policy). Profile: fit on the other "
+              f"half. Static = told the starting link and load, never updated; online = estimated from its own transfers and "
+              f"replies; + jump = restarts the link estimate after a {dynsim.DEFAULT_JUMP:g}x change; + reprobe = probes the "
+              f"link when nothing has measured it for {dynsim.DEFAULT_REPROBE_S:g} s; told = told the true link and load before "
+              f"each message. Answer tokens {'known' if counted else 'unknown (these replies predate n_answer_tokens): load samples carry answer-length noise'}. "
+              "Mean end-to-end time per message, per segment:\n")  # fmt: skip
+    md += dynsim.table(world, summ)
+    scheds = dynsim.schedules(world.schedule, n_random)
+    rob = dynsim.robustness(recs, scheds)
+    md.append(f"\nOver {len(scheds)} schedules (this one and {n_random} random: 5 segments of 15-40 messages, goodput 1-20 "
+              "Gbps, load 1x or 1.9x), total time over the told policy's:\n\n| policy | mean | worst |\n|---|---|---|")  # fmt: skip
+    for name, xs in rob.items():
+        if name != "told":
+            md.append(f"| {name} | {st.mean(xs):+.1%} | {max(xs):+.1%} |")
+    fig, axes = plt.subplots(3, 1, figsize=(7.5, 6.6), dpi=200, sharex=True, gridspec_kw={"height_ratios": [1, 0.8, 1.4]})
+    x = np.arange(len(world.msgs))
+    edges = np.cumsum([0] + [n for n, _, _ in world.schedule])
+    for ax in axes:
+        for k in range(1, len(edges) - 1):
+            ax.axvline(edges[k] - 0.5, color=INK2, linewidth=0.8, linestyle=":")
+    for k, (n, g, load) in enumerate(world.schedule):
+        axes[0].text((edges[k] + edges[k + 1]) / 2 - 0.5, 1.02, f"{g:g} Gbps, {load:g}x", transform=axes[0].get_xaxis_transform(),
+                     ha="center", va="bottom", fontsize=7.5, color=INK2)  # fmt: skip
+    truth = rows["told"]
+    axes[0].step(x, [r["gbps"] for r in truth], where="mid", color=INK, linewidth=1.5, label="true")
+    axes[1].step(x, [r["load"] for r in truth], where="mid", color=INK, linewidth=1.5, label="true")
+    for name in ("online", "online + jump + reprobe"):
+        col, ls = DYN_STYLE[name]
+        rs = rows[name]
+        axes[0].plot(x, [r["g_est"] for r in rs], color=col, linestyle=ls, linewidth=1.5, label=f"{name}: estimate")
+        axes[1].plot(x, [r["load_est"] for r in rs], color=col, linestyle=ls, linewidth=1.5, label=f"{name}: estimate")
+    probes = [r for r in rows["online + jump + reprobe"] if r["t_probe"] > 0]
+    axes[0].scatter([r["j"] for r in probes], [r["g_est"] for r in probes], marker="o", s=22, color=DYN_STYLE["online + jump + reprobe"][0],
+                    edgecolor="white", linewidth=0.8, zorder=3, label="re-probe")  # fmt: skip
+    style_axes(axes[0], "Link goodput: true vs estimated", "", "Gbps")
+    style_axes(axes[1], "Receiver load: true vs estimated", "", "slowdown (x)")
+    axes[0].set_ylim(0, max(g for _, g, _ in world.schedule) * 1.25)
+    axes[0].legend(frameon=False, fontsize=7, loc="upper right", ncol=2)
+    oracle = [r["t_e2e"] for r in rows["oracle"]]
+    ends = []
+    for name, (col, ls) in DYN_STYLE.items():
+        lost = np.cumsum([r["t_e2e"] - o for r, o in zip(rows[name], oracle)])
+        axes[2].plot(x, lost, color=col, linestyle=ls, linewidth=2 if name == "online + jump + reprobe" else 1.5, label=name)
+        ends.append((lost[-1], name))
+    lo, hi = axes[2].get_ylim()
+    placed = []  # direct labels at the right end, bottom up, each at least 6% of the axis above the last
+    for y, name in sorted(ends):
+        placed.append(max(y, placed[-1] + (hi - lo) * 0.06) if placed else y)
+        axes[2].annotate(f"{name} {y:.0f} s", (x[-1], placed[-1]), xytext=(4, 0), textcoords="offset points", fontsize=7,
+                         color=INK2, va="center")  # fmt: skip
+    style_axes(axes[2], "Time lost to the per-message oracle (cumulative)", "message", "seconds")
+    axes[2].legend(frameon=False, fontsize=7, loc="upper left")
+    for ax in axes:
+        ax.set_title(ax.get_title(loc="left"), loc="left", fontsize=9, color=INK, fontweight="bold", pad=14 if ax is axes[0] else 6)
+    fig.tight_layout()
+    fig.savefig(out / "fig13_controller_dynamic.png", bbox_inches="tight")
+    plt.close(fig)
 
 
 def longqa_live_section(md, live, fixed):

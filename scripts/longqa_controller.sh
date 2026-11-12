@@ -8,7 +8,8 @@
 #   scripts/longqa_controller.sh [n_items] ["<bws>"] ["<loads>"]     default 40 "0 1000" "none prefill-loop"
 #   env: TAG=lqctl  PROFILE=profiles/qwen3-1.7b_t4_longqa.json (kvnet.controller fit on fold 0 of a --task longqa run)
 #        CHOICES="doc_text doc_kv" (the same state two ways: same answers, so ACC_TOL=1 admits both)
-#        TRANSPORT=fast STRIPES=1  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed factor, or none)
+#        TRANSPORT=fast STRIPES=8 (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
+#        factor, or none)
 #        DOC_MAX=16000: lower it if the loaded receiver runs out of GPU memory (the midterm's loaded bench could not
 #        fit 16k tokens next to the stressor)
 # -> results/${TAG}_bw<bw>_<load>.jsonl on a, ${TAG}_stress.jsonl on b
@@ -16,7 +17,7 @@
 set -euo pipefail
 N=${1:-40} BWS=${2:-"0 1000"} LOADS=${3:-"none prefill-loop"} RTT=2 TAG=${TAG:-lqctl}
 PROFILE=${PROFILE:-profiles/qwen3-1.7b_t4_longqa.json} CHOICES=${CHOICES:-"doc_text doc_kv"} ACC_TOL=${ACC_TOL:-1}
-TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-1} REPROBE_S=${REPROBE_S:-30} LINK_JUMP=${LINK_JUMP:-2}
+TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30} LINK_JUMP=${LINK_JUMP:-2}
 RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"

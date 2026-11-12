@@ -6,7 +6,7 @@
 # when no transfer has measured it for REPROBE_S) and the receiver's load (from its replies) itself. --bw_mbps and
 # --load_label only label the rows. Resumable (finished items are skipped); prints its plan first.
 #   scripts/longqa_controller.sh [n_items] ["<bws>"] ["<loads>"]     default 40 "0 1000" "none prefill-loop"
-#   env: TAG=lqctl  PROFILE=profiles/qwen3-1.7b_t4_longqa.json (kvnet.controller fit on fold 0 of a --task longqa run)
+#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqctl  PROFILE=profiles/qwen3-1.7b_t4_longqa.json (kvnet.controller fit on fold 0 of a --task longqa run)
 #        CHOICES="doc_text doc_kv" (the same state two ways: same answers, so ACC_TOL=1 admits both)
 #        TRANSPORT=fast STRIPES=8 (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
 #        factor, or none)
@@ -21,7 +21,9 @@ TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30} LI
 RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
-AGENT="~/.local/bin/uv run python -m kvnet.agent"
+MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
+# shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
 NBW=$(echo $BWS | wc -w | tr -d ' ') NLOAD=$(echo $LOADS | wc -w | tr -d ' ')
 # ~N/2 held-out documents per setting, ~5 s each on a T4 (sender read ~1.5 s at the ~6k-token mean, one hand-off, a
 # ~1 s answer; slower under load), plus ~2 min per stressor start and ~3 min for model loads
@@ -41,7 +43,7 @@ trap cleanup EXIT
 for load in $LOADS; do
   if [[ $load != none ]]; then  # the stressor next to the receiver; wait (up to 5 min) for its first throughput report
     n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-    $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
+    $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
     for _ in $(seq 30); do
       n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
       [[ ${n:-0} -gt ${n0:-0} ]] && break

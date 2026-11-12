@@ -11,7 +11,7 @@
 #   scripts/longqa_full.sh ["<bws>"]   default "6000 4000 2000" (Mbps). At the pilot's costs doc_kv beats re-prefill
 #                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
 #                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
-#   env: TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
+#   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
 # Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
 # the exit trap has already reset (rows labeled with the wrong bandwidth). Rerun the same command to continue.
 # -> results/${TAG}_bw<bw>.jsonl (+ ${TAG}_bw<LOAD_BW>_prefill-loop.jsonl, ${TAG}_stress.jsonl on b), then:
@@ -23,8 +23,9 @@ BWS=${1:-"6000 4000 2000"} RTT=2 TAG=${TAG:-lqfull} N=${N:-149} STRIPES=${STRIPE
 LOAD_BW=${LOAD_BW:-4000} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
-AGENT="~/.local/bin/uv run python -m kvnet.agent"
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
 NBW=$(echo $BWS | wc -w | tr -d ' ')
 # minutes on a T4 (pilot): ~27 s per document with every format (notes ~8 s of writing, four answers), ~7 s with
 # doc_text and doc_kv only (one read ~1.5 s at the ~6k-token mean, a re-prefill, two answers), ~10 s of that loaded;
@@ -69,7 +70,7 @@ for s in $STEPS; do
     links) for bw in $BWS; do run "$bw" "doc_text doc_kv" "${TAG}_bw$bw.jsonl"; done ;;
     load)
       n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
+      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
       for _ in $(seq 30); do  # wait (up to 5 min) for the stressor's first throughput report
         n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
         [[ ${n:-0} -gt ${n0:-0} ]] && break

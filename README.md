@@ -100,7 +100,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/gpu_load.py` | GPU stressor for the receiver-load measurement (another Judger request in a loop) |
 | `kvnet/longqa.py` | long-document QA workload (LongBench-E multifieldqa_en): loader, Reader/Solver prompts, F1/EM |
 | `kvnet/fastkv.py` | low-copy KV hand-off (the agents' default transport): pinned host buffers, send/receive in place, optional multi-stream TCP, pipelined on CUDA (GPU <-> host copies overlap the wire on both sides) |
-| `kvnet/analyze.py` | results → `summary.md` + figures |
+| `kvnet/analyze.py` | results → `summary.md` + figures (`scripts/analyze_final.sh` assembles its flags from whatever has been pulled) |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
 | `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end, controller and its simulation (numpy only) |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |

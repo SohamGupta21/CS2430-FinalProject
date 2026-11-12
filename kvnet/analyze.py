@@ -232,7 +232,6 @@ def main():
     prof = Profile(train)
     jev = {r["item_id"]: r for r in load_jsonl(args.jev)} if args.jev else {}
     if jev:
-        fastest_fmt = lambda i: min(fmts, key=lambda f: compute_s(by[(f, i)]))  # noqa: E731
         md.append("\n## Jev fidelity signal\n\nAUC of Jev P(needs full fidelity) for predicting a wrong answer (all items):\n\n| format | AUC | error rate |\n|---|---|---|")
         for f in fmts:
             ys = [not by[(f, i)]["correct"] for i in items if i in jev]
@@ -373,6 +372,8 @@ def main():
 
     # 16. long-document QA: which hand-off wins per document length and link
     lq_all = [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0]
+    if len(models := sorted({r["model"] for r in lq_all})) > 1:
+        raise SystemExit(f"--longqa mixes models {models}: analyze one model per run (its own --out)")
     lq = [r for r in lq_all if not r.get("load")]  # rows next to kvnet.gpu_load get their own section
     if lq:
         longqa_section(md, out, lq, args.f1_tol)

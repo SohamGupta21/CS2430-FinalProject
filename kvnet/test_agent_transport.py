@@ -1,6 +1,7 @@
-"""Agents over both transports: codec frames vs kvnet.fastkv (pinned buffer, 3 stripes) on real loopback TCP. Same model
-and seeds, so every format's Judger answer must match across transports; fp16 KV formats must go fast with the same
-payload and positions, the rest must fall back to the codec.
+"""Agents over both transports: codec frames vs kvnet.fastkv (pinned buffer, 3 stripes) on real loopback TCP, and fastkv
+again with --pipeline on. Same model and seeds, so every format's Judger answer must match across all three; fp16 KV
+formats must go fast with the same payload and positions, the rest must fall back to the codec. Pipelined: the
+receiver uploads each layer as it lands; the sender pipelines only from a CUDA cache (elsewhere it packs as before).
 
 Run: uv run python -m kvnet.test_agent_transport [--device mps]
 """
@@ -35,17 +36,25 @@ def main():
     items = list(islice(load_gsm8k(split="test"), 2))
     args.transport, args.stripes = "codec", 1
     by_codec = run(model, args, items)
-    args.transport, args.stripes = "fast", 3
+    args.transport, args.stripes, args.pipeline = "fast", 3, "off"
     by_fast = run(model, args, items)
+    args.pipeline = "on"
+    by_pipe = run(model, args, items)
+    cuda = str(args.device).startswith("cuda")
     for key, c in sorted(by_codec.items(), key=lambda kv: (kv[0][1], FMTS.index(kv[0][0]))):
-        f = by_fast[key]
+        f, pp = by_fast[key], by_pipe[key]
         want = ("fast", 3) if key[0] in agent.FAST_FMTS else ("codec", 1)
         assert (c["transport"], c["stripes"]) == ("codec", 1) and (f["transport"], f["stripes"]) == want, (key, f["transport"], f["stripes"])
-        assert f["answer"] == c["answer"], f"{key}: answers differ across transports"
+        assert f["answer"] == c["answer"] == pp["answer"], f"{key}: answers differ across transports"
+        assert c["pipeline"] is None and (f["pipeline"] is None) == (want[0] == "codec"), key
+        if want[0] == "fast":
+            assert f["pipeline"] == {"send": False, "recv": False}, (key, f["pipeline"])
+            assert pp["pipeline"] == {"send": cuda and key[0] == "kv_full", "recv": True}, (key, pp["pipeline"])
         if key[0] in agent.FAST_FMTS:
             assert (f["payload_bytes"], f["kv_positions"]) == (c["payload_bytes"], c["kv_positions"]), key
         print(f"ok item {key[1]} {key[0]:15s} {f['transport']} x{f['stripes']}  {f['payload_bytes'] / 1e6:6.2f} MB  "
-              f"xfer codec {c['t_xfer'] * 1e3:4.0f} ms, fast {f['t_xfer'] * 1e3:4.0f} ms  same answer")  # fmt: skip
+              f"xfer codec {c['t_xfer'] * 1e3:4.0f} ms, fast {f['t_xfer'] * 1e3:4.0f} ms, pipelined {pp['t_xfer'] * 1e3:4.0f} ms  "
+              "same answer")  # fmt: skip
 
 
 if __name__ == "__main__":

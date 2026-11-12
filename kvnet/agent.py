@@ -10,10 +10,13 @@ receiver: TCP -> codec -> Judger answers -> reply (answer + timings).
 Several --fmt values run in one pass; formats that need the same sender reasoning share one generation
 (e.g. --fmt chain_text chain_kv hands the Judger identical state two ways).
 
---transport fast: fp16 KV formats (FAST_FMTS) go through kvnet.fastkv (one pinned buffer, sent from memory, optional
---stripes connections) after the codec's own position selection and RoPE re-rotation; quantized, zstd and text
-formats keep the codec path, and so does the default --transport codec (every earlier result). The receiver reads
-every frame with fastkv.recv_frame, which handles both. Rows record the transport and stripes each message used.
+--transport fast (the default): fp16 KV formats (FAST_FMTS) go through kvnet.fastkv (one pinned buffer, sent from
+memory, optional --stripes connections) after the codec's own position selection and RoPE re-rotation; quantized,
+zstd and text formats keep the codec path, and so does --transport codec everywhere (every midterm result; the scripts
+that reproduce those pass it). The receiver reads every frame with fastkv.recv_frame, which handles both. --pipeline
+(auto: on CUDA) overlaps the GPU <-> host copies with the wire on each side that has it: the sender sends each layer
+once copied (formats that ship the cache as is), the receiver copies each layer to the GPU as it lands. Rows record
+the transport, stripes and pipelining each message used.
 
 --task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr): the
 sender reads a document plus the question, the receiver gets only the question and the hand-off.
@@ -130,6 +133,11 @@ def ctx_len(model, args, item):
     return item["doc_tokens"] if args.task == "longqa" else latent_ctx_len(model, args, item["question"])
 
 
+def pipeline_on(args):
+    """--pipeline auto: on for CUDA, the only device where the copies run asynchronously next to the socket."""
+    return args.pipeline == "on" or (args.pipeline == "auto" and str(args.device).startswith("cuda"))
+
+
 class Wire:
     """Sender side of the link (see the module doc). send() returns (header, payload bytes, t_encode, t_xfer, path) with
     path = (transport, stripes) actually used; probe() sends n bytes through the same path the messages take."""
@@ -146,21 +154,25 @@ class Wire:
         return self.data
 
     def send(self, msg, fmt, extra, prompt_lens=None, seed=0):
+        """-> (header, payload bytes, t_encode, t_xfer, (transport, stripes, pipelined))"""
         a = self.args
         if self.fast and fmt in FAST_FMTS:
             t0 = time.perf_counter()
+            ready = None
             if fmt in ("kv_full", "chain_kv", "doc_kv"):  # the cache as is: GPU layers straight into the pinned buffer
-                layers = msg
-            else:  # the codec's position selection and re-rotation, then the same pinned buffer
+                if pipeline_on(a):  # each layer sent once its copy lands (CUDA; elsewhere this is pack, ready None)
+                    header, buf, _, ready = fastkv.pack_pipelined(msg, self.pool)
+                else:
+                    header, buf, _ = fastkv.pack(msg, self.pool)
+            else:  # the codec's position selection and re-rotation (on the host), then the same pinned buffer
                 kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
-                layers = tuple((kv[i, 0], kv[i, 1]) for i in range(kv.shape[0]))
-            header, buf, _ = fastkv.pack(layers, self.pool)
+                header, buf, _ = fastkv.pack(tuple((kv[i, 0], kv[i, 1]) for i in range(kv.shape[0])), self.pool)
             t_encode = time.perf_counter() - t0
             data = self._stripes()
-            t_xfer = fastkv.send(self.sock, data, {**header, **extra, "wire_fmt": fmt}, buf)
-            return header, header["nbytes"], t_encode, t_xfer, ("fast", max(1, len(data)))
+            t_xfer = fastkv.send(self.sock, data, {**header, **extra, "wire_fmt": fmt}, buf, ready)
+            return header, header["nbytes"], t_encode, t_xfer, ("fast", max(1, len(data)), ready is not None)
         header, payload, t_encode = codec.encode(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
-        return header, len(payload), t_encode, transport.send(self.sock, {**header, **extra}, payload), ("codec", 1)
+        return header, len(payload), t_encode, transport.send(self.sock, {**header, **extra}, payload), ("codec", 1, False)
 
     def probe(self, nbytes):
         if self.fast and nbytes:  # a kv_fast frame the receiver only acks; contents irrelevant
@@ -220,7 +232,7 @@ def serve(model, args, srv):
         try:
             while True:
                 try:
-                    header, payload = fastkv.recv_frame(conn, pool, stripes)
+                    header, payload = fastkv.recv_frame(conn, pool, stripes, model.device if pipeline_on(args) else None)
                 except ConnectionError:
                     return
                 if header.get("fmt") == "probe" or header.get("probe"):  # link probe: recv_frame's ack is the reply
@@ -241,6 +253,7 @@ def serve(model, args, srv):
                 sync(model.device)
                 t_recv_gen = time.perf_counter() - t0
                 reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
+                         "pipelined": isinstance(payload, fastkv.Upload),
                          "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids)}  # fmt: skip
                 transport.send(conn, reply, b"")
         finally:
@@ -303,7 +316,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         seed = args.seed * 1_000_003 + i
         drop = {"dropped_by_agent": codec.drop_counts(fmt.removesuffix("+zstd"), n_ctx, lens, args.latent_steps, seed),
                 **({"drop_seed": seed} if fmt.removesuffix("+zstd") in codec.RANDOM_DROP else {})}  # fmt: skip
-    header, nbytes, t_encode, t_xfer, (path, stripes) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
+    header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
     if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
         f1, em = longqa.score(reply["answer"], item["answers"])
@@ -317,6 +330,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path, "stripes": stripes,
+        "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
@@ -334,8 +348,11 @@ def parse_args(argv=None):
     p.add_argument("--bind", default="127.0.0.1", help="receiver: use 0.0.0.0 on AWS (security group limits peers)")
     p.add_argument("--port", type=int, default=5555)
     p.add_argument("--fmt", nargs="+", choices=codec.FORMATS, default=["kv_full"], help="one or more; see module doc")
-    p.add_argument("--transport", choices=["codec", "fast"], default="codec",
-                   help="fast: fp16 KV formats through kvnet.fastkv (see module doc); codec: every format through the codec")
+    p.add_argument("--transport", choices=["codec", "fast"], default="fast",
+                   help="fast: fp16 KV formats through kvnet.fastkv (see module doc); codec: every format through the codec "
+                        "(the midterm's path)")  # fmt: skip
+    p.add_argument("--pipeline", choices=["auto", "on", "off"], default="auto",
+                   help="fast: overlap GPU <-> host copies with the wire, on this side (auto: on when --device is CUDA)")
     p.add_argument("--stripes", type=int, default=1, help="fast: TCP connections per KV message (1 = the control socket)")
     p.add_argument("--policy", choices=["fixed", "cost"], default="fixed",
                    help="fixed: every --fmt; cost: kvnet.controller picks one format per message (uses --profile)")

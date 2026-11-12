@@ -19,7 +19,10 @@ local rows, per context length n and rep (analyze takes medians):
   load                --load label (e.g. prefill-loop) when kvnet.gpu_load ran on the same GPU; absent = unloaded
 link rows: the same hand-off across machines on the real (netem-shaped) link.
   text = token ids over TCP + receiver re-prefill; kv = encode + transfer + decode (the agents' codec);
-  fast = pack + one stream from/into pinned buffers + unpack; striped = the same over --stripes connections.
+  fast = pack + one stream from/into pinned buffers + unpack; striped = the same over --stripes connections;
+  pipe = the same pipelined (fastkv.pack_pipelined / Upload: copies overlap the wire on both sides), over --stripes
+  connections (one stream with --stripes <= 1): launch + transfer + the tail after the last byte. pipe_wait = seconds
+  the sender waited on copies inside the transfer.
 """
 
 import argparse
@@ -164,7 +167,7 @@ def run_source(model, args, gen, meta, f):
                     cache, _ = timed(lambda: agent.prefill(model, ids), dev)
                     header, payload, t_encode = codec.encode(cache, "kv_full")
                     fh, fbuf, t_pack = fastkv.pack(cache, pool)
-                    del cache
+                    fh["pipeline"] = False  # the sink would otherwise upload on arrival: these measure the plain path
                     if len(payload) > transport.MAX_PAYLOAD:
                         print(f"n={n}: {len(payload) / 1e9:.1f} GB exceeds the transport's frame cap; stopping")
                         return
@@ -187,12 +190,20 @@ def run_source(model, args, gen, meta, f):
                         rs = transport.recv(sock)[0]
                         rec |= {"stripes": len(data), "t_xfer_striped": t_striped, "t_striped_unpack": rs["t_decode"],
                                 "handoff_striped": t_pack + t_striped + rs["t_decode"]}  # fmt: skip
+                    ph, pbuf, t_launch, ready = fastkv.pack_pipelined(cache, pool)  # the same buffer: those sends are done
+                    del cache
+                    t_pipe = fastkv.send(sock, data, ph, pbuf, ready)
+                    rp = transport.recv(sock)[0]
+                    rec |= {"pipe_stripes": max(1, len(data)), "pipe_sender": ready is not None, "pipe_receiver": rp.get("pipelined"),
+                            "t_pipe_launch": t_launch, "t_xfer_pipe": t_pipe, "t_pipe_tail": rp["t_decode"],
+                            "pipe_wait": ready.t_wait if ready else None, "handoff_pipe": t_launch + t_pipe + rp["t_decode"]}  # fmt: skip
                     if rep:
                         f.write(json.dumps(rec) + "\n")
                         f.flush()
                 striped = f"  striped x{rec['stripes']} {rec['handoff_striped'] * 1e3:7.0f} ms" if data else ""
                 print(f"n={n:6d} bw={args.bw_mbps}  text {rec['handoff_text'] * 1e3:7.0f} ms  kv {rec['handoff_kv'] * 1e3:7.0f} ms  "
-                      f"fast {rec['handoff_fast'] * 1e3:7.0f} ms{striped}  (xfer {rec['t_xfer'] * 1e3:.0f} ms)")  # fmt: skip
+                      f"fast {rec['handoff_fast'] * 1e3:7.0f} ms{striped}  pipelined x{rec['pipe_stripes']} "
+                      f"{rec['handoff_pipe'] * 1e3:7.0f} ms  (xfer {rec['t_xfer'] * 1e3:.0f} ms)")  # fmt: skip
         finally:
             for s in data:
                 s.close()
@@ -209,12 +220,12 @@ def serve_sink(model, args):
         with conn:
             try:
                 while True:
-                    header, payload = fastkv.recv_frame(conn, pool, stripes)
+                    header, payload = fastkv.recv_frame(conn, pool, stripes, model.device)  # uploads frames that allow it
                     if header["fmt"] == "kv_fast":
                         msg, t_decode = fastkv.unpack(header, payload, model.device)
                     else:
                         msg, t_decode = codec.decode(header, payload, model.device)
-                    reply = {"t_decode": t_decode}
+                    reply = {"t_decode": t_decode, "pipelined": isinstance(payload, fastkv.Upload)}
                     if header["fmt"] == "chain_text":
                         cache, reply["t_prefill"] = timed(lambda: agent.prefill(model, msg), model.device)
                         del cache

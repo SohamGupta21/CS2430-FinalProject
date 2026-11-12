@@ -170,6 +170,89 @@ def test_fastkv():
     print(f"  kv_fast {len(buf) / 1e6:.1f} MB: 1 stream {t1 * 1e3:.0f} ms, 4 stripes {t4 * 1e3:.0f} ms, exact")
 
 
+def test_fastkv_pipelined():
+    # pipelined both ways, 1 stream and 5 stripes (slices that cut layers mid-way): every layer uploaded by progress()
+    # before the frame ends, the sender waited on every layer in order, bytes exact. CPU stands in for CUDA here: the
+    # receiver's copies run synchronously and the sender's events are fakes recording which layer was awaited.
+    from kvnet import fastkv
+
+    class FakeEvent:
+        def __init__(self, i, log):
+            self.i, self.log = i, log
+
+        def synchronize(self):
+            self.log.append(self.i)
+
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    layers = tuple((torch.randn(1, 8, 1001, 128), torch.randn(1, 8, 1001, 128)) for _ in range(6))  # 4.1 MB per layer
+    want = torch.stack([torch.stack(layer) for layer in layers])
+    got = []
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in range(2):
+                header, up = fastkv.recv_frame(conn, pool, stripes, device="cpu")
+                assert isinstance(up, fastkv.Upload) and all(up.copied), "a layer was left for finish()"
+                cache = fastkv.unpack(header, up, "cpu")[0]
+                got.append(torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()]))
+            header, buf = fastkv.recv_frame(conn, pool, stripes, device="cpu")  # a probe: never uploaded
+            assert header.get("probe") and not isinstance(buf, fastkv.Upload)
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ctrl = transport.connect("127.0.0.1", port)
+    data = fastkv.connect_stripes("127.0.0.1", port, 5)
+    header, buf, _ = fastkv.pack(DynamicCache.from_legacy_cache(layers), fastkv.HostPool())
+    logs = []
+    for socks in ([], data):
+        logs.append([])
+        ready = fastkv.Ready([FakeEvent(i, logs[-1]) for i in range(6)], header["nbytes"] // 6)
+        fastkv.send(ctrl, socks, header, buf, ready)
+        assert ready.done == 6
+    n = 1 << 20
+    fastkv.send(ctrl, data, {"fmt": "kv_fast", "shape": [1, 1, 1, 1, 1, n // 2], "dtype": "float16", "nbytes": n, "probe": True},
+                fastkv.HostPool().get(n))  # fmt: skip
+    th.join()
+    for s in [ctrl, *data]:
+        s.close()
+    assert len(got) == 2 and all(torch.equal(kv, want) for kv in got)
+    assert logs[0] == sorted(logs[0]) and logs[0][-1] == 5  # one stream: layers awaited in order, the last one too
+    assert max(logs[1]) == 5
+    print(f"  pipelined kv_fast {header['nbytes'] / 1e6:.1f} MB, 1 stream and 5 stripes: exact, every layer uploaded on arrival")
+
+
+def test_upload_order():
+    # Upload without sockets: bytes arrive per slice in random pieces, slices interleaved at random; unfilled bytes hold
+    # a sentinel, so a layer copied before all its bytes landed would carry it into the result
+    import random
+
+    from kvnet import fastkv
+
+    rng = random.Random(0)
+    for trial in range(30):
+        L, k, T = rng.randint(1, 7), rng.randint(1, 9), rng.randint(1, 40)
+        shape = [L, 2, 1, 2, T, 4]
+        n = L * 2 * 2 * T * 4 * 2  # float16
+        final = torch.randint(0, 255, (n,), dtype=torch.uint8)
+        host = torch.full((n,), 0xFF, dtype=torch.uint8)  # 0xFFFF = fp16 NaN: never equal, so an early copy fails below
+        up = fastkv.Upload({"shape": shape, "dtype": "float16"}, host, "cpu", k)
+        todo = [[a, b] for a, b in up.slices]
+        while any(a < b for a, b in todo):
+            j = rng.choice([i for i, (a, b) in enumerate(todo) if a < b])
+            a, b = todo[j]
+            end = min(b, a + rng.randint(1, max(1, n // 7)))
+            host[a:end] = final[a:end]
+            todo[j][0] = end
+            up.progress(j, end)
+        assert all(up.copied), trial
+        got = torch.stack([torch.stack(layer) for layer in up.finish()[0].to_legacy_cache()])
+        assert torch.equal(got.view(torch.uint8).flatten(), final), trial
+
+
 def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
     # greedy continuation from a shipped cache must equal continuation from the original
     tok = AutoTokenizer.from_pretrained(model_name)
@@ -186,6 +269,7 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_real_cache):
+    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_upload_order,
+              test_real_cache):
         t()
         print(f"ok {t.__name__}")

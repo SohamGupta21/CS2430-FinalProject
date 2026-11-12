@@ -8,7 +8,8 @@
 # 1. local bench on both machines in parallel, once per model      -> results/bench_${TAG}_{a,b}.jsonl
 # 2. per bandwidth, on the same netem setting: iperf3 a -> b with 1 and $STRIPES streams
 #    -> results/iperf_${TAG}_bw${bw}_P{1,$STRIPES}.json, then measured hand-offs a -> b: text, the agents' KV codec,
-#    low-copy KV on one stream and over $STRIPES connections        -> results/bench_link_${TAG}.jsonl (on a)
+#    low-copy KV on one stream and over $STRIPES connections, then pipelined over $STRIPES (copies overlapping the
+#    wire on both GPUs; analyze's "Pipelined hand-off" section)  -> results/bench_link_${TAG}.jsonl (on a)
 #    ("unshaped" = netem delay only, as in bw_pass.sh; its one netem queue is part of the link being measured)
 # Then: scripts/aws.sh pull; add the files to analyze (--bench ... --iperf <the bw0 files>).
 set -euo pipefail

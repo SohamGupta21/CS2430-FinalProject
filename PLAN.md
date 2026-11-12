@@ -64,9 +64,14 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
    from the Planner's and Refiner's prompts only, seeded per item; analyze pairs each with `kv_drop_critic`. The
    midterm showed dropping the Planner's prompt also raised the boxed share (59% -> 92%) but left the template at 63%
    (Critic's: 0%); the controls separate size (boxed share) from content (template). Run: README, ~87 min of AWS.
-5. **Transport** (Soham): low-copy path as the default, pipelined (copy layer i+1 while sending layer i), tuned
-   buffers or multiple streams at 50 ms RTT (`net.ipv4.tcp_wmem`), where one stream caps ~500 Mbps.
-   Freeze it before the final runs.
+5. **Transport** (Soham). Built (branch `transport-pipeline`, CPU-tested; GPU timings need AWS): the low-copy path
+   is the agents' default (`--transport fast`; the scripts that reproduce midterm passes pin `codec`), pipelined on
+   CUDA (`--pipeline auto`: the sender sends each layer once its GPU -> host copy lands, the receiver copies each
+   layer to the GPU as its bytes arrive; records carry which side pipelined), `handoff_bench` measures the pipelined
+   hand-off next to the others (analyze: "Pipelined hand-off"), `scripts/tcp_tune.sh` raises the buffer ceilings
+   for 50 ms RTT, and `scripts/link_check.sh` measures what netem actually delivers at 3-6 Gbps and 50 ms. Next, on
+   AWS: `test_agent_transport --device cuda` (pipelined both sides), `bench_pass.sh`, `link_check.sh` with and
+   without TUNE=1; then freeze it before the final runs.
 6. Open from before: `--latent_space_realign` (text vs KV accuracy gap); a per-message accuracy signal (the
    oracle's headroom is accuracy, and Jev is a hardness signal); >2 agents, ARC/MBPP.
 

@@ -16,6 +16,15 @@ i. Every socket that carried payload acks with one byte, so t_xfer = first byte 
             header, buf, t_pack = pack(cache, pool); t_xfer = send(ctrl, data, header, buf)
   receiver: stripes = Stripes(srv)                                        # accepts the k data sockets lazily
             header, payload = recv_frame(ctrl, pool, stripes); cache, t_unpack = unpack(header, payload, device)
+
+Pipelined (CUDA; the frame on the wire is the same, so either side can pipeline alone):
+  sender  : header, buf, t_launch, ready = pack_pipelined(cache, pool)   # per-layer async GPU -> host copies + events
+            t_xfer = send(ctrl, data, header, buf, ready)                # each 4 MB chunk waits for its layers' copies
+  receiver: header, up = recv_frame(ctrl, pool, stripes, device)         # each layer -> GPU as soon as its bytes land
+            cache, t_tail = unpack(header, up, device)                   # waits for the copies still in flight
+So the copies hide behind the wire instead of adding to it: t_encode becomes the launch, the sender's waits (if the
+copies ever fall behind the wire) land in t_xfer, and t_decode is only the tail after the last byte. The ack still
+goes when every byte has landed in host memory, so t_xfer measures the same thing either way.
 Like transport: no auth or encryption; bind non-loopback only inside a locked-down security group.
 """
 
@@ -34,6 +43,7 @@ HELLO = struct.Struct("!4sII")  # magic, stripe count, stripe index: first bytes
 MAGIC = b"KVst"
 MAX_FAST = 4 << 30  # 4 GiB: no single bytes object, so the transport's 2 GiB frame cap does not apply
 MAX_STRIPES = 64
+CHUNK = 4 << 20  # pipelined sends and every receive go in pieces of this size
 
 
 class HostPool:
@@ -75,8 +85,91 @@ def pack(cache, pool):
     return header, buf, time.perf_counter() - t0
 
 
+def pack_pipelined(cache, pool):
+    """pack() without waiting: each layer's K and V go GPU -> host asynchronously (pinned buffer), an event after each
+    layer. Returns (header, uint8 host tensor, seconds to launch, Ready); send(..., ready) sends each part of the
+    buffer once its layers have landed. On a non-CUDA cache this is pack() (copies are synchronous there; Ready None)."""
+    layers = cache.to_legacy_cache() if isinstance(cache, DynamicCache) else cache
+    if layers[0][0].device.type != "cuda":
+        return (*pack(cache, pool), None)
+    t0 = time.perf_counter()
+    k0 = layers[0][0]
+    shape = [len(layers), 2, *k0.shape]
+    nbytes = math.prod(shape) * k0.element_size()
+    buf = pool.get(nbytes)
+    host = buf.view(k0.dtype).view(shape)
+    events = []
+    for i, (k, v) in enumerate(layers):
+        host[i, 0].copy_(k, non_blocking=True)
+        host[i, 1].copy_(v, non_blocking=True)
+        events.append(torch.cuda.Event())
+        events[-1].record()
+    header = {"fmt": "kv_fast", "shape": shape, "dtype": str(k0.dtype).removeprefix("torch."), "nbytes": nbytes}
+    return header, buf, time.perf_counter() - t0, Ready(events, nbytes // len(layers))
+
+
+class Ready:
+    """Sender side of a pipelined pack: wait(end) returns once bytes [0, end) are on the host. Layer i's copy finishing
+    means every earlier one has (one stream, in order). t_wait = seconds spent waiting, summed over threads."""
+
+    def __init__(self, events, layer_bytes):
+        self.events, self.layer_bytes, self.done, self.t_wait = events, layer_bytes, 0, 0.0
+        self.lock = threading.Lock()
+
+    def wait(self, end):
+        need = min(len(self.events), -(-end // self.layer_bytes))
+        if need > self.done:
+            t0 = time.perf_counter()
+            self.events[need - 1].synchronize()
+            with self.lock:
+                self.done, self.t_wait = max(self.done, need), self.t_wait + time.perf_counter() - t0
+
+
+class Upload:
+    """Receiver side of a pipelined frame: a layer is copied host -> `device` (asynchronously from pinned memory) as soon
+    as every one of its bytes has landed, while later bytes are still arriving. progress(j, end) says slice j has
+    received up to byte `end`; finish() waits for the copies in flight and builds the cache."""
+
+    def __init__(self, header, host, device, k):
+        dtype, shape = _check(header, host.numel())
+        self.host, self.device = host.view(dtype).view(shape), device
+        self.dev = torch.empty(shape, dtype=dtype, device=device)
+        self.layer_bytes, self.slices = host.numel() // shape[0], _slices(host.numel(), k)
+        self.got = [a for a, _ in self.slices]  # received up to, per slice
+        self.copied = [False] * shape[0]
+        self.lock = threading.Lock()
+
+    def _landed(self, i):
+        lo, hi = i * self.layer_bytes, (i + 1) * self.layer_bytes
+        return all(g >= min(b, hi) for g, (a, b) in zip(self.got, self.slices) if a < hi and b > lo)
+
+    def progress(self, j, end):
+        lb, (a, b) = self.layer_bytes, self.slices[j]
+        with self.lock:
+            old, self.got[j] = self.got[j], end
+            # only a layer whose part in this slice just finished can have landed: O(1) per piece, not per layer
+            for i in range(max(old, a) // lb, min(len(self.copied) - 1, end // lb) + 1):
+                if not self.copied[i] and old < min((i + 1) * lb, b) <= end and self._landed(i):
+                    self.dev[i].copy_(self.host[i], non_blocking=True)
+                    self.copied[i] = True
+
+    def finish(self):
+        t0 = time.perf_counter()
+        with self.lock:
+            for i, done in enumerate(self.copied):  # every byte has landed by now; normally nothing is left
+                if not done:
+                    self.dev[i].copy_(self.host[i], non_blocking=True)
+                    self.copied[i] = True
+        sync(self.device)  # the host buffer is reused by the next frame: every copy out of it must be done
+        cache = DynamicCache.from_legacy_cache(tuple((self.dev[i, 0], self.dev[i, 1]) for i in range(self.dev.shape[0])))
+        return cache, time.perf_counter() - t0
+
+
 def unpack(header, payload, device):
-    """payload: uint8 host tensor from recv_frame. One copy to `device`, then a cache of views into it."""
+    """payload: uint8 host tensor from recv_frame, or its Upload (pipelined). One copy to `device`, then a cache of views
+    into it; for an Upload, only the copies still in flight."""
+    if isinstance(payload, Upload):
+        return payload.finish()
     t0 = time.perf_counter()
     dtype, shape = _check(header, payload.numel())
     kv = payload.view(dtype).view(shape).to(device, non_blocking=True)
@@ -136,27 +229,39 @@ class Stripes:
         self.socks = {}
 
 
-def send(ctrl, data, header, payload):
+def send(ctrl, data, header, payload, ready=None):
     """Send one kv_fast frame (payload: uint8 host tensor from pack) over ctrl, or striped over `data` sockets.
-    Blocks until every socket that carried payload has acked. Returns t_xfer seconds."""
+    ready (pack_pipelined): send each chunk once its layers' copies have landed. Blocks until every socket that carried
+    payload has acked. Returns t_xfer seconds."""
     k = max(1, len(data))
     view = memoryview(payload.numpy())
     h = json.dumps({**header, "stripes": k}).encode()
     t0 = time.perf_counter()
     if k == 1:
         ctrl.sendall(transport._LENS.pack(len(h), len(view)) + h)
-        ctrl.sendall(view)
+        _send_part(ctrl, view, 0, len(view), ready)
         _ack(ctrl)
     else:
         ctrl.sendall(transport._LENS.pack(len(h), 0) + h)
-        _parallel([lambda s=s, a=a, b=b: (s.sendall(view[a:b]), _ack(s)) for s, (a, b) in zip(data, _slices(len(view), k))])
+        _parallel([lambda s=s, a=a, b=b: (_send_part(s, view, a, b, ready), _ack(s)) for s, (a, b) in zip(data, _slices(len(view), k))])
     return time.perf_counter() - t0
 
 
-def recv_frame(ctrl, pool, stripes=None):
+def _send_part(sock, view, a, b, ready):
+    if ready is None:
+        sock.sendall(view[a:b])
+        return
+    for lo in range(a, b, CHUNK):
+        hi = min(b, lo + CHUNK)
+        ready.wait(hi)
+        sock.sendall(view[lo:hi])
+
+
+def recv_frame(ctrl, pool, stripes=None, device=None):
     """Read one frame from the control socket. A kv_fast payload lands in pool's buffer (returned as a uint8 tensor,
-    valid until the next frame); any other frame is read and acked exactly as transport.recv does.
-    Raises ConnectionError on clean close."""
+    valid until the next frame); with `device`, pipelined: returned as an Upload that has been copying each layer to
+    `device` as it landed (probes are never uploaded). Any other frame is read and acked exactly as transport.recv
+    does. Raises ConnectionError on clean close."""
     h_len, p_len = transport._LENS.unpack(transport._recv_exact(ctrl, transport._LENS.size))
     if h_len > transport.MAX_HEADER or p_len > MAX_FAST:
         raise ConnectionError(f"frame too large: header {h_len}, payload {p_len}")
@@ -173,15 +278,19 @@ def recv_frame(ctrl, pool, stripes=None):
     _check(header, n)
     buf = pool.get(n)
     view = memoryview(buf.numpy())
+    # a frame may opt out ("pipeline": false: handoff_bench's non-pipelined hand-offs); probes are never uploaded
+    up = Upload(header, buf, device, k) if device is not None and not header.get("probe") and header.get("pipeline", True) else None
+    on = (lambda j: (lambda end: up.progress(j, end))) if up else (lambda j: None)  # noqa: E731
     if k == 1:
-        _recv_into(ctrl, view)
+        _recv_into(ctrl, view, 0, on(0))
         ctrl.sendall(b"\x01")
     else:
         if stripes is None:
             raise ValueError("striped kv_fast frame but no Stripes to receive it")
         socks = stripes.get(k)
-        _parallel([lambda s=s, a=a, b=b: (_recv_into(s, view[a:b]), s.sendall(b"\x01")) for s, (a, b) in zip(socks, _slices(n, k))])
-    return header, buf
+        _parallel([lambda j=j, s=s, a=a, b=b: (_recv_into(s, view[a:b], a, on(j)), s.sendall(b"\x01"))
+                   for j, (s, (a, b)) in enumerate(zip(socks, _slices(n, k)))])  # fmt: skip
+    return header, (up or buf)
 
 
 def _ack(sock):
@@ -189,13 +298,16 @@ def _ack(sock):
         raise ConnectionError("no ack")
 
 
-def _recv_into(sock, view):
+def _recv_into(sock, view, base=0, progress=None):
+    """Fill view; progress(base + bytes received so far) after each piece, when given."""
     got = 0
     while got < len(view):
-        r = sock.recv_into(view[got:], min(len(view) - got, 4 << 20))
+        r = sock.recv_into(view[got:], min(len(view) - got, CHUNK))
         if not r:
             raise ConnectionError(f"closed after {got}/{len(view)} bytes")
         got += r
+        if progress is not None:
+            progress(base + got)
 
 
 def _parallel(fns):

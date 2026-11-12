@@ -340,6 +340,8 @@ def main():
         breakdown_section(md, local)
         if links:
             link_section(md, out, links, rows, link, runs)
+            if any("handoff_pipe" in r for r in links):
+                pipeline_section(md, links)
             replay_section(md, links, rows, link, runs)
         marks = [(g, f"{link_name(*lk)}, 1 stream") for (lk, streams), g in sorted(iperf_goodput(runs).items()) if streams == 1]
         marks += [(g, lab) for g, lab in ceilings if lab.startswith("low-copy KV, ")]
@@ -1099,6 +1101,34 @@ def link_section(md, out, links, rows, link, runs):
     fig.tight_layout()
     fig.savefig(out / "fig7_link_handoffs.png", bbox_inches="tight")  # tight: the legend sits outside the axes
     plt.close(fig)
+
+
+def pipeline_section(md, links):
+    """handoff_bench's pipelined hand-off (fastkv.pack_pipelined + Upload: the GPU <-> host copies overlap the wire) vs
+    the same path unpipelined on the same rep: striped when the bench striped, else one stream. Medians per link and
+    length; the gain; where the pipelined time goes (launch, transfer, tail after the last byte); the sender's waits
+    on copies inside the transfer (0 when the copies keep ahead of the wire)."""
+    rs = [r for r in links if "handoff_pipe" in r]
+    md.append("\n## Pipelined hand-off (measured, medians)\n\n"
+              "Pipelined = layers copied GPU -> host and sent as each lands, and copied to the receiver's GPU as each arrives; "
+              "unpipelined = the same path and streams with every copy before / after the transfer. Same cache, same rep. "
+              "Sender waits = time the sender spent waiting on its copies inside the transfer.\n\n"
+              "| link | tokens | streams | unpipelined | pipelined | gain | launch / transfer / tail | sender waits | pipelined on |\n"
+              "|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for (bw, rtt), by_n in sorted(link_groups(rs).items()):
+        for n, xs in sorted(by_n.items()):
+            k = xs[0]["pipe_stripes"]
+            base_key = "handoff_striped" if k > 1 else "handoff_fast"
+            pairs = [(r[base_key], r["handoff_pipe"]) for r in xs if r.get(base_key) is not None]
+            if not pairs:
+                continue
+            base, pipe = st.median(a for a, _ in pairs), st.median(b for _, b in pairs)
+            waits = [r["pipe_wait"] for r in xs if r.get("pipe_wait") is not None]
+            sides = [side for side, key in (("sender", "pipe_sender"), ("receiver", "pipe_receiver")) if all(r.get(key) for r in xs)]
+            md.append(f"| {link_name(bw, rtt)} | {ntok(n)} | {k} | {ms(base)} | {ms(pipe)} | {1 - pipe / base:+.0%} | "
+                      f"{ms(st.median(r['t_pipe_launch'] for r in xs))} / {ms(st.median(r['t_xfer_pipe'] for r in xs))} / "
+                      f"{ms(st.median(r['t_pipe_tail'] for r in xs))} | {ms(st.median(waits)) if waits else '-'} | "
+                      f"{' + '.join(sides) or 'neither'} |")  # fmt: skip
 
 
 MIXES = {  # per-message replay: mixes of hand-off context lengths, n_tokens -> share of messages

@@ -99,14 +99,16 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
 | `kvnet/gpu_load.py` | GPU stressor for the receiver-load measurement (another Judger request in a loop) |
 | `kvnet/longqa.py` | long-document QA workload (LongBench-E multifieldqa_en): loader, Reader/Solver prompts, F1/EM |
-| `kvnet/fastkv.py` | low-copy KV hand-off: pinned host buffers, send/receive in place, optional multi-stream TCP |
+| `kvnet/fastkv.py` | low-copy KV hand-off (the agents' default transport): pinned host buffers, send/receive in place, optional multi-stream TCP, pipelined on CUDA (GPU <-> host copies overlap the wire on both sides) |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
 | `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream (`--transport fast` too), KV-of-text (cache = KV of its ids), both transports end to end, controller and its simulation (numpy only) |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
+| `scripts/tcp_tune.sh` | raise a machine's TCP buffer ceilings (one stream at 50 ms RTT is otherwise capped near 0.5 Gbps); `off` restores |
+| `scripts/link_check.sh` | iperf3 a -> b per netem setting, achieved vs set: does netem hold multi-Gbps rates, does tuning lift the 50 ms cap |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
-| `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3) |
+| `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3; link hand-offs include the pipelined path) |
 | `scripts/midterm_pass.sh` | the rest of the midterm, two resumable phases: causal test, receiver load, sustained bandwidth; then the live controller |
 | `scripts/longqa_pilot.sh` | pilot of the long-document QA workload (one host pair, two links) |
 | `scripts/longqa_controller.sh` | the controller live on held-out long documents, per link, receiver alone and next to `kvnet.gpu_load` (not run yet) |
@@ -232,6 +234,11 @@ PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass
 STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
 #   -> analyze --causal results/aws/{a,b}/causal_{a,b}.jsonl results/aws/{a,b}/causal_ctl_{a,b}.jsonl (later files win
 #      for a format both have; the section pairs each control with kv_drop_critic: template share vs boxed share)
+
+# link check before runs that shape above the midterm's 2.5 Gbps (~10 min): netem at 3-6 Gbps and 50 ms RTT, iperf3 1
+# and 8 streams, achieved vs set; again with TUNE=1 (scripts/tcp_tune.sh on both hosts, restored afterwards)
+scripts/link_check.sh
+TUNE=1 scripts/link_check.sh "0:50 1000:50"
 
 # long-document QA pilot (~21 min, one host pair, unshaped + 1 Gbps): kvnet.longqa, formats notes / doc_text / doc_kv /
 # doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10, and the controller's replay on

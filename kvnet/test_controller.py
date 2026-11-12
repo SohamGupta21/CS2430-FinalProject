@@ -132,6 +132,40 @@ def test_online_link():
     assert link.describe()["n_jumps"] == 1 and link.goodput * 8 > 1e9
     link.t_goodput = time.monotonic() - 120
     assert link.stale(60) and not link.stale(600)
+    now = [0.0]  # an injected clock (kvnet.dynsim's simulated time)
+    link = ctl.OnlineLink(clock=lambda: now[0])
+    assert link.stale(60)
+    link.seed(32 << 20, 0.05)
+    now[0] = 59.0
+    link.observe(30 << 10, 0.002)  # latency only: does not refresh goodput
+    assert not link.stale(60)
+    now[0] = 61.0
+    assert link.stale(60)
+
+
+class FakeWire:  # kvnet.agent.Wire.probe at a fixed link: rtt + bytes / goodput
+    def __init__(self, gbps, rtt_s=0.002):
+        self.gbps, self.rtt_s, self.sizes = gbps, rtt_s, []
+
+    def probe(self, nbytes):
+        self.sizes.append(nbytes)
+        return self.rtt_s + nbytes * 8 / (self.gbps * 1e9)
+
+
+def test_probe_link_and_reprobe():
+    wire, link = FakeWire(5.0), ctl.OnlineLink()
+    ctl.probe_link(wire, link)
+    assert wire.sizes[:3] == [0, 256 << 10, 1 << 20] and abs(link.latency - 0.002) < 1e-9
+    assert abs(link.goodput * 8 / 5e9 - 1) < 1e-6  # seed subtracts the latency
+    now = [0.0]
+    c = ctl.Controller(ctl.Profile(longqa_records()), ctl.OnlineLink(clock=lambda: now[0]), 1.0)
+    assert c.reprobe(FakeWire(5.0), 0) is None  # 0 = never, even with no estimate
+    assert isinstance(c.reprobe(FakeWire(5.0), 30), float)  # never measured: stale
+    now[0] = 10.0
+    assert c.reprobe(FakeWire(1.0), 30) is None and abs(c.link.goodput * 8 / 5e9 - 1) < 1e-6
+    now[0] = 45.0
+    assert c.reprobe(FakeWire(1.0), 30) is not None and abs(c.link.goodput * 8 / 1e9 - 1) < 1e-6
+    assert ctl.Controller(c.profile, GBPS5, 1.0, 5000, 2).reprobe(FakeWire(1.0), 30) is None  # given links: no probes
 
 
 def test_profile_roundtrip():

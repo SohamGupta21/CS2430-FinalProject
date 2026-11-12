@@ -173,21 +173,6 @@ class Wire:
             s.close()
 
 
-def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
-    """Seed an OnlineLink at connect: one empty frame (latency), then 256 KB, 1 MB, 4 MB, ... until one transfer
-    takes target_s or reaches max_bytes (goodput), through the same transport as the messages. The receiver only acks
-    probes. Returns seconds spent."""
-    t0 = time.perf_counter()
-    link.observe(0, wire.probe(0))
-    n = 256 << 10
-    while True:
-        t = wire.probe(n)
-        if t >= target_s or n >= max_bytes:
-            link.seed(n, t)
-            return time.perf_counter() - t0
-        n *= 4
-
-
 def sender_message(model, args, question, fmt, item=None):
     """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*); with
     --task longqa (item = the document item), notes str or (ids, DynamicCache, layout) (doc_*)."""
@@ -278,9 +263,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
             if ("cost", i) in done:
                 continue
             t0 = time.perf_counter()
-            t_reprobe = None
-            if getattr(args, "reprobe_s", 0) and isinstance(controller.link, ctl.OnlineLink) and controller.link.stale(args.reprobe_s):
-                t_reprobe = probe_link(wire, controller.link)
+            t_reprobe = controller.reprobe(wire, getattr(args, "reprobe_s", 0))
             fmt, decision = controller.choose(ctx_len(model, args, item))
             decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts (GSM8K), any re-probe, the choice
             if t_reprobe is not None:
@@ -435,7 +418,7 @@ def main():
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
         wire = Wire(sock, args)
         if controller is not None and args.link == "online":
-            controller.t_probe = probe_link(wire, controller.link)
+            controller.t_probe = ctl.probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
         for rec in run_sender(model, args, wire, items, done, controller):
             f.write(json.dumps(rec) + "\n")

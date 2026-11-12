@@ -34,8 +34,9 @@ low-copy floor 1.03-1.06x (analyze, receiver-under-load section).
 
 Changing links (both opt-in; the defaults behave as before): OnlineLink(jump=J) restarts its goodput estimate from a
 well-measured transfer more than J times off it instead of averaging toward it, and stale(s) says when no transfer has
-measured goodput for s seconds, so the sender can re-probe (kvnet.agent --reprobe_s) instead of trusting an estimate a
-run of small messages (text, notes) never refreshes.
+measured goodput for s seconds, so the sender can re-probe (Controller.reprobe, kvnet.agent --reprobe_s) instead of
+trusting an estimate a run of small messages (text, notes) never refreshes. kvnet.dynsim replays these estimators
+against a schedule of link and load changes.
 """
 
 import argparse
@@ -217,15 +218,16 @@ class LinkModel:
 class OnlineLink:
     """t_xfer(bytes) = latency + bytes / goodput, estimated from this sender's own transfers, with no link label.
     Tiny transfers (< 64 KB) update the latency, large ones (>= min_bytes) the goodput, each an EWMA; in between are
-    ignored (they mix both). Seed it with kvnet.agent.probe_link at connect. Same t() signature as LinkModel.
+    ignored (they mix both). Seed it with probe_link at connect. Same t() signature as LinkModel.
     jump (None = off): a goodput sample more than `jump` times above or below the estimate, from a transfer that spent
-    at least min_s on the wire (short ones are mostly latency), replaces the estimate: the link changed."""
+    at least min_s on the wire (short ones are mostly latency), replaces the estimate: the link changed.
+    clock: seconds, for stale() (kvnet.dynsim passes its simulated time)."""
 
-    def __init__(self, alpha=0.3, min_bytes=1 << 20, jump=None, min_s=0.02):
-        self.alpha, self.min_bytes, self.jump, self.min_s = alpha, min_bytes, jump, min_s
+    def __init__(self, alpha=0.3, min_bytes=1 << 20, jump=None, min_s=0.02, clock=time.monotonic):
+        self.alpha, self.min_bytes, self.jump, self.min_s, self.clock = alpha, min_bytes, jump, min_s, clock
         self.latency, self.goodput = None, None  # seconds, bytes/s
         self.n_obs, self.n_jumps = 0, 0
-        self.t_goodput = None  # time.monotonic() of the last goodput update (stale())
+        self.t_goodput = None  # clock() at the last goodput update (stale())
 
     def _ewma(self, old, new):
         return new if old is None else (1 - self.alpha) * old + self.alpha * new
@@ -234,7 +236,7 @@ class OnlineLink:
         """Set goodput from one probe of any size (observe() ignores mid-size transfers)."""
         self.n_obs += 1
         self.goodput = nbytes / max(t_xfer - (self.latency or 0.0), 1e-6)
-        self.t_goodput = time.monotonic()
+        self.t_goodput = self.clock()
 
     def observe(self, nbytes, t_xfer):
         self.n_obs += 1
@@ -247,11 +249,11 @@ class OnlineLink:
                 self.goodput, self.n_jumps = g, self.n_jumps + 1
             else:
                 self.goodput = self._ewma(self.goodput, g)
-            self.t_goodput = time.monotonic()
+            self.t_goodput = self.clock()
 
     def stale(self, max_age_s):
         """True when no transfer has measured goodput for max_age_s seconds (or none ever has)."""
-        return self.t_goodput is None or time.monotonic() - self.t_goodput > max_age_s
+        return self.t_goodput is None or self.clock() - self.t_goodput > max_age_s
 
     def t(self, nbytes, bw=None, rtt=None):
         if self.goodput is None:
@@ -261,6 +263,21 @@ class OnlineLink:
     def describe(self, bw=None, rtt=None):
         return {"mode": "online", "latency_s": self.latency, "goodput_mbps": None if self.goodput is None else self.goodput * 8 / 1e6,
                 "n_obs": self.n_obs, **({"n_jumps": self.n_jumps} if self.jump else {})}  # fmt: skip
+
+
+def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
+    """Seed an OnlineLink at connect: one empty frame (latency), then 256 KB, 1 MB, 4 MB, ... until one transfer
+    takes target_s or reaches max_bytes (goodput), through the same transport as the messages (wire.probe(nbytes) ->
+    seconds; the receiver only acks probes). Returns seconds spent."""
+    t0 = time.perf_counter()
+    link.observe(0, wire.probe(0))
+    n = 256 << 10
+    while True:
+        t = wire.probe(n)
+        if t >= target_s or n >= max_bytes:
+            link.seed(n, t)
+            return time.perf_counter() - t0
+        n *= 4
 
 
 class OnlineLoad:
@@ -321,6 +338,13 @@ class Controller:
         if self.choices is not None:
             rec["choices"] = list(self.choices)
         return fmt, rec
+
+    def reprobe(self, wire, max_age_s):
+        """Before a choice: re-probe an OnlineLink that no transfer has measured for max_age_s seconds (0 = never).
+        Seconds spent, or None when no probe was due."""
+        if max_age_s and isinstance(self.link, OnlineLink) and self.link.stale(max_age_s):
+            return probe_link(wire, self.link)
+        return None
 
     def observe(self, nbytes, t_xfer, rec=None):
         """After each message: the transfer updates an OnlineLink; the record (kvnet.agent's row; pass None for a warmup

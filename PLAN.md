@@ -83,6 +83,27 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 6. Open from before: `--latent_space_realign` (text vs KV accuracy gap); a per-message accuracy signal (the
    oracle's headroom is accuracy, and Jev is a hardness signal); >2 agents, ARC/MBPP.
 
+## Next AWS session: the final runs, in order
+
+Everything below is built and tested off AWS; none of it has run (PRs #9-#13, merged bottom-up). About 6 h of both
+machines, ~$6. Each step is resumable; the commands print their plan first.
+
+| # | what | command | ~min | needs |
+|---|---|---|---|---|
+| 0 | hosts up, iperf3, GPU check | `scripts/aws.sh up && scripts/aws.sh sync` | 15 | |
+| 1 | transport on the GPU: pipelined both sides, same answers | `aws.sh ssh a 'cd kvnet && ~/.local/bin/uv run python -m kvnet.test_agent_transport --device cuda'` | 5 | |
+| 2 | what netem delivers: 3-6 Gbps; 50 ms with and without tuning | `scripts/link_check.sh "6000:2 4000:2 2000:2 0:50 1000:50"`, then `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 12 | |
+| 3 | send vs recompute with the pipelined hand-off | `scripts/bench_pass.sh` | 45 | 1 |
+| | *freeze the transport here (un-draft #11, or drop it)* | | | |
+| 4 | long documents, all 149 | `STEPS="all links load" scripts/longqa_full.sh` (links from step 2) | 145 | 2, freeze |
+| 5 | refit the long-document profile on its fold 0; commit; sync | `controller fit --compute results/aws/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json` | 5 | 4 |
+| 6 | controller live, fixed links, alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_controller.sh 149 "0 4000"` | 30 | 5 |
+| 7 | controller live, changing link and load | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_dynamic.sh` | 25 | 5 |
+| 8 | size-matched causal controls | `STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh` | 87 | |
+| 9 | pull, analyze into `results/final/`, stop the hosts | `scripts/aws.sh pull`; analyze with the new flags (README); `scripts/aws.sh stop` | 10 | all |
+
+Step 8 needs only the GPUs, not the link, so it can run while you analyze 4-7.
+
 ## Cost and infrastructure notes
 
 - AWS us-east-1, account quotas: On-Demand G = 8 vCPUs, Spot G = 8 vCPUs (2 machines each).

@@ -61,8 +61,12 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
    always doc_text is 10% over (worst 23%), tuned once for the starting conditions 14% (worst 63%). Re-probing
    matters most: doc_text's payloads are too small to measure the link, so without it a controller that switched to
    text never sees the link recover (worst 12%). The sweep found no setting clearly better than the defaults (jump 2x,
-   re-probe after 30 s, EWMA 0.3). Next: the live version, conditions changed between messages so every policy
-   meets the same ones (the sender applies netem; the receiver starts/stops `kvnet.gpu_load` on a control frame).
+   re-probe after 30 s, EWMA 0.3). Live version built (branch `controller-live-dynamic`, loopback-tested):
+   `kvnet.agent --schedule n:bw:load,...` changes the link (the sender's own netem) and the receiver's load (a
+   control frame; the receiver must allow it and only starts `kvnet.gpu_load`) between messages, by message
+   position, so every policy meets the same conditions on the same documents; `scripts/longqa_dynamic.sh` runs a
+   fixed pass (always-text, always-KV, oracle) and a controller pass; analyze `--longqa_dynamic` adds static / told
+   replays and fig14. ~25 min of AWS.
 4. **Size-matched random-span control** for the causal test (Yash + Soham). Built (branch `random-span-control`):
    `kv_drop_random` (scattered) and `kv_drop_randspan` (one run) drop exactly as many positions as `kv_drop_critic`,
    from the Planner's and Refiner's prompts only, seeded per item; analyze pairs each with `kv_drop_critic`. The

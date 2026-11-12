@@ -29,10 +29,19 @@ profiles; every reply but the run's first, a warmup, updates the estimate), --re
 transfer has measured it for that long), --link_jump (restart the link estimate after a change), --choices (formats it
 may pick). --parity splits like the profile fit (kvnet.controller.folds; for longqa, alternating within length buckets).
   uv run python -m kvnet.agent --role sender --policy cost --parity odd --max_samples 21 --out results/live.jsonl
+
+--schedule "n:bw_mbps:load,...": changing conditions, by message (scripts/longqa_dynamic.sh). The run's items after the
+warmup (item 0, which runs under the first segment's conditions) take the segments in order; items past the schedule
+are not run. Between messages, never inside one: the link with --netem on this host (its egress carries the payload;
+the receiver's netem stays delay-only, so RTT holds at --rtt_ms), and the receiver's load with a control frame: the
+receiver (--allow_load_control) starts or stops kvnet.gpu_load and replies once it is running. load: none or
+prefill-loop (smoke: a tiny one, for loopback tests). Rows carry bw_mbps, load, segment and the schedule; the change itself is in no row's time.
 """
 
 import argparse
 import json
+import subprocess
+import sys
 import time
 from itertools import islice
 from pathlib import Path
@@ -174,6 +183,11 @@ class Wire:
         header, payload, t_encode = codec.encode(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
         return header, len(payload), t_encode, transport.send(self.sock, {**header, **extra}, payload), ("codec", 1, False)
 
+    def control(self, load):
+        """--schedule: ask the receiver to change its load; its reply (after any stressor is running)."""
+        transport.send(self.sock, {"fmt": "control", "load": load}, b"")
+        return transport.recv(self.sock)[0]
+
     def probe(self, nbytes):
         if self.fast and nbytes:  # a kv_fast frame the receiver only acks; contents irrelevant
             header = {"fmt": "kv_fast", "shape": [1, 1, 1, 1, 1, nbytes // 2], "dtype": "float16", "nbytes": nbytes, "probe": True}
@@ -222,12 +236,69 @@ def judge(model, args, question, msg):
     return out[0].strip()
 
 
+STRESSORS = {  # --schedule load label -> kvnet.gpu_load arguments
+    "prefill-loop": [],  # its defaults: the midterm's stressor (2048-token prefill + 128-token decode, in a loop)
+    "smoke": ["--prompt_tokens", "32", "--decode_tokens", "4", "--report_s", "1"],  # loopback tests on a CPU
+}
+
+
+class Stressor:
+    """Receiver side of --schedule's load changes: kvnet.gpu_load next to this receiver, started or stopped on a control
+    frame. Only with --allow_load_control, and only the commands in STRESSORS: a frame names a label, never a command.
+    set() replies once the stressor has reported throughput (it has loaded and is running), so the next message is
+    measured under load; it is stopped when the sender's connection ends."""
+
+    def __init__(self, args):
+        self.args, self.proc, self.label = args, None, "none"
+
+    def set(self, label, timeout_s=600):
+        a = self.args
+        if not a.allow_load_control:
+            return {"ok": False, "error": "this receiver was started without --allow_load_control"}
+        if label != "none" and label not in STRESSORS:
+            return {"ok": False, "error": f"unknown load {label!r}; have none, {', '.join(STRESSORS)}"}
+        t0 = time.perf_counter()
+        if label != self.label:
+            self.stop()
+            if label != "none":
+                out = Path(a.stress_out)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                n0 = self._lines(out)
+                cmd = [sys.executable, "-m", "kvnet.gpu_load", *STRESSORS[label], "--out", str(out),
+                       "--model_name", a.model_name, "--device", a.device, "--dtype", a.dtype]  # fmt: skip
+                with open(out.with_suffix(".log"), "a") as log:
+                    self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+                while self._lines(out) <= n0:  # its first throughput report: loaded and running
+                    if self.proc.poll() is not None or time.perf_counter() - t0 > timeout_s:
+                        self.stop()
+                        return {"ok": False, "error": f"kvnet.gpu_load did not start; see {out.with_suffix('.log')}"}
+                    time.sleep(1)
+            self.label = label
+        return {"ok": True, "load": label, "t_change": time.perf_counter() - t0}
+
+    @staticmethod
+    def _lines(path):
+        return sum(1 for _ in open(path)) if path.exists() else 0
+
+    def stop(self):
+        if self.proc is not None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(60)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+            self.proc = None
+        self.label = "none"
+
+
 def serve(model, args, srv):
     """Receiver loop: one connection, one reply per message, until the sender closes. fastkv.recv_frame reads codec
     frames exactly as transport.recv does and kv_fast frames into a reusable buffer (striped ones over the sender's
-    data connections, accepted from srv on first use)."""
+    data connections, accepted from srv on first use). Control frames (--schedule) change the receiver's load."""
     conn, _ = srv.accept()
     pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+    stressor = Stressor(args)
     with conn:
         try:
             while True:
@@ -236,6 +307,9 @@ def serve(model, args, srv):
                 except ConnectionError:
                     return
                 if header.get("fmt") == "probe" or header.get("probe"):  # link probe: recv_frame's ack is the reply
+                    continue
+                if header.get("fmt") == "control":
+                    transport.send(conn, stressor.set(header.get("load", "none")), b"")
                     continue
                 if header["fmt"] == "kv_fast":
                     msg, t_decode = fastkv.unpack(header, payload, model.device)
@@ -258,14 +332,56 @@ def serve(model, args, srv):
                 transport.send(conn, reply, b"")
         finally:
             stripes.close()
+            stressor.stop()
 
 
-def run_sender(model, args, sock, items, done=frozenset(), controller=None):
+def parse_schedule(spec):
+    """--schedule 'n:bw_mbps:load,...' -> [(n_messages, bw Mbps, load label)]; bw 0 = unshaped (netem delay only)."""
+    segs = []
+    for part in spec.split(","):
+        n, bw, load = part.split(":")
+        if int(n) < 1 or float(bw) < 0 or (load != "none" and load not in STRESSORS):
+            raise ValueError(f"bad --schedule segment {part!r}: want n >= 1, bw >= 0, load none or one of {list(STRESSORS)}")
+        segs.append((int(n), float(bw), load))
+    return segs
+
+
+class Conditions:
+    """Sender side of --schedule (module doc): at(position) puts the link and the receiver's load where that message's
+    segment says, if they are not there already, and returns the fields its rows get. position -1 = the warmup."""
+
+    def __init__(self, spec, args, wire):
+        self.spec, self.segs, self.args, self.wire = spec, parse_schedule(spec), args, wire
+        self.total = sum(n for n, _, _ in self.segs)
+        self.bw, self.load = None, "none"  # a fresh receiver runs unloaded
+        self.t_change = 0.0  # seconds spent changing conditions (between messages, in no row)
+
+    def at(self, pos):
+        k, left = 0, max(pos, 0)
+        while left >= self.segs[k][0]:
+            left -= self.segs[k][0]
+            k += 1
+        _, bw, load = self.segs[k]
+        t0 = time.perf_counter()
+        if bw != self.bw:
+            subprocess.run([self.args.netem, f"{bw:g}", f"{self.args.rtt_ms:g}"], check=True, capture_output=True)
+            self.bw = bw
+        if load != self.load:
+            reply = self.wire.control(load)
+            if not reply.get("ok"):
+                raise RuntimeError(f"receiver refused load {load!r}: {reply.get('error')}")
+            self.load = load
+        self.t_change += time.perf_counter() - t0
+        return {"bw_mbps": bw, "segment": k, "schedule": self.spec, **({"load": load} if load != "none" else {})}
+
+
+def run_sender(model, args, sock, items, done=frozenset(), controller=None, conditions=None):
     """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
     Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
     the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate (every
     reply but the run's first, a warmup, its load estimate). With --reprobe_s, a stale link estimate is re-probed before
-    the choice, and the probe counts in that message's t_decide.
+    the choice, and the probe counts in that message's t_decide. conditions(i) (--schedule): set the link and load for
+    item i before anything of it runs; returns fields for its rows.
     sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
     wire = sock if isinstance(sock, Wire) else Wire(sock, args)
     wire.rope_theta = model.model.config.rope_theta
@@ -275,6 +391,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
         if controller is not None:
             if ("cost", i) in done:
                 continue
+            cond = conditions(i) if conditions else {}
             t0 = time.perf_counter()
             t_reprobe = controller.reprobe(wire, getattr(args, "reprobe_s", 0))
             fmt, decision = controller.choose(ctx_len(model, args, item))
@@ -287,6 +404,9 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
             for f in args.fmt:
                 if (f, i) not in done:
                     groups.setdefault(sender_mode(f), []).append(f)
+            if not groups:
+                continue
+            cond = conditions(i) if conditions else {}
         for fmts in groups.values():
             torch.manual_seed(args.seed)
             t0 = time.perf_counter()
@@ -295,6 +415,9 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
             t_sender_gen = time.perf_counter() - t0
             for fmt in fmts:
                 rec = send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision)
+                if cond:
+                    rec.pop("load", None)  # the segment's load replaces --load_label
+                    rec |= cond
                 if controller is not None:
                     controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first else rec)
                 first = False
@@ -391,6 +514,12 @@ def parse_args(argv=None):
     p.add_argument("--bw_mbps", type=float, default=None, help="label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")
     p.add_argument("--load_label", default=None, help="label only: what loads the receiver (e.g. prefill-loop for kvnet.gpu_load); rows get it as load")
+    p.add_argument("--schedule", default=None,
+                   help="sender: n:bw_mbps:load,... changing link and receiver load by message (module doc; needs --rtt_ms)")
+    p.add_argument("--netem", default="scripts/netem.sh", help="sender, --schedule: the script that shapes this host's link")
+    p.add_argument("--allow_load_control", action="store_true",
+                   help="receiver: accept --schedule's control frames (start/stop kvnet.gpu_load next to this receiver)")
+    p.add_argument("--stress_out", default="results/stress_dynamic.jsonl", help="receiver: the stressor's throughput log")
     p.add_argument("--out", default="results/run.jsonl")
     args = p.parse_args(argv)
     args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
@@ -437,12 +566,25 @@ def main():
         fold = lambda i: i % 2  # noqa: E731
     keep = {"all": lambda i: True, "even": lambda i: fold(i) == 0, "odd": lambda i: fold(i) == 1}[args.parity]
     items = ((i, it) for i, it in islice(enumerate(data), args.first, args.max_samples) if i == 0 or keep(i))
+    if args.schedule and args.rtt_ms is None:
+        raise SystemExit("--schedule needs --rtt_ms (netem keeps that RTT while the rate changes)")
+    pos = {}
+    if args.schedule:  # positions after the warmup; items past the schedule's end are not run
+        items = list(items)
+        pos = {i: k for k, i in enumerate(i for i, _ in items if i != 0)}
+        total = sum(n for n, _, _ in parse_schedule(args.schedule))
+        if len(pos) < total:
+            print(f"--schedule: {total} messages, only {len(pos)} items (raise --max_samples); the last segment runs short")
+        items = [(i, it) for i, it in items if pos.get(i, -1) < total]
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
         wire = Wire(sock, args)
+        cond = Conditions(args.schedule, args, wire) if args.schedule else None
+        if cond:  # the first segment's conditions before anything is measured, the connect probe included
+            cond.at(-1)
         if controller is not None and args.link == "online":
             controller.t_probe = ctl.probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
-        for rec in run_sender(model, args, wire, items, done, controller):
+        for rec in run_sender(model, args, wire, items, done, controller, (lambda i: cond.at(pos.get(i, -1))) if cond else None):
             f.write(json.dumps(rec) + "\n")
             f.flush()
             picked = f" (cost, n_ctx pred {rec['controller']['n_ctx_pred']})" if rec["controller"] else ""

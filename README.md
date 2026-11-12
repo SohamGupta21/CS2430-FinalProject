@@ -112,6 +112,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `scripts/midterm_pass.sh` | the rest of the midterm, two resumable phases: causal test, receiver load, sustained bandwidth; then the live controller |
 | `scripts/longqa_pilot.sh` | pilot of the long-document QA workload (one host pair, two links) |
 | `scripts/longqa_full.sh` | the long-document workload in full: 149 documents, every format unshaped, then the controller's two formats at links straddling the break-even, optionally next to `kvnet.gpu_load` (not run yet) |
+| `scripts/longqa_dynamic.sh` | the controller live while the link and receiver load change between messages (`kvnet.agent --schedule`): a fixed-format pass and a controller pass on the same held-out documents (not run yet) |
 | `scripts/longqa_controller.sh` | the controller live on held-out long documents, per link, receiver alone and next to `kvnet.gpu_load` (not run yet) |
 | `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
@@ -134,6 +135,7 @@ uv run python -m kvnet.test_transport_codec
 # controller (~1 s, numpy only): by-length fit, break-even vs length and load, load and link estimates, old profiles
 uv run python -m kvnet.test_controller
 uv run python -m kvnet.test_dynsim
+uv run python -m kvnet.test_schedule   # --schedule plumbing: segments, netem calls, stressor control (no model)
 # the controller under changing link and load, simulated on the committed pilot (~1 s; --sweep tunes its settings;
 # --tokenizer counts answer tokens the pilot's replies predate, from Hugging Face's cache or a 11 MB download)
 uv run python -m kvnet.dynsim --longqa results/aws/a/longqa_bw0.jsonl results/aws/a/longqa_bw1000.jsonl
@@ -251,6 +253,11 @@ scripts/longqa_pilot.sh
 scripts/longqa_full.sh
 #   -> analyze --longqa results/aws/a/lqfull_bw*.jsonl; the controller's profile from its unshaped pass:
 uv run python -m kvnet.controller fit --compute results/aws/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json
+# controller under changing link and load, live (~25 min, not run yet): the sender reshapes its own link and asks the
+# receiver (--allow_load_control) to start/stop kvnet.gpu_load between messages, per the schedule; a fixed pass
+# (doc_text + doc_kv: always-text, always-KV, oracle) and a controller pass on the same held-out documents
+scripts/longqa_dynamic.sh
+#   -> analyze --longqa_dynamic results/aws/a/lqdyn_{fixed,cost}.jsonl (fig14; compare kvnet.dynsim's fig13)
 # controller on long documents (not run yet): fit a by-length profile on fold 0 of a fixed-format longqa run (no --bw:
 # it estimates the link online), commit, sync; then the controller live on fold 1, per link, receiver alone and next to
 # kvnet.gpu_load -> results/aws/a/lqctl_bw<bw>_<load>.jsonl -> analyze --longqa_live (with that run as --longqa)

@@ -45,6 +45,10 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
 1. **Long-document QA, full run** (Dhruv): all 149 documents, the low-copy transport with stripes, and links
    whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.
+   Ready to run (branch `longqa-full-run`): `scripts/longqa_full.sh`, every format unshaped (the parts that do not
+   depend on the link), then doc_text + doc_kv at 6 / 4 / 2 Gbps, ~2 h; optional loaded pass (analyze: "Receiver
+   load on long documents", which checks the replay's assumption that answers slow like re-prefill). First
+   `scripts/link_check.sh "6000:2 4000:2 2000:2"`: netem has not been checked above 2.5 Gbps.
 2. **Controller on long documents** (Yash). Built (branch `controller-longqa`): a by-length profile (each time part
    a function of document tokens), a receiver-load factor (given or estimated from replies), link-change detection
    and re-probing, a bucket-balanced held-out split, the replay in `analyze --longqa`, and

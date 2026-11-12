@@ -111,6 +111,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `scripts/bench_pass.sh` | the send-state vs recompute session (handoff_bench on both machines + iperf3; link hand-offs include the pipelined path) |
 | `scripts/midterm_pass.sh` | the rest of the midterm, two resumable phases: causal test, receiver load, sustained bandwidth; then the live controller |
 | `scripts/longqa_pilot.sh` | pilot of the long-document QA workload (one host pair, two links) |
+| `scripts/longqa_full.sh` | the long-document workload in full: 149 documents, every format unshaped, then the controller's two formats at links straddling the break-even, optionally next to `kvnet.gpu_load` (not run yet) |
 | `scripts/longqa_controller.sh` | the controller live on held-out long documents, per link, receiver alone and next to `kvnet.gpu_load` (not run yet) |
 | `scripts/wait_apt.sh` | run on a GPU host: wait out boot-time apt runs, install iperf3 (called by bench_pass.sh) |
 | `results/midterm/` | committed tables and figures |
@@ -244,6 +245,12 @@ TUNE=1 scripts/link_check.sh "0:50 1000:50"
 # doc_kv_noinstr; -> results/aws/a/longqa_bw{0,1000}.jsonl -> analyze --longqa (fig10, and the controller's replay on
 # held-out documents across goodputs and receiver loads: --lq_gbps, --lq_loads)
 scripts/longqa_pilot.sh
+# long-document QA in full (~2 h, not run yet; run scripts/link_check.sh "6000:2 4000:2 2000:2" first): all 149
+# documents, every format unshaped, then doc_text + doc_kv at 6 / 4 / 2 Gbps (the pilot's break-even is ~4.6 Gbps);
+# STEPS="load" adds both next to kvnet.gpu_load at 4 Gbps (analyze: "Receiver load on long documents")
+scripts/longqa_full.sh
+#   -> analyze --longqa results/aws/a/lqfull_bw*.jsonl; the controller's profile from its unshaped pass:
+uv run python -m kvnet.controller fit --compute results/aws/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json
 # controller on long documents (not run yet): fit a by-length profile on fold 0 of a fixed-format longqa run (no --bw:
 # it estimates the link online), commit, sync; then the controller live on fold 1, per link, receiver alone and next to
 # kvnet.gpu_load -> results/aws/a/lqctl_bw<bw>_<load>.jsonl -> analyze --longqa_live (with that run as --longqa)

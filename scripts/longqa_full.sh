@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the long-document QA workload in full (kvnet.longqa:
+# all 149 LongBench-E multifieldqa_en documents of 1k-16k tokens), a -> b, KV over the low-copy transport, striped and
+# pipelined on both GPUs (the agents' defaults). Three steps (STEPS), each resumable:
+#   all    every format (doc_text, doc_kv, doc_kv_noinstr from one sender read; notes) on the unshaped link: every part
+#          that does not depend on the link (reading, encode/decode, re-prefill, answers, F1), for every document
+#   links  doc_text and doc_kv (one read: the controller's choice) at each shaped link in BWS: measured hand-offs where
+#          the link decides. Text payloads are ~50 KB, so with `all` these also give every format's e2e at these links
+#   load   (opt-in) doc_text and doc_kv at LOAD_BW next to kvnet.gpu_load on b: the receiver-load effect on this
+#          workload, measured (the controller replay so far applies re-prefill's measured 1.9x to the answer too)
+#   scripts/longqa_full.sh ["<bws>"]   default "6000 4000 2000" (Mbps). At the pilot's costs doc_kv beats re-prefill
+#                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
+#                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
+#   env: TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
+# Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
+# the exit trap has already reset (rows labeled with the wrong bandwidth). Rerun the same command to continue.
+# -> results/${TAG}_bw<bw>.jsonl (+ ${TAG}_bw<LOAD_BW>_prefill-loop.jsonl, ${TAG}_stress.jsonl on b), then:
+#    scripts/aws.sh pull
+#    uv run python -m kvnet.controller fit --compute results/aws/a/${TAG}_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json
+#    uv run python -m kvnet.analyze ... --longqa results/aws/a/${TAG}_bw*.jsonl
+set -euo pipefail
+BWS=${1:-"6000 4000 2000"} RTT=2 TAG=${TAG:-lqfull} N=${N:-149} STRIPES=${STRIPES:-8} STEPS=${STEPS:-"all links"}
+LOAD_BW=${LOAD_BW:-4000} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
+B=$(awk '$1=="b"{print $3}' .aws_hosts)
+A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+# shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
+AGENT="~/.local/bin/uv run python -m kvnet.agent"
+NBW=$(echo $BWS | wc -w | tr -d ' ')
+# minutes on a T4 (pilot): ~27 s per document with every format (notes ~8 s of writing, four answers), ~7 s with
+# doc_text and doc_kv only (one read ~1.5 s at the ~6k-token mean, a re-prefill, two answers), ~10 s of that loaded;
+# plus ~3 min of model loads and ~2 min for the stressor to start
+est=3
+for s in $STEPS; do
+  case $s in
+    all) est=$((est + N * 27 / 60)) ;;
+    links) est=$((est + N * 7 * NBW / 60)) ;;
+    load) est=$((est + N * 10 / 60 + 2)) ;;
+    *) echo "unknown step: $s (want all, links, load)"; exit 1 ;;
+  esac
+done
+echo "plan: $N documents, steps: $STEPS (links: $BWS Mbps; load at $LOAD_BW), stripes $STRIPES, ~$est min ($(date +%H:%M:%S))"
+
+# pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
+$BB "pkill -f '[k]vnet.agent'; true"
+$BB "pkill -f '[k]vnet.gpu_load'; true"
+$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT > results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
+cleanup() {
+  $A "kvnet/scripts/netem.sh off" >/dev/null
+  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  $BB "pkill -f '[k]vnet.gpu_load'; true"
+  $BB "pkill -f '[k]vnet.agent'; true"
+}
+trap cleanup EXIT
+
+run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
+  local bw=$1 fmts=$2 out=$3
+  shift 3
+  echo "bw=$bw Mbps: $fmts -> $out ($(date +%H:%M:%S))"
+  $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
+  $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
+  # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
+  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
+    || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
+}
+
+for s in $STEPS; do
+  case $s in
+    all) run 0 "doc_text doc_kv doc_kv_noinstr notes" "${TAG}_bw0.jsonl" ;;
+    links) for bw in $BWS; do run "$bw" "doc_text doc_kv" "${TAG}_bw$bw.jsonl"; done ;;
+    load)
+      n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
+      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
+      for _ in $(seq 30); do  # wait (up to 5 min) for the stressor's first throughput report
+        n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
+        [[ ${n:-0} -gt ${n0:-0} ]] && break
+        sleep 10
+      done
+      [[ ${n:-0} -gt ${n0:-0} ]] || { echo "stressor never reported; see kvnet/results/${TAG}_stress.log on b"; exit 1; }
+      run "$LOAD_BW" "doc_text doc_kv" "${TAG}_bw${LOAD_BW}_prefill-loop.jsonl" --load_label prefill-loop
+      $BB "pkill -f '[k]vnet.gpu_load'; true" >/dev/null
+      ;;
+  esac
+done
+echo "done ($(date +%H:%M:%S)); next: scripts/aws.sh pull"

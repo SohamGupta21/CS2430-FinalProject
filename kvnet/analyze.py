@@ -368,13 +368,16 @@ def main():
         causal_section(md, causal, by, out)
 
     # 16. long-document QA: which hand-off wins per document length and link
-    lq = [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0]
+    lq_all = [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0]
+    lq = [r for r in lq_all if not r.get("load")]  # rows next to kvnet.gpu_load get their own section
     if lq:
         longqa_section(md, out, lq, args.f1_tol)
         longqa_controller_section(md, lq, args.lq_gbps, args.lq_loads)
         longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
+    if any(r.get("load") for r in lq_all):
+        longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
     if args.longqa_live:
-        longqa_live_section(md, load_jsonl(*args.longqa_live), lq)
+        longqa_live_section(md, load_jsonl(*args.longqa_live), lq_all)
 
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
@@ -692,9 +695,10 @@ def causal_section(md, recs, by, out=None):
                      f"{share['kv_drop_critic']:.0%} vs {share[f]:.0%}, {tmpl_cmp}. Template: {tv}. Boxed share after kv_drop_critic: {bv}.")  # fmt: skip
     if "kv_drop_critic" in drops and "kv_drop_planner" in drops and drops["kv_drop_critic"] and drops["kv_drop_planner"]:
         dc, dp = st.median(drops["kv_drop_critic"]), st.median(drops["kv_drop_planner"])
-        notes.append(f"kv_drop_planner is not size-matched: kv_drop_critic drops a median {dc:.0f} positions, kv_drop_planner {dp:.0f} "
-                     f"({dc / dp:.2f}x); a pure size effect would show up in both, scaled"
-                     + ("; kv_drop_random / kv_drop_randspan are." if any(f in fmts for f in RANDOM_DROP) else "."))  # fmt: skip
+        ctl_ran = any(f in fmts for f in RANDOM_DROP)  # without them, the midterm's wording
+        notes.append(f"{'kv_drop_planner' if ctl_ran else 'The control'} is not size-matched: kv_drop_critic drops a median {dc:.0f} "
+                     f"positions, kv_drop_planner {dp:.0f} ({dc / dp:.2f}x); a pure size effect would show up in both, scaled"
+                     + ("; kv_drop_random / kv_drop_randspan are." if ctl_ran else "."))  # fmt: skip
     if "kv_drop_critic" in kinds:
         pc, pf = kinds["kv_drop_critic"].count("plan-style"), kinds["kv_full"].count("plan-style")
         notes.append(f"After kv_drop_critic the Judger falls back to plan-style output: {pc} of its {len(kinds['kv_drop_critic'])} unboxed "
@@ -1276,14 +1280,15 @@ def longqa_section(md, out, recs, f1_tol):
     for bw, rtt in links:
         rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
         by = {(r["fmt"], r["item_id"]): r for r in rs}
-        ids = sorted({r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in fmts)})
+        lf = [f for f in fmts if any(r["fmt"] == f for r in rs)]  # formats measured on this link
+        ids = sorted({r["item_id"] for r in rs if all((f, r["item_id"]) in by for f in lf)})
         even, odd = [i for i in ids if fold[i] == 0], [i for i in ids if fold[i] == 1]  # fit half, held-out half
         if len(even) < 2 or not odd:
             md.append(f"| {link_name(bw, rtt)} | {len(odd)} | - | too few items to fit and test | - | - |")
             continue
-        fit = {f: np.polyfit([by[(f, i)]["doc_tokens"] for i in even], [by[(f, i)]["t_e2e"] for i in even], 1) for f in fmts}
-        f1e = {f: st.mean(by[(f, i)]["f1"] for i in even) for f in fmts}
-        allowed = [f for f in fmts if f1e[f] >= max(f1e.values()) - f1_tol]
+        fit = {f: np.polyfit([by[(f, i)]["doc_tokens"] for i in even], [by[(f, i)]["t_e2e"] for i in even], 1) for f in lf}
+        f1e = {f: st.mean(by[(f, i)]["f1"] for i in even) for f in lf}
+        allowed = [f for f in lf if f1e[f] >= max(f1e.values()) - f1_tol]
         pick = {i: min(allowed, key=lambda f: np.polyval(fit[f], by[(f, i)]["doc_tokens"])) for i in odd}
         fixed = {f: (st.mean(by[(f, i)]["t_e2e"] for i in odd), st.mean(by[(f, i)]["f1"] for i in odd)) for f in allowed}
         best = min(fixed, key=lambda f: fixed[f][0])
@@ -1297,6 +1302,8 @@ def longqa_section(md, out, recs, f1_tol):
         for f in fmts:
             col, mk = LQ_STYLE[f]
             pts = sorted((r["doc_tokens"], r["t_e2e"]) for r in rs if r["fmt"] == f)
+            if not pts:  # not measured on this link (the full run measures notes etc. unshaped only)
+                continue
             ax.scatter(*zip(*pts), color=col, marker=mk, s=12, alpha=0.6, label=f)
             mids = [(st.mean(x for x, _ in grp), st.mean(y for _, y in grp)) for a, b in LQ_BUCKETS if (grp := [p for p in pts if a <= p[0] < b])]
             ax.plot(*zip(*mids), color=col, linewidth=1.5)
@@ -1481,6 +1488,41 @@ def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20)
     fig.tight_layout()
     fig.savefig(out / "fig13_controller_dynamic.png", bbox_inches="tight")
     plt.close(fig)
+
+
+def longqa_load_section(md, base, loaded):
+    """Receiver load on long documents, measured: rows next to kvnet.gpu_load (--load_label) paired with unloaded rows
+    of the same link, format and document. Per part, the median loaded / unloaded ratio: re-prefill (doc_text), answer
+    (per answer token when both replies count them), decode, and the sender's read as a check (its host is not loaded).
+    The controller's replay assumes the answer slows as much as re-prefill; this measures both."""
+    look = {(r["bw_mbps"], r["rtt_ms"], r["fmt"], r["item_id"]): r for r in base}
+    pairs = {}
+    for r in loaded:
+        b = look.get((r["bw_mbps"], r["rtt_ms"], r["fmt"], r["item_id"]))
+        if b is not None:
+            pairs.setdefault((r["bw_mbps"], r["rtt_ms"], r.get("load"), r["fmt"]), []).append((b, r))
+    if not pairs:
+        return
+    med = lambda xs: f"{st.median(xs):.2f}x" if xs else "-"  # noqa: E731
+
+    def answer(r):  # seconds per answer token when counted, else seconds
+        t = r["t_recv_gen"] - r.get("t_recv_prefill", 0.0)
+        return t / r["n_answer_tokens"] if r.get("n_answer_tokens") else t
+
+    md.append("\n## Receiver load on long documents (measured)\n\n"
+              "Rows next to kvnet.gpu_load paired with unloaded rows of the same link, format and document; median loaded / "
+              "unloaded ratio per part (answer: per answer token when the replies count them). The sender's read runs on the "
+              "other host, so its ratio is a check (~1x).\n\n"
+              "| link | load | format | n | re-prefill | answer | decode | sender read (check) | e2e unloaded | e2e loaded |\n"
+              "|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for (bw, rtt, load, f), ps in sorted(pairs.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0, kv[0][2], kv[0][3])):
+        pre = [r["t_recv_prefill"] / b["t_recv_prefill"] for b, r in ps if b.get("t_recv_prefill", 0) > 1e-3]  # doc_kv: none
+        dec = [r["t_decode"] / b["t_decode"] for b, r in ps if b["t_decode"] > 1e-3]
+        per_tok = all(b.get("n_answer_tokens") and r.get("n_answer_tokens") for b, r in ps)
+        ans = [answer(r) / answer(b) for b, r in ps if answer(b) > 0]
+        md.append(f"| {link_name(bw, rtt)} | {load} | {f} | {len(ps)} | {med(pre)} | {med(ans)}{'' if per_tok else ' (per answer)'} | "
+                  f"{med(dec)} | {med([r['t_sender_gen'] / b['t_sender_gen'] for b, r in ps])} | "
+                  f"{st.mean(b['t_e2e'] for b, _ in ps):.2f} s | {st.mean(r['t_e2e'] for _, r in ps):.2f} s |")  # fmt: skip
 
 
 def longqa_live_section(md, live, fixed):

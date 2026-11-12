@@ -38,17 +38,33 @@ Answers so far: README "Headline results" and [`results/midterm/summary.md`](res
 - **Jev is a hardness signal, not a fidelity signal** (equal AUC on text).
 - Controller and evaluation ended up built by Soham (originally Yash / Dhruv tasks).
 
-## Next steps (ranked)
+## Next steps (after the midterm; owners as in the midterm report's plan)
 
-1. **KV-of-text format** (~2 h): sender writes text as now, ships the KV cache of that text; Judger
-   skips prefill. Same answers as text by construction → isolates the pure send-state vs recompute
-   trade-off (the CacheGen/Mooncake question in an agent setting).
-2. **`--latent_space_realign`** (LatentMAS option): may close the text vs KV accuracy gap on small models.
-3. **Larger TCP buffers / parallel streams** for 50 ms RTT (`net.ipv4.tcp_wmem`), where goodput caps ~500 Mbps.
-4. **Online bandwidth estimation** in the controller (EWMA of observed goodput) instead of a given link speed.
-5. **Better per-message signal:** oracle routing reaches 0.94 accuracy at 21–30 s; ask Jev a
-   *format-specific* question, or use the Judger's early-token confidence.
-6. **Scale:** receiver load, >2 agents, ARC/MBPP, Qwen3-4B (fits a T4 in fp16).
+Done before the midterm: KV-of-text (send state vs recompute), online bandwidth estimation, striping over
+several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
+
+1. **Long-document QA, full run** (Dhruv): all 149 documents, the low-copy transport with stripes, and links
+   whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.
+2. **Controller on long documents** (Yash). Built (branch `controller-longqa`): a by-length profile (each time part
+   a function of document tokens), a receiver-load factor (given or estimated from replies), link-change detection
+   and re-probing, a bucket-balanced held-out split, the replay in `analyze --longqa`, and
+   `scripts/longqa_controller.sh` for the live run (not run yet). Pilot replay: per-document headroom is ~1%; the
+   better fixed format flips with link and load, and the by-length + load controller stays within 2% of it where
+   the midterm controller misses by up to 14%. Refit the profile on the full run's fold 0, then run it live.
+3. **Changing link and load** (Yash). Simulated (`kvnet.dynsim`, analyze's fig13): the live estimators replayed
+   on the pilot's held-out documents under a schedule of link and load changes. Over 21 schedules, the controller
+   with jump detection and re-probing is 1.2% over one told the true conditions (worst 3.4%; answer tokens counted);
+   always doc_text is 10% over (worst 23%), tuned once for the starting conditions 14% (worst 63%). Re-probing
+   matters most: doc_text's payloads are too small to measure the link, so without it a controller that switched to
+   text never sees the link recover (worst 12%). The sweep found no setting clearly better than the defaults (jump 2x,
+   re-probe after 30 s, EWMA 0.3). Next: the live version, conditions changed between messages so every policy
+   meets the same ones (the sender applies netem; the receiver starts/stops `kvnet.gpu_load` on a control frame).
+4. **Size-matched random-span control** for the causal test (Yash + Soham).
+5. **Transport** (Soham): low-copy path as the default, pipelined (copy layer i+1 while sending layer i), tuned
+   buffers or multiple streams at 50 ms RTT (`net.ipv4.tcp_wmem`), where one stream caps ~500 Mbps.
+   Freeze it before the final runs.
+6. Open from before: `--latent_space_realign` (text vs KV accuracy gap); a per-message accuracy signal (the
+   oracle's headroom is accuracy, and Jev is a hardness signal); >2 agents, ARC/MBPP.
 
 ## Cost and infrastructure notes
 

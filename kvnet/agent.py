@@ -19,8 +19,12 @@ every frame with fastkv.recv_frame, which handles both. Rows record the transpor
 sender reads a document plus the question, the receiver gets only the question and the hand-off.
 
 --policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
-(--profile), this question's exact KV length, and the link (--link online: probed at connect, then updated from every
-transfer; --link given: the profile's bwpass fit at --bw_mbps/--rtt_ms). Its decision time counts in t_e2e.
+(--profile), this question's exact KV length (--task longqa: the document's tokens, with a by-length profile), and the
+link (--link online: probed at connect, then updated from every transfer; --link given: the profile's bwpass fit at
+--bw_mbps/--rtt_ms). Its decision time counts in t_e2e. Options: --recv_load online|<factor> (receiver load, by-length
+profiles; every reply but the run's first, a warmup, updates the estimate), --reprobe_s (re-probe the link when no
+transfer has measured it for that long), --link_jump (restart the link estimate after a change), --choices (formats it
+may pick). --parity splits like the profile fit (kvnet.controller.folds; for longqa, alternating within length buckets).
   uv run python -m kvnet.agent --role sender --policy cost --parity odd --max_samples 21 --out results/live.jsonl
 """
 
@@ -120,6 +124,12 @@ def latent_ctx_len(model, args, question):
     return sum(latent_prompt_lens(model, args, question)) + len(SENDERS) * args.latent_steps
 
 
+def ctx_len(model, args, item):
+    """The context length the controller is told (kvnet.controller.ctx_tokens fits profiles on the same quantity):
+    the document's tokens for --task longqa, else the latent cache's length."""
+    return item["doc_tokens"] if args.task == "longqa" else latent_ctx_len(model, args, item["question"])
+
+
 class Wire:
     """Sender side of the link (see the module doc). send() returns (header, payload bytes, t_encode, t_xfer, path) with
     path = (transport, stripes) actually used; probe() sends n bytes through the same path the messages take."""
@@ -161,21 +171,6 @@ class Wire:
     def close(self):
         for s in self.data or []:
             s.close()
-
-
-def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
-    """Seed an OnlineLink at connect: one empty frame (latency), then 256 KB, 1 MB, 4 MB, ... until one transfer
-    takes target_s or reaches max_bytes (goodput), through the same transport as the messages. The receiver only acks
-    probes. Returns seconds spent."""
-    t0 = time.perf_counter()
-    link.observe(0, wire.probe(0))
-    n = 256 << 10
-    while True:
-        t = wire.probe(n)
-        if t >= target_s or n >= max_bytes:
-            link.seed(n, t)
-            return time.perf_counter() - t0
-        n *= 4
 
 
 def sender_message(model, args, question, fmt, item=None):
@@ -244,7 +239,9 @@ def serve(model, args, srv):
                 else:
                     answer = judge(model, args, header["question"], msg)
                 sync(model.device)
-                reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": time.perf_counter() - t0}
+                t_recv_gen = time.perf_counter() - t0
+                reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
+                         "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids)}  # fmt: skip
                 transport.send(conn, reply, b"")
         finally:
             stripes.close()
@@ -253,18 +250,24 @@ def serve(model, args, srv):
 def run_sender(model, args, sock, items, done=frozenset(), controller=None):
     """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
     Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
-    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate.
+    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate (every
+    reply but the run's first, a warmup, its load estimate). With --reprobe_s, a stale link estimate is re-probed before
+    the choice, and the probe counts in that message's t_decide.
     sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
     wire = sock if isinstance(sock, Wire) else Wire(sock, args)
     wire.rope_theta = model.model.config.rope_theta
+    first = True
     for i, item in items:
         decision = None
         if controller is not None:
             if ("cost", i) in done:
                 continue
             t0 = time.perf_counter()
-            fmt, decision = controller.choose(latent_ctx_len(model, args, item["question"]))
-            decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts + the choice itself
+            t_reprobe = controller.reprobe(wire, getattr(args, "reprobe_s", 0))
+            fmt, decision = controller.choose(ctx_len(model, args, item))
+            decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts (GSM8K), any re-probe, the choice
+            if t_reprobe is not None:
+                decision["t_reprobe"] = t_reprobe
             groups = {sender_mode(fmt): [fmt]}
         else:
             groups = {}
@@ -280,7 +283,8 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None):
             for fmt in fmts:
                 rec = send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision)
                 if controller is not None:
-                    controller.observe(rec["payload_bytes"], rec["t_xfer"])
+                    controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first else rec)
+                first = False
                 yield rec
 
 
@@ -311,8 +315,10 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
+        "n_answer_tokens": reply.get("n_answer_tokens"),
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
         **grade, "answer": reply["answer"], "controller": decision,
+        **({"load": args.load_label} if getattr(args, "load_label", None) else {}),  # as handoff_bench --load rows
     }  # fmt: skip
 
 
@@ -332,8 +338,17 @@ def parse_args(argv=None):
     p.add_argument("--acc_tol", type=float, default=0.2, help="cost: allow formats within this of the best profiled accuracy")
     p.add_argument("--link", choices=["online", "given"], default="online",
                    help="cost: estimate the link from own transfers, or use the profile's bwpass fit at --bw_mbps/--rtt_ms")
+    p.add_argument("--recv_load", default="none",
+                   help="cost, by-length profiles: receiver load factor; none (as profiled), online (estimated from the "
+                        "replies), or a number (given slowdown)")  # fmt: skip
+    p.add_argument("--reprobe_s", type=float, default=0.0,
+                   help="cost, --link online: re-probe when no transfer has measured goodput for this many seconds (0: never)")
+    p.add_argument("--link_jump", type=float, default=0.0,
+                   help="cost, --link online: a goodput sample this many times off the estimate replaces it (0: EWMA only)")
+    p.add_argument("--choices", nargs="+", default=None, help="cost: formats the controller may pick (default: all profiled)")
     p.add_argument("--parity", choices=["all", "even", "odd"], default="all",
-                   help="items to run (item 0 always, as warmup); odd = the half the profile did not see")
+                   help="items to run (item 0 always, as warmup); odd = the half the profile did not see "
+                        "(kvnet.controller.folds: item parity for GSM8K, alternating within length buckets for longqa)")  # fmt: skip
     p.add_argument("--task", choices=["gsm8k", "longqa"], default="gsm8k", help="longqa: kvnet.longqa (formats notes, doc_*)")
     p.add_argument("--doc_tokens", type=int, nargs=2, default=[1000, 16000], help="longqa: document length range, tokens")
     p.add_argument("--notes_tokens", type=int, default=256, help="longqa notes: tokens the sender may write")
@@ -353,6 +368,7 @@ def parse_args(argv=None):
     p.add_argument("--think", action="store_true")
     p.add_argument("--bw_mbps", type=float, default=None, help="label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")
+    p.add_argument("--load_label", default=None, help="label only: what loads the receiver (e.g. prefill-loop for kvnet.gpu_load); rows get it as load")
     p.add_argument("--out", default="results/run.jsonl")
     args = p.parse_args(argv)
     args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
@@ -383,16 +399,26 @@ def main():
         profile, link_model, _ = ctl.load_profile(args.profile)
         if args.link == "given" and (args.bw_mbps, args.rtt_ms) not in link_model.fit:
             raise SystemExit(f"--link given: profile has no link fit for bw={args.bw_mbps}, rtt={args.rtt_ms}")
-        link = ctl.OnlineLink() if args.link == "online" else link_model
+        task_fmts = set(codec.DOC) if args.task == "longqa" else set(codec.FORMATS) - set(codec.DOC)
+        if foreign := sorted(f for f in (args.choices or profile.fmts) if f not in task_fmts or f not in profile.fmts):
+            raise SystemExit(f"--policy cost: {foreign} not in both the profile and --task {args.task}'s formats (--profile, --choices)")
+        if args.recv_load != "none" and not any(p.parts for p in profile.fmts.values()):
+            raise SystemExit("--recv_load needs a by-length profile (python -m kvnet.controller fit on --task longqa records)")
+        link = ctl.OnlineLink(jump=args.link_jump or None) if args.link == "online" else link_model
+        load = None if args.recv_load == "none" else ctl.OnlineLoad() if args.recv_load == "online" else float(args.recv_load)
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
-        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref)
-    keep = {"all": lambda i: True, "even": lambda i: i % 2 == 0, "odd": lambda i: i % 2 == 1}[args.parity]
+        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices)
     data = longqa.load(model.tokenizer, *args.doc_tokens) if args.task == "longqa" else load_gsm8k(split="test")
+    if args.task == "longqa":  # a list; GSM8K's loader is a generator, and its folds are item parity
+        fold = ctl.folds([(i, it["doc_tokens"]) for i, it in enumerate(data)]).__getitem__
+    else:
+        fold = lambda i: i % 2  # noqa: E731
+    keep = {"all": lambda i: True, "even": lambda i: fold(i) == 0, "odd": lambda i: fold(i) == 1}[args.parity]
     items = ((i, it) for i, it in islice(enumerate(data), args.first, args.max_samples) if i == 0 or keep(i))
     with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
         wire = Wire(sock, args)
         if controller is not None and args.link == "online":
-            controller.t_probe = probe_link(wire, controller.link)
+            controller.t_probe = ctl.probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
         for rec in run_sender(model, args, wire, items, done, controller):
             f.write(json.dumps(rec) + "\n")

@@ -219,20 +219,27 @@ def spot_section(md, by, link, spot_paths):
     spot = [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0]
     if spot:
         md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | error | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")
-        groups = {}
+        groups, other_path = {}, 0
         for r in spot:
             if (r["fmt"], r["item_id"]) in by:
+                if r.get("transport", "codec") != by[(r["fmt"], r["item_id"])].get("transport", "codec"):
+                    other_path += 1  # e.g. chain_kv sent over kvnet.fastkv, its compute pass over the codec: no like-for-like
+                    continue
                 groups.setdefault((r["fmt"], r["bw_mbps"]), []).append(r)
         for (f, bw), rs in sorted(groups.items()):
             meas = st.mean(r["t_e2e"] for r in rs)
             pred = st.mean(compute_s(by[(f, r["item_id"])]) + link.t(by[(f, r["item_id"])]["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
             mx, px = st.mean(r["t_xfer"] for r in rs), st.mean(link.t(r["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
             md.append(f"| {f} | {bw:g} | {len(rs)} | {meas:.1f} s | {pred:.1f} s | {(pred - meas) / meas * 100:+.0f}% | {mx:.2f} s | {px:.2f} s |")
+        if other_path:
+            md.append(f"\n{other_path} spot rows went over a different transport than their compute pass and are left out here "
+                      "(KV-of-text shows them measured across machines).")  # fmt: skip
 
 
-def kv_of_text(md, out, by, chain, link, rtts):
+def kv_of_text(md, out, by, chain, link, rtts, spot_paths=()):
     """One sender generation handed off as token ids (Judger re-prefills) or as its KV cache: the pure
-    send-state vs recompute trade-off. Medians (robust to each machine's warmup item)."""
+    send-state vs recompute trade-off. Medians (robust to each machine's warmup item). With spot-check rows of the
+    chain formats (real a -> b runs), also the hand-offs measured across machines, on whatever transport they used."""
     items = sorted({i for (f, i) in by if f == "chain_text" and all((g, i) in by for g in chain)})
     rs = {f: [by[(f, i)] for i in items] for f in chain}
     med = lambda f, key: st.median(r[key] for r in rs[f])  # noqa: E731
@@ -292,6 +299,34 @@ def kv_of_text(md, out, by, chain, link, rtts):
         fig.tight_layout()
         fig.savefig(out / f"fig5_kv_of_text_rtt{rtt:g}.png")
         plt.close(fig)
+    kv_of_text_measured(md, [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0 and r["fmt"] in chain], chain)
+
+
+def kv_of_text_measured(md, spot, chain):
+    """KV-of-text hand-offs measured across machines (scripts/midterm_pass.sh STEPS=kvtext: spot_check.sh on the
+    final transport): per link, each chain format's median encode, transfer, decode and receiver re-prefill on the same
+    items and generations, their sum, and the speedup over chain_text (the receiver re-reads the reasoning)."""
+    if not spot or "chain_text" not in {r["fmt"] for r in spot}:
+        return
+    md.append("\nMeasured across machines (real a -> b runs: one sender generation per item, handed off each way; medians "
+              "over items every format finished):\n\n"
+              "| link | format | transport | items | encode | transfer | decode | re-prefill | hand-off | speedup vs chain_text | "
+              "same final answer as chain_text |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for bw, rtt in sorted({(r["bw_mbps"], r["rtt_ms"]) for r in spot}):
+        by = {(r["fmt"], r["item_id"]): r for r in spot if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)}
+        fs = [f for f in chain if any(k[0] == f for k in by)]
+        ids = sorted({i for (_, i) in by if all((f, i) in by for f in fs)})
+        if not ids or "chain_text" not in fs:
+            continue
+        hand = {f: st.median(handoff_s(by[(f, i)], by[(f, i)]["t_xfer"]) for i in ids) for f in fs}
+        name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+        for f in fs:
+            rs = [by[(f, i)] for i in ids]
+            med = lambda key: st.median(r[key] for r in rs) * 1e3  # noqa: E731
+            path = f"{rs[0].get('transport') or 'codec'}" + (f" x{rs[0]['stripes']}" if (rs[0].get("stripes") or 1) > 1 else "")
+            same = st.mean(by[(f, i)]["pred"] == by[("chain_text", i)]["pred"] for i in ids)
+            md.append(f"| {name} | {f} | {path} | {len(ids)} | {med('t_encode'):.0f} ms | {med('t_xfer'):.0f} ms | {med('t_decode'):.0f} ms | "
+                      f"{med('t_recv_prefill'):.0f} ms | {hand[f] * 1e3:.0f} ms | {hand['chain_text'] / hand[f]:.2f}x | {same:.2f} |")  # fmt: skip
 
 
 def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):

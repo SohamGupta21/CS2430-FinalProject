@@ -2,7 +2,8 @@
 # Every table and figure, from the committed midterm results plus whichever final runs have been pulled
 # (scripts/aws.sh pull), into $OUT. An input is passed only when its files exist; a final run replaces the earlier run
 # it repeats (bench run2 -> $BENCH_TAG, the long-document pilot -> $LQ_TAG); the 50 ms hand-offs (bench_pass.sh RTT=50,
-# _rtt50 files) are added when present. Prints the command, then runs it.
+# _rtt50 files) and KV-of-text (chain_{a,b}.jsonl into --compute, where they get their own section) are added when
+# present. Prints the command, then runs it.
 #   scripts/analyze_final.sh
 #   env: OUT=results/final  BENCH_TAG=final  LQ_TAG=lqfull  LQCTL_TAG=lqctl  LQDYN_TAG=lqdyn  CAUSAL_TAG=causal_ctl
 #        LQ_TOKENIZER (e.g. Qwen/Qwen3-0.6B: count answer tokens for records without them, i.e. the pilot's)
@@ -13,7 +14,11 @@ A=results/aws/a B=results/aws/b
 OUT=${OUT:-results/final} BENCH_TAG=${BENCH_TAG:-final} LQ_TAG=${LQ_TAG:-lqfull} LQCTL_TAG=${LQCTL_TAG:-lqctl}
 LQDYN_TAG=${LQDYN_TAG:-lqdyn} CAUSAL_TAG=${CAUSAL_TAG:-causal_ctl}
 shopt -s nullglob
-args=(--compute "$A/compute_a.jsonl" "$B/compute_b.jsonl" --bw "$A/bw.jsonl" --out "$OUT")
+compute=("$A/compute_a.jsonl" "$B/compute_b.jsonl")
+for f in "$A/chain_a.jsonl" "$B/chain_b.jsonl"; do  # KV-of-text (midterm_pass.sh STEPS=kvtext): its own section
+  if [[ -f $f ]]; then compute+=("$f"); fi
+done
+args=(--compute "${compute[@]}" --bw "$A/bw.jsonl" --out "$OUT")
 add() {  # add FLAG FILE...: the flag with the files that exist, if any
   local flag=$1 f have=()
   shift

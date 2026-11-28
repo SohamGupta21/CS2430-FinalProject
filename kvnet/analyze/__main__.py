@@ -79,7 +79,7 @@ def main():
     gsm8k.spot_section(md, by, link, args.spot)
     chain = [f for f in CHAIN_STYLE if f in {r["fmt"] for r in recs}]
     if {"chain_text", "chain_kv"} <= set(chain):
-        gsm8k.kv_of_text(md, out, by, chain, link, rtts)
+        gsm8k.kv_of_text(md, out, by, chain, link, rtts, args.spot)
     gsm8k.accuracy_audit(md, by, fmts, items)
 
     handoff.sections(md, out, recs, by, items, fmts, link, bws, rtts, args.bench, args.iperf, args.stress)

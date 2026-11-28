@@ -31,7 +31,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 | `spot_check.sh` | laptop | real a → b runs under netem, to validate compute + link model |
 | `controller_check.sh` | laptop | the controller live on held-out GSM8K items |
 | `bench_pass.sh` | laptop | send state vs recompute per context length, then measured hand-offs per link (rerun with `TAG=final` in the final runs; `RTT=50` for the 50 ms link) |
-| `midterm_pass.sh` | laptop | causal test, receiver load, sustained bandwidth, then the live controller; resumable steps (`STEPS=...`); also runs the final runs' size-matched controls |
+| `midterm_pass.sh` | laptop | causal test, receiver load, sustained bandwidth, then the live controller; resumable steps (`STEPS=...`); also runs the final runs' size-matched controls and KV-of-text (`STEPS=kvtext`) |
 | `longqa_pilot.sh` | laptop | long-document QA pilot: 20 documents, two links |
 
 **Final experiments (built, not run yet)**

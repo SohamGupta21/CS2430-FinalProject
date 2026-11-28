@@ -119,7 +119,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 
 | path | what |
 |---|---|
-| [`scripts/`](scripts/README.md) | machines (`aws.sh`, `netem.sh`), one script per experiment, `analyze_final.sh`, `selftest.sh` |
+| [`scripts/`](scripts/README.md) | machines (`aws.sh`, `netem.sh`), one script per experiment, `analyze_final.sh` / `analyze_midterm.sh`, `selftest.sh` |
 | [`docs/experiments.md`](docs/experiments.md) | how to run every experiment on AWS, where outputs go, how they are analyzed, the record format |
 | [`PLAN.md`](PLAN.md) | design decisions, what changed from the proposal and why, status of the post-midterm work |
 | `profiles/` | controller profiles, each fit on one fold of a pass (the other fold stays held out) |
@@ -156,8 +156,8 @@ uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name
 # the controller under changing link and load, simulated on the committed pilot (~1 s; --sweep tunes its settings)
 uv run python -m kvnet.dynsim --longqa results/aws/a/longqa_bw0.jsonl results/aws/a/longqa_bw1000.jsonl
 
-# every table and figure from the committed results, into results/final/
-scripts/analyze_final.sh
+# the midterm's tables and figures from the committed results, into results/midterm_check/
+scripts/analyze_midterm.sh
 ```
 
 Already cloned without submodules? `git submodule update --init`.

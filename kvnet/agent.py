@@ -45,7 +45,7 @@ import json
 import subprocess
 import sys
 import time
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 
 import torch
@@ -524,6 +524,7 @@ def parse_args(argv=None):
                    help="default float16 on CUDA (T4 emulates bf16: 7x slower prefill), float32 elsewhere")
     p.add_argument("--max_samples", type=int, default=5, help="run GSM8K test items [--first, --max_samples)")
     p.add_argument("--first", type=int, default=0, help="first item id; splits one pass across machines")
+    p.add_argument("--warmup", action="store_true", help="with --first > 0: run item 0 first (analysis drops it as warmup)")
     p.add_argument("--max_new_tokens", type=int, default=2048, help="LatentMAS gsm8k setting; 512 truncates judger thinking")
     p.add_argument("--latent_steps", type=int, default=10)
     p.add_argument("--keep_ratio", type=float, default=0.25, help="kv_topk: fraction of positions kept")
@@ -589,6 +590,9 @@ def main():
         fold = lambda i: i % 2  # noqa: E731
     keep = {"all": lambda i: True, "even": lambda i: fold(i) == 0, "odd": lambda i: fold(i) == 1}[args.parity]
     items = ((i, it) for i, it in islice(enumerate(data), args.first, args.max_samples) if i == 0 or keep(i))
+    if args.warmup and args.first > 0:  # item 0 first, as in a pass from 0: its cold run (CUDA init, allocator) is dropped
+        first = data[0] if args.task == "longqa" else next(iter(load_gsm8k(split="test")))
+        items = chain([(0, first)], items)
     if args.schedule and args.rtt_ms is None:
         raise SystemExit("--schedule needs --rtt_ms (netem keeps that RTT while the rate changes)")
     pos = {}

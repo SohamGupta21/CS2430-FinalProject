@@ -8,7 +8,9 @@
 #        original path); the receiver needs no flag, it reads both
 # -> results/controller_${TAG}_bw<bw>.jsonl on a; then: scripts/aws.sh pull; analyze --live results/aws/a/controller_${TAG}_bw*.jsonl
 set -euo pipefail
-N=${1:-10} BWS=${2:-"10 100 1000"} RTT=2 TAG=${TAG:-live}
+N=${1:-10} BWS=${2:-"10 100 1000"} RTT=2 TAG=${TAG:-live} FIRST=${FIRST:-0}  # FIRST: N odd items from there (item 0 warms up)
+RANGE="--max_samples $((2 * N))"
+if [[ $FIRST -gt 0 ]]; then RANGE="--first $FIRST --warmup --max_samples $((FIRST + 2 * N))"; fi
 PROFILE=${PROFILE:-profiles/qwen3-1.7b_t4.json} ACC_TOL=${ACC_TOL:-0.2} TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-1}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
@@ -28,7 +30,7 @@ for bw in $BWS; do
   $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   # items [0, 2N): item 0 (warmup) + N odd items; resumable like every pass (finished items are skipped)
-  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5555 --policy cost --link online --transport $TRANSPORT --stripes $STRIPES --profile $PROFILE --acc_tol $ACC_TOL --parity odd --max_samples $((2 * N)) --bw_mbps $bw --rtt_ms $RTT --out results/controller_${TAG}_bw$bw.jsonl 2>&1 | tee -a results/controller_${TAG}.log | grep --line-buffered -E '^(probe|item)'" \
+  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5555 --policy cost --link online --transport $TRANSPORT --stripes $STRIPES --profile $PROFILE --acc_tol $ACC_TOL --parity odd $RANGE --bw_mbps $bw --rtt_ms $RTT --out results/controller_${TAG}_bw$bw.jsonl 2>&1 | tee -a results/controller_${TAG}.log | grep --line-buffered -E '^(probe|item)'" \
     || { echo "controller run failed at bw=$bw; see kvnet/results/controller_${TAG}.log on a, controller_${TAG}_receiver.log on b"; exit 1; }
 done
 echo "done ($(date +%H:%M:%S))"

@@ -3,7 +3,9 @@
 #   scripts/aws.sh up      create (or start) 2x g4dn.xlarge, allow ssh from this IP, write .aws_hosts
 #   scripts/aws.sh sync    rsync repo to both + uv sync
 #   scripts/aws.sh ssh a|b ssh into sender (a) / receiver (b)
-#   scripts/aws.sh pull    rsync both hosts' results/ to results/aws/{a,b}/
+#   scripts/aws.sh fresh   both hosts: move results/ aside (results_<UTC time>/), start an empty one: a new session
+#                          then writes only new files, and no script resumes from (or appends to) an older session's
+#   scripts/aws.sh pull    rsync both hosts' results/ to $DEST/{a,b}/ (DEST=results/aws; final runs: results/final_raw)
 #   scripts/aws.sh stop    stop both (keeps disks; ~$0.02/hr for 2x100 GB)
 #   scripts/aws.sh down    terminate both (deletes disks)
 # Security group "kvnet": ssh from the IPs that ran `up` + all traffic between members.
@@ -73,13 +75,22 @@ sync)
   wait
   ;;
 ssh) push_key "$2" && exec $SSH "ubuntu@$(host "$2")" "${@:3}" ;;
-pull)
+fresh)
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
   for role in a b; do
     push_key "$role"
-    rsync -az -e "$SSH" "ubuntu@$(host "$role"):kvnet/results/" "results/aws/$role/"
+    $SSH "ubuntu@$(host "$role")" "cd kvnet && if [ -d results ] && [ -n \"\$(ls -A results)\" ]; then mv results results_$stamp && echo \"$role: results/ -> results_$stamp/ (\$(ls results_$stamp | wc -l) files)\"; else echo \"$role: results/ already empty\"; fi; mkdir -p results"
+  done
+  ;;
+pull)
+  DEST=${DEST:-results/aws}
+  for role in a b; do
+    push_key "$role"
+    mkdir -p "$DEST/$role"
+    rsync -az -e "$SSH" "ubuntu@$(host "$role"):kvnet/results/" "$DEST/$role/"
   done
   ;;
 stop) aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text ;;
 down) aws ec2 terminate-instances --instance-ids $(ids) --query 'TerminatingInstances[].CurrentState.Name' --output text ;;
-*) sed -n 2,8p "$0"; exit 1 ;;
+*) sed -n 2,10p "$0"; exit 1 ;;
 esac

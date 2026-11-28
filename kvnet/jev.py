@@ -46,13 +46,14 @@ def main():
     from data import load_gsm8k
 
     p = argparse.ArgumentParser()
-    p.add_argument("--max_samples", type=int, default=101)
+    p.add_argument("--max_samples", type=int, default=101, help="GSM8K test items [--first, --max_samples)")
+    p.add_argument("--first", type=int, default=0)
     p.add_argument("--out", default="results/jev.jsonl")
     args = p.parse_args()
     key = api_key()
     done = {json.loads(line)["item_id"] for line in open(args.out)} if Path(args.out).exists() else set()
     with open(args.out, "a") as f:
-        for i, item in enumerate(islice(load_gsm8k(split="test"), args.max_samples)):
+        for i, item in islice(enumerate(load_gsm8k(split="test")), args.first, args.max_samples):
             if i in done:
                 continue
             for attempt in range(5):

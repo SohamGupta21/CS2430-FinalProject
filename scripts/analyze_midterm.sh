@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The midterm's tables and figures from the committed midterm results (results/aws/{a,b}, results/jev.jsonl), into
+# $OUT (default results/midterm_check, so the committed results/midterm stays as it is). Also the regression check for
+# analysis changes: on these files the midterm's sections come out as committed.
+#   scripts/analyze_midterm.sh            env: OUT=results/midterm_check
+set -euo pipefail
+A=results/aws/a B=results/aws/b OUT=${OUT:-results/midterm_check}
+args=(--compute "$A/compute_a.jsonl" "$B/compute_b.jsonl" --bw "$A/bw.jsonl" --out "$OUT" --jev results/jev.jsonl
+      --spot "$A"/spot_bw*.jsonl
+      --bench "$A/bench_run2_a.jsonl" "$B/bench_run2_b.jsonl" "$A/bench_link_run2.jsonl" "$A/bench_load_a.jsonl" "$B/bench_load_b.jsonl"
+      --iperf "$A"/iperf_run2_bw*_P*.json --live "$A"/controller_live_bw*.jsonl --causal "$A/causal_a.jsonl" "$B/causal_b.jsonl"
+      --stress "$B/stress_b.jsonl" "$A/stress_a.jsonl" --sustain "$A/iperf_sustain_P8.json"
+      --longqa "$A/longqa_bw0.jsonl" "$A/longqa_bw1000.jsonl")
+echo "uv run python -m kvnet.analyze ${args[*]}"
+uv run python -m kvnet.analyze "${args[@]}"

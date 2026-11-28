@@ -46,9 +46,15 @@ Answers so far: README "Headline results" and [`results/midterm/summary.md`](res
 Done before the midterm: KV-of-text (send state vs recompute), online bandwidth estimation, striping over
 several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
-Everything below is built and tested off AWS (PRs #9–#14) and waits on the final runs:
-[`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order) lists them in order (~9 h, ~$10),
-including KV-of-text end to end (real reasoning handed off as tokens vs as its cache; the midterm timed synthetic tokens).
+Everything below is built and tested off AWS and waits on the final session, a fresh one in which every result of the
+final report is measured again (none comes from the midterm's files): [`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order)
+lists it in order (~22 h over two days, ~$23). Beyond the items below it covers: GSM8K on 200 new items (101-300) with
+every format and the causal controls in one pass; KV-of-text end to end (the midterm timed synthetic tokens);
+multi-passage QA (HotpotQA, the report's "pulling evidence from several sources") and a second model (Qwen3-4B) on
+documents; and escalation on the receiver's own output (an unboxed GSM8K answer, low answer confidence on documents),
+the report's "consider answer quality and latency". Future work: summarization, more than two GPUs, and the split
+hand-off (the receiver re-prefills a prefix while the rest of the cache streams in; modeled 4-20% faster end to end
+near the break-even, where the either-or choice gains ~1%).
 
 1. **Long-document QA, full run** (Dhruv). All 149 documents, the low-copy transport with stripes, and links
    whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.

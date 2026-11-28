@@ -10,11 +10,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 
-from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, gpu_short, handoff_s, short, style_axes
+from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, gpu_short, handoff_s, section, short, style_axes
 from kvnet.constants import DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
 
 
+@section
 def summary_table(md, by, fmts, items):
     """Per-format summary: accuracy (95% CI), payload and every compute part (medians)."""
     md.append("## Per-format summary (medians)\n\n| format | acc (95% CI) | payload | sender gen | encode | decode | judger | compute total |\n|---|---|---|---|---|---|---|---|")
@@ -27,6 +28,7 @@ def summary_table(md, by, fmts, items):
                   f"{m('t_encode') * 1e3:.0f} ms | {m('t_decode') * 1e3:.0f} ms | {m('t_recv_gen'):.1f} s | {st.median(map(compute_s, rs)):.1f} s |")  # fmt: skip
 
 
+@section
 def link_table(md, link):
     """The measured link model per netem setting: latency term and goodput."""
     md.append("\n## Measured link (tc netem, a->b)\n\n| set bw | rtt | latency term | goodput |\n|---|---|---|---|")
@@ -34,6 +36,7 @@ def link_table(md, link):
         md.append(f"| {'unshaped' if bw == 0 else f'{bw:g} Mbps'} | {rtt:g} ms | {a * 1e3:.1f} ms | {link.goodput_mbps(bw, rtt):.0f} Mbps |")
 
 
+@section
 def crossover_table(md, by, fmts, items):
     """Crossover vs text on an ideal link: KV format f beats text when 8 (B_f - B_text) / bw < C_text - C_f."""
     prof_all = Profile([by[(f, i)] for f in fmts for i in items])
@@ -49,6 +52,7 @@ def crossover_table(md, by, fmts, items):
         md.append(f"| {f} | {b / 1e6:.2f} MB | {saved:.1f} s | {bw_star:.1f} Mbps |")
 
 
+@section
 def latency_figure(out, by, fmts, items, link, bws, rtts):
     """fig1: mean end-to-end time vs bandwidth per format, one figure per RTT."""
     for rtt in rtts:
@@ -67,6 +71,7 @@ def latency_figure(out, by, fmts, items, link, bws, rtts):
         plt.close(fig)
 
 
+@section
 def accuracy_figure(out, by, fmts, items):
     """fig2: accuracy (95% CI) vs median message size."""
     fig, ax = plt.subplots(figsize=(7.5, 4.2), dpi=200)
@@ -86,6 +91,7 @@ def accuracy_figure(out, by, fmts, items):
     plt.close(fig)
 
 
+@section
 def breakdown_figure(out, by, fmts, items, link, bws, rtts):
     """fig3: where each format's time goes at one bandwidth (100 Mbps when measured)."""
     bw0 = 100 if 100 in bws else bws[len(bws) // 2]
@@ -111,6 +117,7 @@ def breakdown_figure(out, by, fmts, items, link, bws, rtts):
     plt.close(fig)
 
 
+@section
 def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_tol):
     """Controller replay (fig4): profile fit on even item ids, evaluated on odd ones, against fixed formats, the oracle
     and (with --jev) Jev and random routing of the same number of items. Returns the profile (the live section re-checks
@@ -214,6 +221,7 @@ def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, s
     return len(routed), acc_j, t_j, accs, ts, sum(a >= acc_j for a in accs) / n_draws, sum(x <= t_j for x in ts) / n_draws
 
 
+@section
 def spot_section(md, by, link, spot_paths):
     """Spot check: measured e2e (real runs under netem) vs compute pass + link model for the same items."""
     spot = [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0]
@@ -236,6 +244,7 @@ def spot_section(md, by, link, spot_paths):
                       "(KV-of-text shows them measured across machines).")  # fmt: skip
 
 
+@section
 def kv_of_text(md, out, by, chain, link, rtts, spot_paths=()):
     """One sender generation handed off as token ids (Judger re-prefills) or as its KV cache: the pure
     send-state vs recompute trade-off. Medians (robust to each machine's warmup item). With spot-check rows of the
@@ -329,6 +338,7 @@ def kv_of_text_measured(md, spot, chain):
                       f"{med('t_recv_prefill'):.0f} ms | {hand[f] * 1e3:.0f} ms | {hand['chain_text'] / hand[f]:.2f}x | {same:.2f} |")  # fmt: skip
 
 
+@section
 def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):
     """Transport (encode + transfer + decode) against end-to-end time per format: compute pass + bwpass link model,
     the composition validated by the spot check. Share = mean transport / mean e2e over the items."""
@@ -348,6 +358,7 @@ def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):
         md.append(f"| {f} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | {' | '.join(cells)} |")
 
 
+@section
 def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_path=None):
     """Live runs of the cost controller (kvnet.agent --policy cost) against the replay of the same items: realized vs
     replay-predicted e2e for the formats it picked, agreement with the choice a known link gives, the best fixed
@@ -410,6 +421,7 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
                   f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
 
 
+@section
 def accuracy_audit(md, by, fmts, items):
     """With the whole cache the Judger often finishes reasoning, then answers in the Critic's 'Original Plan: /
     Feedback:' template (that prompt is in the cache) instead of \\boxed{}. Unboxed answers are graded by their
@@ -434,6 +446,7 @@ def boxed(r):
     return "\\boxed{" in r["answer"]
 
 
+@section
 def escalation_section(md, out, by, fmts, items, link, bws, rtt, prof=None, acc_tol=0.2, n_draws=2000, seed=0):
     """Answer quality and latency, per message, from the Judger's own output: send a compressed cache first; if its
     answer has no \\boxed{}, hand the question off again as written reasoning (text: the sender writes, the Judger
@@ -519,6 +532,7 @@ def quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, pr
     plt.close(fig)
 
 
+@section
 def across_models_section(md, primary, extra):
     """GSM8K across models (--compute plus --compute_extra, e.g. Qwen3-8B's pass on the L40S pair): per model, each
     format's accuracy (95% Wilson), payload and boxed share on the items every format finished, then escalation on an

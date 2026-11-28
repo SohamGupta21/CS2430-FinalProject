@@ -9,7 +9,7 @@ t_xfer is measured exactly like kvnet.agent (send -> ack), so it drops into the 
 import argparse
 import json
 
-from kvnet import transport
+from kvnet import records, transport
 
 SIZES = (2_000, 500_000, 2_000_000, 8_000_000, 32_000_000, 64_000_000, 128_000_000)  # text msg .. 2x kv_full
 REPS = 3
@@ -35,7 +35,7 @@ def main():
                         transport.recv(conn)
                 except ConnectionError:
                     pass
-    with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
+    with transport.connect(args.host, args.port) as sock, records.open_append(args.out) as f:
         transport.send(sock, {}, bytes(1_000_000))  # warm the connection (TCP slow start) once
         for size in SIZES:
             payload = bytes(size)

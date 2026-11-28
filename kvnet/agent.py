@@ -50,7 +50,7 @@ from pathlib import Path
 
 import torch
 
-from kvnet import codec, fastkv, lm, longqa, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
+from kvnet import codec, fastkv, lm, longqa, records, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
 from kvnet import controller as ctl
 from data import load_gsm8k
 from methods import default_agents
@@ -453,7 +453,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
     if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
-        return {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "fmt": fmt, "oom": True, "error": reply.get("error"),
+        return {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3), "fmt": fmt, "oom": True, "error": reply.get("error"),
                 "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path,
                 "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer, "controller": decision,
                 **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}),
@@ -469,7 +469,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         grade = {"correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"]}
     t_decide = decision["t_decide"] if decision else 0.0
     return {
-        "item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
+        "item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3), "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path, "stripes": stripes,
         "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
@@ -567,7 +567,7 @@ def main():
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     done = set()  # resume: skip (fmt, item) pairs already in --out; ("cost", item) for controller runs
     if Path(args.out).exists():
-        done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in map(json.loads, open(args.out))}
+        done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in records.read(args.out)}
     controller = None
     if args.policy == "cost":
         profile, link_model, meta = ctl.load_profile(args.profile)
@@ -604,7 +604,7 @@ def main():
         if len(pos) < total:
             print(f"--schedule: {total} messages, only {len(pos)} items (raise --max_samples); the last segment runs short")
         items = [(i, it) for i, it in items if pos.get(i, -1) < total]
-    with transport.connect(args.host, args.port) as sock, open(args.out, "a") as f:
+    with transport.connect(args.host, args.port) as sock, records.open_append(args.out) as f:
         wire = Wire(sock, args)
         cond = Conditions(args.schedule, args, wire) if args.schedule else None
         if cond:  # the first segment's conditions before anything is measured, the connect probe included

@@ -112,6 +112,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `gpu_load.py` | GPU stressor for receiver-load runs (another Judger request in a loop) |
 | `jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `dynsim.py` | the controller under changing link and receiver load, simulated on measured long-document hand-offs |
+| `verify.py`, `records.py` | check pulled results before analysis; JSONL reading and appending that survive a run killed mid-write |
 | `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, long documents) |
 | `test_*.py` | self-checks; `scripts/selftest.sh` runs them all |
 

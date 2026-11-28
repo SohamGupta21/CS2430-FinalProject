@@ -28,7 +28,7 @@ from pathlib import Path
 
 from kvnet import dynsim
 from kvnet.analyze import causal, gsm8k, handoff, longqa
-from kvnet.analyze.common import CHAIN_STYLE, STYLE
+from kvnet.analyze.common import CHAIN_STYLE, FAILED, STYLE
 from kvnet.controller import LinkModel, load_jsonl
 
 
@@ -112,8 +112,12 @@ def main():
 
     longqa.sections(md, out, args)
 
+    if FAILED:
+        md.append(f"\n## Sections that failed\n\n{', '.join(FAILED)}: see the notes above and the tracebacks on stderr.")
     (out / "summary.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
+    if FAILED:
+        raise SystemExit(f"{len(FAILED)} section(s) failed: {', '.join(FAILED)} (every other section was written)")
 
 
 if __name__ == "__main__":

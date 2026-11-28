@@ -38,7 +38,7 @@ import torch
 import transformers
 from transformers import DynamicCache
 
-from kvnet import agent, codec, fastkv, transport
+from kvnet import agent, codec, fastkv, records, transport
 
 VOCAB = 150_000  # below Qwen3's special-token ids
 Q8 = codec.QUANT["kv_int8"]
@@ -261,7 +261,7 @@ def main():
             "torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
             "commit": git_commit(), **({"load": args.load} if args.load else {})}  # fmt: skip
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    with open(args.out, "a") as f:
+    with records.open_append(args.out) as f:
         (run_local if args.role == "local" else run_source)(model, args, torch.Generator().manual_seed(margs.seed), meta, f)
 
 

@@ -88,9 +88,30 @@ need_profile() {  # the other pairs run the controller with the T4 pair's profil
 
 steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4 or l40s)" >&2; return 1; }; }
 
+manifest() {  # what this start ran on: one JSON line per start in results/session_<plan>_manifest.jsonl (pulled with the rest)
+  local tok itype
+  tok=$(curl -s -m 2 -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null)
+  itype=$(curl -s -m 2 -H "X-aws-ec2-metadata-token: $tok" http://169.254.169.254/latest/meta-data/instance-type 2>/dev/null)
+  $UV run python - "$1" "$itype" >> "results/session_$1_manifest.jsonl" <<'PY'
+import json, platform, subprocess, sys, time
+import torch, transformers
+def sh(c):
+    try:
+        return subprocess.run(c, shell=True, capture_output=True, text=True, timeout=30).stdout.strip() or None
+    except Exception:
+        return None
+print(json.dumps({"plan": sys.argv[1], "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "instance_type": sys.argv[2] or None,
+                  "host": platform.node(), "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh("git status --porcelain")),
+                  "gpu": sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"),
+                  "torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
+                  "python": platform.python_version()}))
+PY
+}
+
 run() {  # run PLAN: every step not yet done, in order; stop at the first failure
   local plan=$1 done_file=results/session_$1.done id cmd
   touch "$done_file"
+  manifest "$plan" || echo "warning: could not write the session manifest"
   while IFS='|' read -r id cmd; do
     [[ -z $id ]] && continue
     if grep -qx "$id" "$done_file"; then echo "== $id: done before, skipped"; continue; fi

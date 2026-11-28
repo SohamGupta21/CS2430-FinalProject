@@ -17,7 +17,7 @@ from pathlib import Path
 
 import torch
 
-from kvnet import agent
+from kvnet import agent, records
 
 VOCAB = 150_000  # below Qwen3's special-token ids
 
@@ -35,7 +35,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # pkill: leave through the `with`, file closed
     ids = torch.randint(0, VOCAB, (1, args.prompt_tokens), generator=torch.Generator().manual_seed(margs.seed)).to(dev)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    with open(args.out, "a") as f, torch.no_grad():
+    with records.open_append(args.out) as f, torch.no_grad():
         t_last, done = time.time(), 0
         while True:
             model.model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=args.decode_tokens,

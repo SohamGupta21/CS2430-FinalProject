@@ -50,6 +50,7 @@ from pathlib import Path
 
 import numpy as np
 
+from kvnet import records
 from kvnet.constants import LONGQA_BUCKETS
 
 # a by-length profile's time parts (seconds). sender_gen apart from encode: formats that share one sender generation
@@ -373,7 +374,7 @@ def file_sha256(path):
 
 
 def load_jsonl(*paths):
-    return [json.loads(line) for p in paths for line in open(p)]
+    return records.read(*paths)  # a truncated row is skipped with a warning, not fatal
 
 
 def main():

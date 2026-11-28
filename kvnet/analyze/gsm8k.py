@@ -1,6 +1,6 @@
 """GSM8K sections: per-format summary, link model, crossover, latency/accuracy/breakdown figures (fig1-3),
 the controller replay (fig4) and Jev, the spot check, KV-of-text (fig5), the accuracy audit, the network's
-share of each format's time, and the controller live."""
+share of each format's time, the controller live, and escalation on an unboxed answer (fig15a: quality vs latency)."""
 
 import random
 import re
@@ -425,3 +425,95 @@ def accuracy_audit(md, by, fmts, items):
         md.append(f"| {f} | {st.mean(r['correct'] for r in rs):.2f} | {len(boxed) / len(rs):.2f} | "
                   f"{acc(boxed)} | {acc(unboxed)} | "
                   f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |")  # fmt: skip
+
+
+ESCALATE_FROM = ("kv_topk", "kv_latent_only")  # compressed caches; their unboxed answers flag likely errors (midterm data)
+
+
+def boxed(r):
+    return "\\boxed{" in r["answer"]
+
+
+def escalation_section(md, out, by, fmts, items, link, bws, rtt, prof=None, acc_tol=0.2, n_draws=2000, seed=0):
+    """Answer quality and latency, per message, from the Judger's own output: send a compressed cache first; if its
+    answer has no \\boxed{}, hand the question off again as written reasoning (text: the sender writes, the Judger
+    re-reads). No fitted parameters, so every item counts. Per bandwidth: accuracy (95% Wilson), mean e2e (the first
+    hand-off, plus the whole text message when escalated), share escalated; against always-text, always-first and
+    random escalation of the same number of items (n_draws draws). fig15a: quality vs latency of every policy on the
+    held-out (odd) items at one bandwidth, next to the controller (cost@acc_tol, profile fit on even items)."""
+    firsts = [f for f in ESCALATE_FROM if f in fmts]
+    if "text" not in fmts or not firsts:
+        return
+    e2e = lambda f, i, bw: compute_s(by[(f, i)]) + link.t(by[(f, i)]["payload_bytes"], bw, rtt)  # noqa: E731
+    md.append(f"\n## Escalate on an unboxed answer: answer quality and latency (all {len(items)} items, RTT {rtt:g} ms)\n\n"
+              "Send a compressed cache; if the Judger's answer has no \\\\boxed{}, hand the question off again as written reasoning "
+              "(the sender writes, the Judger re-reads), paying for both. The rule has no fitted parameters. How informative the "
+              "signal is:\n\n| first format | boxed share | accuracy when boxed (95% CI) | accuracy when unboxed (95% CI) |\n|---|---|---|---|")  # fmt: skip
+    for f in firsts:
+        rs = [by[(f, i)] for i in items]
+        b, u = [r["correct"] for r in rs if boxed(r)], [r["correct"] for r in rs if not boxed(r)]
+        cell = lambda xs: "-" if not xs else f"{st.mean(xs):.2f} ({max(0.0, ci95(sum(xs), len(xs))[0]):.2f}-{ci95(sum(xs), len(xs))[1]:.2f}), n={len(xs)}"  # noqa: E731
+        md.append(f"| {f} | {len(b) / len(rs):.2f} | {cell(b)} | {cell(u)} |")
+    md.append(f"\nPer bandwidth (random = escalating as many items at random, {n_draws} draws: mean accuracy and 5-95% range; "
+              "P = share of random draws at least as accurate):\n\n"
+              "| bw | policy | accuracy (95% CI) | mean e2e | escalated | random escalation: accuracy | P |\n|---|---|---|---|---|---|---|")  # fmt: skip
+    show = [b for b in bws if b in (10, 100, 1000)] or bws
+    rng = random.Random(seed)
+    for bw in show:
+        rows = [("always text", {i: "text" for i in items}, None)]
+        for f in firsts:
+            esc = {i for i in items if not boxed(by[(f, i)])}
+            rows.append((f"always {f}", {i: f for i in items}, None))
+            rows.append((f"{f}, unboxed -> text", {i: f for i in items}, esc))
+        for name, first, esc in rows:
+            esc = esc or set()
+            acc = [by[("text" if i in esc else first[i], i)]["correct"] for i in items]
+            t = st.mean(e2e(first[i], i, bw) + (e2e("text", i, bw) if i in esc else 0) for i in items)
+            lo, hi = ci95(sum(acc), len(acc))
+            rand = p = "-"
+            if esc:
+                f = first[items[0]]
+                draws = sorted(st.mean(by[("text" if i in pick else f, i)]["correct"] for i in items)
+                               for pick in (set(rng.sample(items, len(esc))) for _ in range(n_draws)))  # fmt: skip
+                rand = f"{st.mean(draws):.2f} ({draws[n_draws // 20]:.2f}-{draws[-n_draws // 20 - 1]:.2f})"
+                p = f"{sum(d >= st.mean(acc) for d in draws) / n_draws:.3f}"
+            md.append(f"| {bw:g} | {name} | {st.mean(acc):.2f} ({lo:.2f}-{hi:.2f}) | {t:.1f} s | {len(esc) / len(items):.0%} | {rand} | {p} |")
+    quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, prof, acc_tol)
+
+
+def quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, prof, acc_tol, n_boot=1000, seed=0):
+    """fig15a: accuracy (95% Wilson) vs mean end-to-end time (95% bootstrap over items) of every policy on the held-out
+    (odd) items at one bandwidth: the fixed formats, escalation, the controller (cost@acc_tol), the oracle."""
+    test = [i for i in items if i % 2 == 1]
+    bw = 100 if 100 in bws else bws[len(bws) // 2]
+    pol = {f: ({i: f for i in test}, set()) for f in fmts}
+    for f in firsts:
+        pol[f"{f} -> text if unboxed"] = ({i: f for i in test}, {i for i in test if not boxed(by[(f, i)])})
+    if prof is not None:
+        pol[f"controller (cost@{acc_tol:g})"] = ({i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, acc_tol) for i in test}, set())
+    pol["oracle"] = ({i: min([f for f in fmts if by[(f, i)]["correct"]] or fmts, key=lambda f: e2e(f, i, bw)) for i in test}, set())
+    rng = random.Random(seed)
+    fig, ax = plt.subplots(figsize=(7.5, 4.6), dpi=200)
+    labels = {}  # (t, acc) -> names: policies that pick the same formats land on one point and share a label
+    for name, (first, esc) in pol.items():
+        ts = [e2e(first[i], i, bw) + (e2e("text", i, bw) if i in esc else 0) for i in test]
+        acc = [by[("text" if i in esc else first[i], i)]["correct"] for i in test]
+        boots = sorted(st.mean(rng.choices(ts, k=len(ts))) for _ in range(n_boot))
+        lo, hi = ci95(sum(acc), len(acc))
+        a, t = st.mean(acc), st.mean(ts)
+        base = name.split(" ")[0]
+        col, mk = (STYLE[base][0], STYLE[base][1]) if base in STYLE else (STYLE["cost"][0], "*") if name.startswith("controller") else (INK2, "o")
+        if "unboxed" in name:
+            mk = "X"
+        ax.errorbar([t], [a], xerr=[[t - boots[n_boot // 40]], [boots[-n_boot // 40 - 1] - t]], yerr=[[a - lo], [hi - a]],
+                    color=col, marker=mk, markersize=8 if mk in "*X" else 6, capsize=2, linewidth=1.2, linestyle="none",
+                    markerfacecolor="white" if name == "oracle" else col)  # fmt: skip
+        label = STYLE[name][2] if name in STYLE else f"{STYLE[base][2]} → text if unboxed" if "unboxed" in name else name
+        labels.setdefault((round(t, 3), round(a, 4)), []).append(label)
+    for (t, a), names in labels.items():
+        ax.annotate(" = ".join(names), (t, a), xytext=(6, 4), textcoords="offset points", fontsize=7, color=INK2)
+    style_axes(ax, f"Answer quality vs latency per policy, held-out items ({bw:g} Mbps, RTT {rtt:g} ms)",
+               "mean end-to-end time (s; 95% bootstrap)", "accuracy (95% Wilson)")  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "fig15a_quality_latency_gsm8k.png")
+    plt.close(fig)

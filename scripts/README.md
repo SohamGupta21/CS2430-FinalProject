@@ -38,6 +38,6 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 
 | script | where | what |
 |---|---|---|
-| `longqa_full.sh` | laptop | long-document QA, all 149 documents: every format unshaped, then text vs KV at links around the break-even, optionally next to GPU load |
+| `longqa_full.sh` | laptop | long-document QA, all 149 documents: every format unshaped, then text vs KV at links around the break-even, optionally next to GPU load; `SUBSET=hotpotqa_e` for multi-passage QA |
 | `longqa_controller.sh` | laptop | the controller live on held-out long documents, per link, receiver alone and loaded |
 | `longqa_dynamic.sh` | laptop | the controller live while the link and receiver load change between messages |

@@ -99,7 +99,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `transport.py` | length-prefixed TCP frames with ack-based timing (the original path, `--transport codec`) |
 | `fastkv.py` | low-copy KV hand-off, the default transport: pinned buffers, optional multi-stream TCP, pipelined on CUDA |
 | `controller.py` | cost-model controller: profile fit (`python -m kvnet.controller fit`), link and receiver-load estimates, the per-message choice |
-| `longqa.py` | long-document QA workload (LongBench-E multifieldqa_en): loader, prompts, F1/EM |
+| `longqa.py` | long-document QA workload (LongBench-E: single-document MultiFieldQA, multi-passage HotpotQA / 2WikiMQA): loader, prompts, F1/EM, answer confidence |
 | `lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
 | `constants.py` | names shared by the torch modules and the torch-free ones (drop formats, document-length buckets) |
 

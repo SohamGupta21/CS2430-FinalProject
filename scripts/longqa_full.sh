@@ -12,6 +12,8 @@
 #                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
 #                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
 #   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
+#        SUBSET=multifieldqa_en_e (the LongBench-E set; multi-passage QA, final runs:
+#          SUBSET=hotpotqa_e TAG=hotpot N=100 STEPS="all links" scripts/longqa_full.sh "4000")
 # Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
 # the exit trap has already reset (rows labeled with the wrong bandwidth). Rerun the same command to continue.
 # -> results/${TAG}_bw<bw>.jsonl (+ ${TAG}_bw<LOAD_BW>_prefill-loop.jsonl, ${TAG}_stress.jsonl on b), then:
@@ -24,6 +26,7 @@ LOAD_BW=${LOAD_BW:-4000} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
+SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
 AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
 NBW=$(echo $BWS | wc -w | tr -d ' ')
@@ -60,7 +63,7 @@ run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
   $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
-  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
+  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
     || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
 }
 

@@ -535,7 +535,17 @@ def longqa_live_section(md, live, fixed):
 
 def sections(md, out, args):
     """Every long-document section, from --longqa, --longqa_live and --longqa_dynamic (see __main__)."""
-    lq_all = [r for r in load_jsonl(*args.longqa) if r["item_id"] > 0]
+    oom = {}  # rows the receiver could not process (out of GPU memory): counted, then left out of every section
+
+    def rows(paths):
+        rs = [r for r in load_jsonl(*paths) if r["item_id"] > 0]
+        for r in rs:
+            if r.get("oom"):
+                key = (r["fmt"], r.get("bw_mbps"), r.get("load") or "none")
+                oom.setdefault(key, []).append(r.get("doc_tokens"))
+        return [r for r in rs if not r.get("oom")]
+
+    lq_all = rows(args.longqa)
     if len(models := sorted({r["model"] for r in lq_all})) > 1:
         raise SystemExit(f"--longqa mixes models {models}: analyze one model per run (its own --out)")
     lq = [r for r in lq_all if not r.get("load")]  # rows next to kvnet.gpu_load get their own section
@@ -546,6 +556,12 @@ def sections(md, out, args):
     if any(r.get("load") for r in lq_all):
         longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
     if args.longqa_live:
-        longqa_live_section(md, load_jsonl(*args.longqa_live), lq_all)
+        longqa_live_section(md, rows(args.longqa_live), lq_all)
     if args.longqa_dynamic:
-        longqa_dynamic_live_section(md, out, load_jsonl(*args.longqa_dynamic))
+        longqa_dynamic_live_section(md, out, rows(args.longqa_dynamic))
+    if oom:
+        md.append("\n## Long documents the receiver could not process (out of GPU memory)\n\nLeft out of every long-document "
+                  "section above.\n\n| format | link | receiver load | documents | their lengths (tokens) |\n|---|---|---|---|---|")  # fmt: skip
+        for (f, bw, load), ns in sorted(oom.items(), key=lambda kv: (str(kv[0][1]), kv[0][2], kv[0][0])):
+            name = "unlabeled" if bw is None else ("unshaped" if bw == 0 else f"{bw:g} Mbps")
+            md.append(f"| {f} | {name} | {load} | {len(ns)} | {', '.join(str(n) for n in sorted(x for x in ns if x))} |")

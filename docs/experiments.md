@@ -153,6 +153,11 @@ About 6.5 h of both machines, ~$7. Each step is resumable and prints its plan fi
 | 8 | size-matched causal controls | `STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh` | 87 | |
 | 9 | pull; check the committed midterm files did not change; analyze into `results/final/`; stop the hosts | `scripts/aws.sh pull && git status results/aws` (only new files), `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 | all |
 
+Steps 4, 6 and 7 run synchronously over ssh on purpose (a dropped connection stops the sender instead of leaving it
+running on a link the exit trap has reset), so keep the laptop awake and online: on macOS, prefix them with
+`caffeinate -i`. If one does stop, rerun the same command; finished documents are skipped. Under GPU load, a document
+the receiver cannot fit is recorded as `oom` and skipped rather than stopping the run (analyze lists them).
+
 Step 8 needs only the GPUs, not the link, so it can run while you analyze 4-7. Optional, not counted above: KV-of-text
 end to end (~1.5 h, GPUs only; commands at the end of section 3), which replaces the midterm's synthetic-token timing
 with real reasoning shipped both ways.
@@ -208,6 +213,7 @@ Each experiment writes **one JSON line per question** (sender side):
 | `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
 | `bw_mbps`, `rtt_ms`, `load` | link and receiver-load labels when run under `netem` / next to `kvnet.gpu_load` |
 | `segment`, `schedule` | `--schedule` runs only: which segment of the schedule the message ran in |
+| `oom`, `error` | the receiver ran out of GPU memory on this message: the row keeps what was sent (`payload_bytes`, `t_xfer`), not an answer or receiver times; analyze lists such rows and leaves them out, and a rerun does not retry them |
 | `controller`, `t_decide` | `--policy cost` only: its choice, predictions and link/load estimates; its decision time (counted in `t_e2e`) |
 
 `kvnet.handoff_bench` rows (one per context length and repetition) and iperf3 `-J` files have their own

@@ -393,7 +393,7 @@ def main():
     # one pass = one argument, its comma-joined files pooled (e.g. the two hosts' halves of one causal pass)
     loaded = {arg: [r for path in arg.split(",") for r in load_jsonl(path)] for arg in args.compute}
     fold = record_folds([r for rs in loaded.values() for r in rs])  # GSM8K: item parity, as before
-    keep = lambda r: r["item_id"] > 0 and (args.train == "all" or fold[r["item_id"]] == 0)  # noqa: E731
+    keep = lambda r: r["item_id"] > 0 and not r.get("oom") and (args.train == "all" or fold[r["item_id"]] == 0)  # noqa: E731
     by_pass = {arg: [r for r in rs if keep(r)] for arg, rs in loaded.items()}
     source = {}  # format -> the one pass it is fit from
     for arg in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:

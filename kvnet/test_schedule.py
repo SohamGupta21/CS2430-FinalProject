@@ -1,14 +1,18 @@
-"""Self-check for kvnet.agent's --schedule plumbing (no model, no GPU; ~5 s of imports).
-Run: uv run python -m kvnet.test_schedule"""
+"""Self-check for kvnet.agent's plumbing that needs no model or GPU (~5 s of imports): --schedule, and a receiver that
+runs out of GPU memory. Run: uv run python -m kvnet.test_schedule"""
 
 import json
 import os
+import socket
 import stat
 import tempfile
+import threading
 from argparse import Namespace
 from pathlib import Path
 
-from kvnet import agent
+import torch
+
+from kvnet import agent, codec, longqa, transport
 
 
 class FakeWire:  # records control frames; the receiver always agrees
@@ -57,6 +61,70 @@ def test_stressor_refuses():
     r = s.set("none")
     assert r["ok"] and r["load"] == "none" and s.proc is None
     json.dumps(r)  # the reply goes over the wire as JSON
+
+
+class FakeTokenizer:
+    def __call__(self, text, add_special_tokens=False):
+        return Namespace(input_ids=text.split())
+
+
+def test_receiver_oom():
+    """serve() on loopback: the first message runs out of GPU memory while re-prefilling, the second does not. The
+    receiver answers both and keeps the connection; the first reply says oom, with no timings."""
+    calls = []
+
+    def prefill(model, ids):
+        calls.append(ids.shape[-1])
+        if len(calls) == 1:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory. Tried to allocate 1.80 GiB")
+        return "cache"
+
+    real_prefill, real_solve = agent.prefill, longqa.solve
+    agent.prefill, longqa.solve = prefill, lambda model, question, msg, n: "the answer"
+    try:
+        srv = transport.listen(0)
+        model = Namespace(device=torch.device("cpu"), tokenizer=FakeTokenizer())
+        args = Namespace(pipeline="off", allow_load_control=False, stress_out=os.devnull)
+        t = threading.Thread(target=agent.serve, args=(model, args, srv), daemon=True)
+        t.start()
+        sock = transport.connect("127.0.0.1", srv.getsockname()[1])
+        replies = []
+        for n in (16000, 1000):
+            header, payload, _ = codec.encode(torch.arange(n).view(1, -1), "doc_text")
+            transport.send(sock, header | {"task": "longqa", "question": "q?"}, payload)
+            replies.append(transport.recv(sock)[0])
+        sock.close()
+        t.join(5)
+    finally:
+        agent.prefill, longqa.solve = real_prefill, real_solve
+    assert replies[0]["oom"] and "out of memory" in replies[0]["error"] and "t_recv_gen" not in replies[0], replies[0]
+    assert not replies[1].get("oom") and replies[1]["answer"] == "the answer" and replies[1]["t_recv_gen"] >= 0, replies[1]
+    assert calls == [16000, 1000] and not t.is_alive()
+
+
+def test_sender_oom_row():
+    """send_one turns an oom reply into a row marked oom: what was sent and how long it took, no answer or receiver
+    times (analyze, controller fit and dynsim drop such rows; the agent's resume counts them as done)."""
+    a, b = socket.socketpair()
+
+    class Wire:
+        sock = a
+
+        def send(self, msg, fmt, extra, lens, seed):
+            return {"fmt": fmt, "shape": [2, 8, 1200, 128]}, 123_000_000, 0.01, 0.2, ("fast", 8, False)
+
+    replier = threading.Thread(target=transport.send, args=(b, {"oom": True, "error": "CUDA out of memory"}, b""))
+    replier.start()
+    args = Namespace(task="longqa", model_name="m", bw_mbps=4000.0, rtt_ms=2.0, answer_tokens=64, load_label="prefill-loop",
+                     seed=42, latent_steps=10)  # fmt: skip
+    item = {"question": "q?", "answers": ["x"], "doc_tokens": 1200, "lb_id": "id1"}
+    rec = agent.send_one(None, args, Wire(), 7, item, "doc_kv", (torch.zeros(1, 1200), "cache"), 1.5)
+    replier.join(5)
+    a.close(), b.close()
+    assert rec["oom"] and rec["item_id"] == 7 and rec["fmt"] == "doc_kv" and rec["doc_tokens"] == 1200, rec
+    assert rec["payload_bytes"] == 123_000_000 and rec["t_xfer"] == 0.2 and rec["load"] == "prefill-loop", rec
+    assert "t_e2e" not in rec and "f1" not in rec and "answer" not in rec, rec
+    json.dumps(rec)
 
 
 if __name__ == "__main__":

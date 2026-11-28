@@ -311,24 +311,30 @@ def serve(model, args, srv):
                 if header.get("fmt") == "control":
                     transport.send(conn, stressor.set(header.get("load", "none")), b"")
                     continue
-                if header["fmt"] == "kv_fast":
-                    msg, t_decode = fastkv.unpack(header, payload, model.device)
-                else:
-                    msg, t_decode = codec.decode(header, payload, model.device)
-                t0 = time.perf_counter()
-                if header.get("wire_fmt", header["fmt"]) in codec.IDS:  # chain_text, doc_text: rebuild the cache
-                    msg = prefill(model, msg)
+                pipelined = isinstance(payload, fastkv.Upload)
+                try:
+                    if header["fmt"] == "kv_fast":
+                        msg, t_decode = fastkv.unpack(header, payload, model.device)
+                    else:
+                        msg, t_decode = codec.decode(header, payload, model.device)
+                    t0 = time.perf_counter()
+                    if header.get("wire_fmt", header["fmt"]) in codec.IDS:  # chain_text, doc_text: rebuild the cache
+                        msg = prefill(model, msg)
+                        sync(model.device)
+                    t_prefill = time.perf_counter() - t0
+                    if header.get("task") == "longqa":
+                        answer = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64))
+                    else:
+                        answer = judge(model, args, header["question"], msg)
                     sync(model.device)
-                t_prefill = time.perf_counter() - t0
-                if header.get("task") == "longqa":
-                    answer = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64))
-                else:
-                    answer = judge(model, args, header["question"], msg)
-                sync(model.device)
-                t_recv_gen = time.perf_counter() - t0
-                reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
-                         "pipelined": isinstance(payload, fastkv.Upload),
-                         "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids)}  # fmt: skip
+                    t_recv_gen = time.perf_counter() - t0
+                    reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
+                             "pipelined": pipelined,
+                             "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids)}  # fmt: skip
+                except torch.cuda.OutOfMemoryError as e:  # e.g. a 16k-token document next to kvnet.gpu_load on a T4:
+                    msg = payload = None  # the message is lost, not the run; the sender records it and moves on
+                    torch.cuda.empty_cache()
+                    reply = {"oom": True, "error": str(e).split("\n")[0][:200], "pipelined": pipelined}
                 transport.send(conn, reply, b"")
         finally:
             stripes.close()
@@ -419,7 +425,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
                     rec.pop("load", None)  # the segment's load replaces --load_label
                     rec |= cond
                 if controller is not None:
-                    controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first else rec)
+                    controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first or rec.get("oom") else rec)
                 first = False
                 yield rec
 
@@ -441,6 +447,12 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
                 **({"drop_seed": seed} if fmt.removesuffix("+zstd") in codec.RANDOM_DROP else {})}  # fmt: skip
     header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
+    if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
+        return {"item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "oom": True, "error": reply.get("error"),
+                "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path,
+                "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer, "controller": decision,
+                **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"]} if args.task == "longqa" else {}),
+                **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
     if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
         f1, em = longqa.score(reply["answer"], item["answers"])
         n_ctx = header["shape"][-2] if "shape" in header else n_ctx
@@ -590,6 +602,9 @@ def main():
             f.write(json.dumps(rec) + "\n")
             f.flush()
             picked = f" (cost, n_ctx pred {rec['controller']['n_ctx_pred']})" if rec["controller"] else ""
+            if rec.get("oom"):
+                print(f"item {rec['item_id']} {rec['fmt']}{picked}: receiver out of GPU memory, recorded as oom ({rec['error']})")
+                continue
             print(f"item {rec['item_id']} {rec['fmt']}{picked} {rec['payload_bytes'] / 1e6:.1f} MB  "
                   f"e2e {rec['t_e2e']:.1f}s (xfer {rec['t_xfer'] * 1000:.0f} ms)  correct={rec['correct']}")  # fmt: skip
         wire.close()

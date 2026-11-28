@@ -1,7 +1,8 @@
 """Long-document QA (kvnet.agent --task longqa): by length bucket and link (fig10), the controller replayed
-on it, simulated under changing link and load (kvnet.dynsim, fig13), receiver load, the controller live,
-and live under changing link and load (fig14)."""
+on it, escalation on low receiver confidence (fig15b), simulated under changing link and load (kvnet.dynsim, fig13),
+receiver load, the controller live, and live under changing link and load (fig14)."""
 
+import random
 import statistics as st
 from itertools import groupby
 from pathlib import Path
@@ -575,6 +576,7 @@ def sections(md, out, args):
     if lq:
         longqa_section(md, out, lq, args.f1_tol)
         longqa_controller_section(md, lq, args.lq_gbps, args.lq_loads)
+        escalation_docs_section(md, out, lq)
         longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
     if any(r.get("load") for r in lq_all):
         longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
@@ -590,6 +592,7 @@ def sections(md, out, args):
             label = f"{subset.split('_')[0]}_{short(model).lower().replace('qwen3-', '')}"  # e.g. hotpotqa_1.7b
             longqa_section(md, out, rs, args.f1_tol, label)
             longqa_controller_section(md, rs, args.lq_gbps, args.lq_loads, label=label, foreign=primary)
+            escalation_docs_section(md, out, rs, label)
     if args.longqa_live:
         longqa_live_section(md, rows(args.longqa_live), lq_all)
     if args.longqa_dynamic:
@@ -600,3 +603,86 @@ def sections(md, out, args):
         for (f, bw, load), ns in sorted(oom.items(), key=lambda kv: (str(kv[0][1]), kv[0][2], kv[0][0])):
             name = "unlabeled" if bw is None else ("unshaped" if bw == 0 else f"{bw:g} Mbps")
             md.append(f"| {f} | {name} | {load} | {len(ns)} | {', '.join(str(n) for n in sorted(x for x in ns if x))} |")
+
+
+SIGNALS = {"answer_min_prob": "least likely answer token", "answer_logprob": "mean log-probability of the answer"}
+
+
+def escalation_docs_section(md, out, recs, label=None, qs=(0.1, 0.25, 0.5), n_draws=2000, seed=0):
+    """Answer quality and latency on documents: send the cache (doc_kv); when the receiver's confidence in its answer is
+    low, the sender's notes follow (higher F1 on the pilot, at about twice the time). Confidence = SIGNALS (from the
+    receiver's own token probabilities, free). Thresholds = fit-half quantiles (escalate the q least confident), scored
+    on the held-out half (kvnet.controller.folds). An escalated document costs doc_kv's e2e plus notes' whole e2e (the
+    notes prompt is a different read, so nothing is shared: conservative). Notes are KB-size, so a link that did not
+    measure them takes them from the unshaped run. Against always doc_kv, always notes, the oracle (escalate exactly
+    where notes score higher) and random escalation of as many documents (n_draws draws). fig15b: quality vs latency
+    of these policies on the unshaped link, with 95% intervals."""
+    kv = [r for r in recs if r["fmt"] == "doc_kv" and r.get("answer_min_prob") is not None]
+    notes = {(r["bw_mbps"], r["item_id"]): r for r in recs if r["fmt"] == "notes"}
+    if not kv or not notes:
+        return  # records from before replies carried the receiver's confidence (the pilot), or no notes measured
+    fold = record_folds(recs)
+    where = f"{DATASETS[subset_of(recs[0])][0]}, {short(recs[0]['model'])}; " if label else ""
+    md.append(f"\n## Escalate on low receiver confidence: answer quality and latency on documents ({where}held-out half)\n\n"
+              "Send the cache; when the receiver's confidence in its answer is below a threshold set on the fit half (escalate "
+              "the q least confident there), the sender's notes follow and the receiver answers from them; an escalated "
+              "document pays for both. Random = escalating as many held-out documents at random "
+              f"({n_draws} draws: mean F1, 5-95% range); P = share of random draws with at least the policy's F1.\n\n"
+              "| link | signal | q | escalated | mean F1 | mean e2e | random escalation: F1 | P |\n|---|---|---|---|---|---|---|---|")  # fmt: skip
+    rng = random.Random(seed)
+    curves = {}
+    for bw, rtt in sorted({(r["bw_mbps"], r["rtt_ms"]) for r in kv}, key=lambda k: (k[1] or 0, k[0] or 0)):
+        at = {r["item_id"]: r for r in kv if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)}
+        nt = {i: notes.get((bw, i)) or notes.get((0.0, i)) or notes.get((0, i)) for i in at}
+        ids = [i for i in at if nt[i] is not None]
+        fit, test = [i for i in ids if fold[i] == 0], [i for i in ids if fold[i] == 1]
+        if len(fit) < 3 or len(test) < 2:
+            continue
+        name = link_name(bw, rtt)
+
+        def outcome(esc):  # (mean F1, mean e2e) on the held-out half
+            return (st.mean(nt[i]["f1"] if i in esc else at[i]["f1"] for i in test),
+                    st.mean(at[i]["t_e2e"] + (nt[i]["t_e2e"] if i in esc else 0) for i in test))  # fmt: skip
+
+        base = {"always doc_kv": set(), "always notes": set(test), "oracle": {i for i in test if nt[i]["f1"] > at[i]["f1"]}}
+        for k, esc in base.items():
+            f1, t = outcome(esc)
+            md.append(f"| {name} | {k} | - | {len(esc) / len(test):.0%} | {f1:.3f} | {t:.2f} s | - | - |")
+            curves.setdefault((bw, rtt), {})[k] = (esc, f1, t)
+        for sig, sig_name in SIGNALS.items():
+            for q in qs:
+                thr = float(np.quantile([at[i][sig] for i in fit], q))
+                esc = {i for i in test if at[i][sig] < thr}
+                f1, t = outcome(esc)
+                rand = p = "-"
+                if esc and len(esc) < len(test):
+                    draws = sorted(outcome(set(rng.sample(test, len(esc))))[0] for _ in range(n_draws))
+                    rand = f"{st.mean(draws):.3f} ({draws[n_draws // 20]:.3f}-{draws[-n_draws // 20 - 1]:.3f})"
+                    p = f"{sum(d >= f1 for d in draws) / n_draws:.3f}"
+                md.append(f"| {name} | {sig_name} | {q:g} | {len(esc) / len(test):.0%} | {f1:.3f} | {t:.2f} s | {rand} | {p} |")
+                if sig == "answer_min_prob":
+                    curves[(bw, rtt)][f"escalate {q:.0%}"] = (esc, f1, t)  # the q least confident (fit half)
+    unshaped = next((k for k in curves if k[0] == 0), next(iter(curves), None))
+    if unshaped is None:
+        return
+    bw, rtt = unshaped
+    at = {r["item_id"]: r for r in kv if (r["bw_mbps"], r["rtt_ms"]) == unshaped}
+    test = [i for i in at if fold[i] == 1 and (notes.get((bw, i)) or notes.get((0.0, i)) or notes.get((0, i)))]
+    nt = {i: notes.get((bw, i)) or notes.get((0.0, i)) or notes.get((0, i)) for i in test}
+    idx = boot_idx(len(test))
+    fig, ax = plt.subplots(figsize=(7.5, 4.4), dpi=200)
+    for k, (esc, f1, t) in curves[unshaped].items():
+        fs = np.array([nt[i]["f1"] if i in esc else at[i]["f1"] for i in test])
+        ts = np.array([at[i]["t_e2e"] + (nt[i]["t_e2e"] if i in esc else 0) for i in test])
+        (fl, fh), (tl, th) = ci95(fs[idx].mean(1)), ci95(ts[idx].mean(1))
+        col, mk = (LQ_STYLE["doc_kv"] if k == "always doc_kv" else LQ_STYLE["notes"] if k == "always notes"
+                   else (INK2, "o") if k == "oracle" else (STYLE["cost"][0], "X"))  # fmt: skip
+        ax.errorbar([t], [f1], xerr=[[t - tl], [th - t]], yerr=[[f1 - fl], [fh - f1]], color=col, marker=mk, capsize=2,
+                    linewidth=1.2, linestyle="none", markersize=8 if mk == "X" else 6,
+                    markerfacecolor="white" if k == "oracle" else col)  # fmt: skip
+        ax.annotate(k, (t, f1), xytext=(6, 4), textcoords="offset points", fontsize=7, color=INK2)
+    style_axes(ax, f"Answer quality vs latency on documents, held-out half ({link_name(bw, rtt)}; escalate q = the q least confident)",
+               "mean end-to-end time (s; 95% bootstrap)", "mean F1 (95% bootstrap)")  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / (f"fig15b_quality_latency_docs_{label}.png" if label else "fig15b_quality_latency_docs.png"))
+    plt.close(fig)

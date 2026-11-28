@@ -85,6 +85,7 @@ def main():
     if {"chain_text", "chain_kv"} <= set(chain):
         gsm8k.kv_of_text(md, out, by, chain, link, rtts, args.spot)
     gsm8k.accuracy_audit(md, by, fmts, items)
+    gsm8k.escalation_section(md, out, by, fmts, items, link, bws, rtts[0], prof, args.acc_tol[min(2, len(args.acc_tol) - 1)])
 
     handoff.sections(md, out, recs, by, items, fmts, link, bws, rtts, args.bench, args.iperf, args.stress)
 

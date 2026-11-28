@@ -47,7 +47,7 @@ Done before the midterm: KV-of-text (send state vs recompute), online bandwidth 
 several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
 Everything below is built and tested off AWS (PRs #9–#14) and waits on the final runs:
-[`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order) lists them in order (~6 h, ~$6).
+[`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order) lists them in order (~6.5 h, ~$7).
 
 1. **Long-document QA, full run** (Dhruv). All 149 documents, the low-copy transport with stripes, and links
    whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.
@@ -81,7 +81,8 @@ Everything below is built and tested off AWS (PRs #9–#14) and waits on the fin
    midterm passes pin `codec`), pipelined on CUDA (`--pipeline auto`: the sender sends each layer once its GPU ->
    host copy lands, the receiver copies each layer to the GPU as its bytes arrive; records carry which side
    pipelined). `handoff_bench` measures the pipelined hand-off next to the others (analyze: "Pipelined hand-off"),
-   `scripts/tcp_tune.sh` raises the buffer ceilings for 50 ms RTT, and `scripts/link_check.sh` measures what netem
+   `scripts/tcp_tune.sh` raises the buffer ceilings for 50 ms RTT, `RTT=50 scripts/bench_pass.sh` measures the
+   hand-offs themselves at 50 ms (one stream vs striping; analyze: "Round-trip time"), and `scripts/link_check.sh` measures what netem
    actually delivers at 2-6 Gbps and 50 ms. Its CUDA path has not run on a GPU yet (the GPU self-test was only dry-run on CPU), so
    the final runs start with `scripts/selftest.sh all` on a host and freeze the transport after the benchmark.
 6. Open from before: a per-message accuracy signal (the oracle's headroom is accuracy, and Jev is a hardness

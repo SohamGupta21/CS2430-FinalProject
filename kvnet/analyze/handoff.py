@@ -101,17 +101,18 @@ def iperf_gbps(path):  # iperf3 -J output: (received Gbps, parallel streams)
     return d["end"]["sum_received"]["bits_per_second"] / 1e9, d["start"]["test_start"]["num_streams"]
 
 
-IPERF_LINK = re.compile(r"bw(\d+)_P(\d+)")
+IPERF_LINK = re.compile(r"bw(\d+)(?:_rtt(\d+))?_P(\d+)")
 
 
 def iperf_runs(paths):
-    """iperf3 runs as (path, Gbps, streams, link). link = (bw, rtt) from a bw<Mbps>_P<streams> file name (bench_pass.sh
-    runs iperf3 on the hand-offs' netem setting, RTT 2 ms); None for other names, which are taken as unshaped."""
+    """iperf3 runs as (path, Gbps, streams, link). link = (bw, rtt) from a bw<Mbps>[_rtt<ms>]_P<streams> file name
+    (bench_pass.sh runs iperf3 on the hand-offs' netem setting; no _rtt = 2 ms, as every midterm run); None for other
+    names, which are taken as unshaped."""
     runs = []
     for p in paths:
         g, k = iperf_gbps(p)
         m = IPERF_LINK.search(Path(p).stem)
-        runs.append((p, g, k, (float(m.group(1)), 2.0) if m else None))
+        runs.append((p, g, k, (float(m.group(1)), float(m.group(2) or 2)) if m else None))
     return runs
 
 
@@ -376,6 +377,30 @@ def link_section(md, out, links, rows, link, runs):
     plt.close(fig)
 
 
+def rtt_section(md, links):
+    """The unshaped link at each RTT it was measured at (bench_pass.sh with RTT=...): what one stream and the striped
+    hand-off achieve, and whether sending the cache still beats re-prefill. Skipped with a single RTT. Medians."""
+    unshaped = [r for r in links if r.get("bw_mbps") == 0]
+    rtts = sorted({r["rtt_ms"] for r in unshaped})
+    if len(rtts) < 2:
+        return
+    k = next((r["stripes"] for r in unshaped if "stripes" in r), None)
+    md.append("\n## Round-trip time: the unshaped link at each RTT (medians)\n\n"
+              "At a long RTT the TCP buffers cap each stream near buffer / RTT, so one stream slows while striping across "
+              f"{k or '-'} connections recovers part of the rate. Goodput = KV bytes / transfer time of the low-copy hand-off; "
+              "speedup = re-prefill hand-off / KV hand-off (above 1: sending the cache wins).\n\n"
+              f"| RTT | tokens | 1 stream: goodput | {k or '-'} streams: goodput | re-prefill | KV, 1 stream | KV, striped | "
+              "speedup (striped) |\n|---|---|---|---|---|---|---|---|")  # fmt: skip
+    for rtt in rtts:
+        for n, rs in sorted(link_groups([r for r in unshaped if r["rtt_ms"] == rtt]).get((0, rtt), {}).items()):
+            med = lambda key: st.median(r[key] for r in rs) if all(r.get(key) for r in rs) else None  # noqa: E731
+            b, t1, ts, text, fast, strip = (med(x) for x in ("payload_bytes", "t_xfer_fast", "t_xfer_striped", "handoff_text",
+                                                               "handoff_fast", "handoff_striped"))  # fmt: skip
+            gb = lambda t: "-" if t is None else f"{b * 8 / t / 1e9:.2f} Gbps"  # noqa: E731
+            md.append(f"| {rtt:g} ms | {ntok(n)} | {gb(t1)} | {gb(ts)} | {ms(text)} | {ms(fast)} | {ms(strip)} | "
+                      f"{'-' if not (text and strip) else f'{text / strip:.2f}x'} |")  # fmt: skip
+
+
 def pipeline_section(md, links):
     """handoff_bench's pipelined hand-off (fastkv.pack_pipelined + Upload: the GPU <-> host copies overlap the wire) vs
     the same path unpipelined on the same rep: striped when the bench striped, else one stream. Medians per link and
@@ -638,9 +663,12 @@ def sections(md, out, recs, by, items, fmts, link, bws, rtts, bench_paths, iperf
         # single-stream ceiling is that transport's, not the NIC's (iperf3 with 1 stream measures the NIC's)
         ceilings = [(link.goodput_mbps(*top) / 1e3, f"agents' original transport, 1 stream (RTT {top[1]:g} ms)")]
         runs = iperf_runs(iperf_paths)
-        iperfs = [(g, k) for _, g, k, lk in runs if lk is None or lk[0] == 0]  # runs on a shaped link are no ceiling
+        # ceilings come from the unshaped link at the base RTT: a shaped link caps the rate, and at a long RTT the TCP
+        # buffers cap each stream (a property of that path, shown in rtt_section, not of the NIC)
+        base_rtt = min((r["rtt_ms"] for r in links), default=2.0)
+        iperfs = [(g, k) for _, g, k, lk in runs if lk is None or lk == (0, base_rtt)]
         ceilings += [(g, "NIC, 1 TCP stream (iperf3)") for g, k in iperfs if k == 1]
-        if striped := [r for r in links if r.get("bw_mbps") == 0 and "t_xfer_striped" in r]:
+        if striped := [r for r in links if r.get("bw_mbps") == 0 and r["rtt_ms"] == base_rtt and "t_xfer_striped" in r]:
             n_max = max(r["n_tokens"] for r in striped)
             g = st.median(r["payload_bytes"] * 8 / r["t_xfer_striped"] for r in striped if r["n_tokens"] == n_max) / 1e9
             ceilings.append((g, f"low-copy KV, {striped[0]['stripes']} TCP streams (measured)"))
@@ -655,6 +683,7 @@ def sections(md, out, recs, by, items, fmts, link, bws, rtts, bench_paths, iperf
         breakdown_section(md, local)
         if links:
             link_section(md, out, links, rows, link, runs)
+            rtt_section(md, links)
             if any("handoff_pipe" in r for r in links):
                 pipeline_section(md, links)
             replay_section(md, links, rows, link, runs)

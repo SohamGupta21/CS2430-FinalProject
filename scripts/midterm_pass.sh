@@ -11,6 +11,7 @@
 #   size-matched controls for the causal test (~87 min; kv_full and kv_drop_critic again, so every format of an item
 #   shares one sender generation; analyze --causal with the midterm's causal files first, these after):
 #     STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
+#   KV-of-text end to end (final runs, ~2.1 h): STEPS=kvtext scripts/midterm_pass.sh (step 5 below)
 #        PROFILE, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
@@ -24,6 +25,11 @@
 # 3. stress: kvnet.gpu_load (another Judger request in a loop) next to handoff_bench --load prefill-loop, both hosts
 #    in parallel, sizes 1k/4k/16k, 3 reps                         -> results/bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
 # 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
+# 5. kvtext (not in the default STEPS): the sender agents write their reasoning into one shared cache, handed off as
+#    token ids (chain_text, the receiver re-prefills) and as the cache (chain_kv, chain_kv_int8), one generation per item.
+#    Compute pass as in step 2 (codec: the link model's transport), items 0-50 on a and 51-100 on b
+#    -> results/chain_{a,b}.jsonl; then 10 real a -> b items on the unshaped link over the final transport
+#    (spot_check.sh, TRANSPORT=fast STRIPES=8)                          -> results/spot_bw0.jsonl on a
 # Then: scripts/aws.sh pull, and scripts/analyze_final.sh (docs/experiments.md, "Analysis").
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
 STEPS=${STEPS:-"causal stress sustain"}
@@ -40,6 +46,7 @@ estimate() {  # minutes per step (causal: ~2 s sender + ~25 s judger per format 
   case $1 in
     controller) echo 20 ;;
     causal) echo $((51 * (2 + 25 * $(($(tr -cd , <<<"$CAUSAL_FMTS" | wc -c) + 1))) / 60)) ;;
+    kvtext) echo $(((51 + 11) * (50 + 25 * 3) / 60)) ;;  # ~50 s of writing + three ~25 s answers per item
     stress) echo 12 ;;
     sustain) echo 6 ;;
     *) echo 0 ;;
@@ -114,6 +121,16 @@ step_causal() {
   return $ok
 }
 
+step_kvtext() {
+  local ok=0 fmts=chain_text,chain_kv,chain_kv_int8
+  ensure_job a chain_a "FIRST=0 scripts/compute_pass.sh results/chain_a.jsonl 51 $fmts" || ok=1
+  ensure_job b chain_b "FIRST=51 scripts/compute_pass.sh results/chain_b.jsonl 101 $fmts" || ok=1
+  wait_job a chain_a || ok=1
+  wait_job b chain_b || ok=1
+  [[ $ok == 0 ]] || return 1
+  TRANSPORT=fast STRIPES=8 scripts/spot_check.sh 10 "0" "$fmts"  # resumable; real a -> b, unshaped
+}
+
 step_stress() {
   local ok=0 h n0 n i started=""
   for h in a b; do
@@ -181,7 +198,7 @@ done
 
 for s in $STEPS; do
   case $s in
-    controller | causal | stress | sustain) ;;
+    controller | causal | stress | sustain | kvtext) ;;
     *) echo "unknown step: $s"; FAILED+=("$s"); continue ;;
   esac
   echo "== $s: start ($(now), ~$(estimate $s) min)"
@@ -193,6 +210,8 @@ if [[ ${#FAILED[@]} -gt 0 ]]; then
   exit 1
 fi
 echo "all steps done ($(now)); next: scripts/aws.sh pull"
+case " $STEPS " in *" kvtext "*) echo "then: scripts/analyze_final.sh (adds chain_{a,b}.jsonl to --compute, spot_bw0.jsonl to --spot)" ;; esac
+case " $STEPS " in *" causal "*) ;; *) exit 0 ;; esac  # what follows is about the causal pass
 if [[ $CAUSAL_TAG != causal ]]; then  # the size-matched controls (final runs): nothing to refit, no phase 2
   pre=""
   if [[ $CAUSAL_TAG != causal_ctl ]]; then pre="CAUSAL_TAG=$CAUSAL_TAG "; fi  # analyze_final.sh's default

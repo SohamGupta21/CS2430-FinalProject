@@ -47,7 +47,8 @@ Done before the midterm: KV-of-text (send state vs recompute), online bandwidth 
 several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
 Everything below is built and tested off AWS (PRs #9–#14) and waits on the final runs:
-[`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order) lists them in order (~6.5 h, ~$7).
+[`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order) lists them in order (~9 h, ~$10),
+including KV-of-text end to end (real reasoning handed off as tokens vs as its cache; the midterm timed synthetic tokens).
 
 1. **Long-document QA, full run** (Dhruv). All 149 documents, the low-copy transport with stripes, and links
    whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.

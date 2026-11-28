@@ -80,8 +80,7 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | the controller live on long documents, receiver alone and loaded | `longqa_controller.sh` | 30 min | `lqctl_bw<bw>_<load>.jsonl` | `--longqa_live` |
 | the controller live while link and load change | `longqa_dynamic.sh` | 25 min | `lqdyn_{fixed,cost}.jsonl` | `--longqa_dynamic` |
 | size-matched controls for the causal test | `midterm_pass.sh` (causal, new tag) | 87 min | `causal_ctl_{a,b}.jsonl` | `--causal` |
-
-Never run: KV-of-text end to end (`chain_*` formats, ~1.5 h, optional; command in section 3).
+| KV-of-text end to end: the sender's real reasoning handed off as tokens vs as its cache, then 10 items a → b on the final transport | `midterm_pass.sh` (kvtext) | 130 min | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
 
 ---
 
@@ -120,11 +119,6 @@ scripts/longqa_pilot.sh
 uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
     --out profiles/qwen3-1.7b_t4_longqa.json
 
-# optional, never run: KV-of-text end to end (~1.5 h), one generation shipped three ways, split across both machines
-scripts/aws.sh ssh a 'cd kvnet && FIRST=0 setsid nohup scripts/compute_pass.sh results/chain_a.jsonl 51 chain_text,chain_kv,chain_kv_int8 > results/chain_a.log 2>&1 < /dev/null &'
-scripts/aws.sh ssh b 'cd kvnet && FIRST=51 setsid nohup scripts/compute_pass.sh results/chain_b.jsonl 101 chain_text,chain_kv,chain_kv_int8 > results/chain_b.log 2>&1 < /dev/null &'
-scripts/spot_check.sh 10 "0" "chain_text,chain_kv,chain_kv_int8"
-# then add results/aws/{a,b}/chain_*.jsonl to --compute and results/aws/a/spot_bw0.jsonl to --spot
 ```
 
 The first GSM8K profile, `profiles/qwen3-1.7b_t4.json`, was fit from the compute and bandwidth passes alone
@@ -136,7 +130,7 @@ profile.
 
 ## 4. The final runs, in order
 
-About 6.5 h of both machines, ~$7. Each step is resumable and prints its plan first.
+About 9 h of both machines, ~$10. Each step is resumable and prints its plan first.
 
 | # | what | command | ~min | needs |
 |---|---|---|---|---|
@@ -151,16 +145,16 @@ About 6.5 h of both machines, ~$7. Each step is resumable and prints its plan fi
 | 6 | controller live, fixed links, alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_controller.sh 149 "0 4000"` | 30 | 5 |
 | 7 | controller live, changing link and load | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_dynamic.sh` | 25 | 5 |
 | 8 | size-matched causal controls | `STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh` | 87 | |
-| 9 | pull; check the committed midterm files did not change; analyze into `results/final/`; stop the hosts | `scripts/aws.sh pull && git status results/aws` (only new files), `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 | all |
+| 9 | KV-of-text end to end (the midterm timed synthetic tokens): one generation per item handed off as token ids and as its cache, compute pass on both GPUs, then 10 items a → b on the unshaped link over the final transport (low-copy, 8 stripes) | `STEPS=kvtext scripts/midterm_pass.sh` | 130 | freeze |
+| 10 | pull; check the committed midterm files did not change; analyze into `results/final/`; stop the hosts | `scripts/aws.sh pull && git status results/aws` (only new files), `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 | all |
 
 Steps 4, 6 and 7 run synchronously over ssh on purpose (a dropped connection stops the sender instead of leaving it
 running on a link the exit trap has reset), so keep the laptop awake and online: on macOS, prefix them with
 `caffeinate -i`. If one does stop, rerun the same command; finished documents are skipped. Under GPU load, a document
 the receiver cannot fit is recorded as `oom` and skipped rather than stopping the run (analyze lists them).
 
-Step 8 needs only the GPUs, not the link, so it can run while you analyze 4-7. Optional, not counted above: KV-of-text
-end to end (~1.5 h, GPUs only; commands at the end of section 3), which replaces the midterm's synthetic-token timing
-with real reasoning shipped both ways.
+Steps 8 and 9 each use both GPUs, so run them one after the other; step 8 and most of step 9 need no shaped link, so
+you can analyze 4-7 meanwhile (step 9's last ~20 min sends a -> b on the unshaped link).
 
 A second model (e.g. Qwen3-4B: ~8 GB of fp16 weights fit a T4, though not next to a second copy, so skip
 its `load` step) repeats step 4 with `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links"` and is analyzed

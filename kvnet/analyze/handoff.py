@@ -767,3 +767,19 @@ def across_gpus_section(md, out, rows):
     fig.tight_layout()
     fig.savefig(out / "fig16_breakeven_across_gpus.png", bbox_inches="tight")
     plt.close(fig)
+
+
+def sustain_extra(md, paths):
+    """Sustained multi-stream bandwidth of the other machine pairs (--sustain_extra: midterm_pass.sh STEPS=sustain on
+    each pair; the directory names the pair). Their NICs are rated "up to" a burst rate, so this is what long runs get."""
+    if not paths:
+        return
+    md.append("\n## Sustained bandwidth of the other machine pairs (iperf3 a -> b, multi-stream, unshaped)\n\n"
+              "| pair (results directory) | streams | duration | per-interval min / median / max | whole run |\n|---|---|---|---|---|")  # fmt: skip
+    for p in paths:
+        d = json.load(open(p))
+        rates = [x["sum"]["bits_per_second"] / 1e9 for x in d["intervals"]]
+        if not rates:
+            continue
+        md.append(f"| {Path(p).parent.parent.name} | {d['start']['test_start']['num_streams']} | {d['intervals'][-1]['sum']['end']:.0f} s | "
+                  f"{min(rates):.1f} / {st.median(rates):.1f} / {max(rates):.1f} Gbps | {d['end']['sum_received']['bits_per_second'] / 1e9:.1f} Gbps |")  # fmt: skip

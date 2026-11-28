@@ -41,6 +41,7 @@ def main():
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--bench_extra", nargs="*", default=[],
                    help="kvnet.handoff_bench outputs of other machine pairs (GPUs): the across-GPUs section")
+    p.add_argument("--sustain_extra", nargs="*", default=[], help="the other machine pairs' iperf_sustain_P8.json (sustained bandwidth)")
     p.add_argument("--compute_extra", nargs="*", default=[],
                    help="GSM8K passes of other models (midterm_pass.sh STEPS=gsm8k MODEL=...): the across-models section")
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
@@ -105,6 +106,7 @@ def main():
         gsm8k.controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof, causal_recs, args.profile)
     if args.sustain:
         handoff.sustain_section(md, out, args.sustain)
+    handoff.sustain_extra(md, args.sustain_extra)
     if args.causal:
         causal.causal_section(md, causal_recs, by, out)
 

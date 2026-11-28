@@ -180,7 +180,7 @@ next.
 | # | what | command | ~min |
 |---|---|---|---|
 | 17 | L4 pair up, synced, empty results; self-checks on its GPU | `PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh`; `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 30 |
-| 18 | what its link delivers | `scripts/link_check.sh "8000:2 4000:2 2000:2"` | 10 |
+| 18 | what its link delivers, shaped and sustained (the NIC is rated "up to" 10 Gbps: burst credits may run out) | `scripts/link_check.sh "8000:2 4000:2 2000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
 | 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
 | 20 | MultiFieldQA, 149 documents, links and load | `STEPS="all links load" scripts/longqa_full.sh "8000 4000 2000"` | 120 |
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
@@ -191,7 +191,7 @@ next.
 | # | what | command | ~min |
 |---|---|---|---|
 | 23 | L40S pair up, synced, empty results; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh`; `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
-| 24 | what its link delivers | `scripts/link_check.sh "16000:2 8000:2 4000:2"` | 10 |
+| 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
 | 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
 | 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` (if 8B's answers look broken in fp16, rerun with `DTYPE=bfloat16`) | 240 |
 | 27 | MultiFieldQA, 149 documents with 1.7B, links and load; the same with 8B, links only | `STEPS="all links load" scripts/longqa_full.sh "16000 8000 4000"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"` | 300 |

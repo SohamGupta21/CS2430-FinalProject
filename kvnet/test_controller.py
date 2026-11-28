@@ -186,6 +186,15 @@ def test_choices():
     assert fmt == "doc_text" and rec["choices"] == ["doc_text"] and list(rec["pred_e2e"]) == ["doc_text"]
 
 
+def test_online_load_faster_receiver():
+    """A receiver 4x faster than profiled (a T4 profile on a faster GPU): the factor settles near 0.25, below 1."""
+    prof = ctl.Profile(longqa_records(answer_tokens=20))
+    c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())
+    for r in longqa_records(load=0.25, answer_tokens=20)[::2]:
+        c.observe(r["payload_bytes"], 1.0, r)
+    assert abs(c.load.factor - 0.25) < 0.02, c.load.factor  # the old floor (0.5) held it at 0.5
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

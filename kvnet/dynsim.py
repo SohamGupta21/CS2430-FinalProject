@@ -310,7 +310,7 @@ def main():
     p.add_argument("--tokenizer", default=None,
                    help="count answer tokens for records without n_answer_tokens (e.g. Qwen/Qwen3-0.6B; the pilot's)")
     args = p.parse_args()
-    recs = ctl.load_jsonl(*args.longqa)
+    recs = [r for r in ctl.load_jsonl(*args.longqa) if not r.get("oom")]  # the receiver ran out of memory: no times
     if args.tokenizer:
         recs = count_answer_tokens(recs, args.tokenizer)
     sched = parse_schedule(args.schedule)

@@ -65,7 +65,8 @@ sync)
     h=$(host "$role")
     until push_key "$role" 2>/dev/null && $SSH -o ConnectTimeout=5 "ubuntu@$h" true 2>/dev/null; do sleep 5; done
     push_key "$role"
-    rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude .aws_hosts ./ "ubuntu@$h:kvnet/"
+    rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude .aws_hosts --exclude guidance --exclude report \
+      --exclude '*.pdf' --exclude .ruff_cache ./ "ubuntu@$h:kvnet/"
     push_key "$role"
     $SSH "ubuntu@$h" 'command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; cd kvnet && ~/.local/bin/uv sync -q' &
   done

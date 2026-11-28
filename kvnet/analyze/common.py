@@ -79,6 +79,13 @@ def boot_ci(rows, stat, n_boot=1000, seed=0):
     return vals[int(0.05 * n_boot)], vals[int(0.95 * n_boot) - 1]
 
 
+def cut_off(r):
+    """The answer stopped at (or within 2 tokens of) its token cap, so it may be unfinished; None for rows from before
+    the receiver reported its cap (answer_cap)."""
+    cap, n = r.get("answer_cap"), r.get("n_answer_tokens")
+    return None if cap is None or n is None else n >= cap - 2
+
+
 def short(model):
     return str(model).rsplit("/", 1)[-1]
 

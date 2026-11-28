@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The final session for one machine pair, run ON host a, so the laptop only starts it, checks on it and pulls results
 # (docs/experiments.md, section 4). After `scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh`:
-#   scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'     t4 (days 1-2) | l4 (day 3) | l40s (day 4)
+#   scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'     t4 (days 1-3) | l4 (day 4) | l40s (day 5)
 #   scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'       steps done, the current one, the log's tail
 #   scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh stop'         stop it (start again later: it resumes)
 #   scripts/session.sh plan t4                                         print the steps (anywhere; runs nothing)
@@ -23,7 +23,9 @@ GSM_CHOICES="text kv_full kv_int8 kv_int4 kv_topk kv_latent_only kv_drop_critic 
 B=$(awk '$1=="b"{print $3}' .aws_hosts 2>/dev/null)
 
 # a plan: one "id|command" per line, run in order; a command may use the helpers below. The document runs' loaded
-# passes (LOAD_BWS) are at the links the document controller runs at under load, so each live run has a fixed baseline
+# passes (LOAD_BWS) are at the links the document controller runs at under load, so each live run has a fixed baseline.
+# The GSM8K passes run three times (seeds 42, 43, 44: the Judger samples, so each seed is another draw of every answer);
+# the extra seeds go last (accuracy only: the profile and every timing come from seed 42, so nothing waits on them)
 BENCH_FILES="bench_final_a.jsonl bench_final_b.jsonl bench_link_final.jsonl"
 plan_t4() {
   cat <<EOF
@@ -45,6 +47,8 @@ docs_dynamic|PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh
 hotpot|SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"
 docs_4b|MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"
 docs_06b|MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b N=100 STEPS="all links" scripts/longqa_full.sh "6000"
+gsm8k_s43|SEED=43 STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
+gsm8k_s44|SEED=44 STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
 EOF
 }
 plan_l4() {
@@ -69,6 +73,8 @@ gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=
 docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$L40S_LINKS"
 docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
+gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
+gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
 EOF
 }
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 
-from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, gpu_short, handoff_s, section, short, style_axes
+from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, cut_off, gpu_short, handoff_s, section, short, style_axes
 from kvnet.constants import DROP, RANDOM_DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
 
@@ -373,6 +373,30 @@ def network_share(md, by, items, fmts, link, rtt, bws=(10, 100, 1000)):
 
 
 @section
+def transport_agreement(md, by, live=(), spot=()):
+    """The transport moves the state exactly: the same question, format and seed sent between the two machines over the
+    network (the live controller's runs, the spot check; often another transport too) must give the identical answer
+    the compute pass got over loopback. Every hand-off is deterministic (the lossy ones quantize the same way each time),
+    so anything short of 100% means the state changed in transit."""
+    pairs = {}
+    for name, rows in (("controller, live (a -> b)", live), ("spot check (a -> b)", spot)):
+        for r in rows:
+            b = by.get((r["fmt"], r["item_id"]))
+            if r["item_id"] > 0 and not r.get("oom") and b is not None and b.get("seed", 42) == r.get("seed", 42):
+                pairs.setdefault(name, []).append((r, b))
+    if not pairs:
+        return
+    md.append("\n## Does crossing the network change an answer? (GSM8K)\n\nThe same question, format and seed as in the compute "
+              "pass (loopback), sent a -> b. Hand-offs are deterministic, so the answer must be identical.\n\n"
+              "| runs | pairs | identical answers | same grade | formats |\n|---|---|---|---|---|")  # fmt: skip
+    for name, ps in pairs.items():
+        same = sum(r["answer"] == b["answer"] for r, b in ps)
+        grade = sum(r["correct"] == b["correct"] for r, b in ps)
+        md.append(f"| {name} | {len(ps)} | {same} ({same / len(ps):.0%}) | {grade / len(ps):.0%} | "
+                  f"{', '.join(sorted({r['fmt'] for r, _ in ps}))} |")  # fmt: skip
+
+
+@section
 def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_path=None):
     """Live runs of the cost controller (kvnet.agent --policy cost) against the replay of the same items: realized vs
     replay-predicted e2e for the formats it picked, agreement with the choice a known link gives, the best fixed
@@ -443,15 +467,24 @@ def accuracy_audit(md, by, fmts, items):
     last number (extract_gsm8k_answer), which is right less often than a boxed answer."""
     critic = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)
     acc = lambda rs: f"{st.mean(r['correct'] for r in rs):.2f}" if rs else "-"  # noqa: E731
-    md.append("\n## Accuracy audit: answers without \\boxed{}\n\nWithout \\boxed{} the grader takes the last number in the answer.\n\n"
-              "| format | acc | boxed | acc among boxed | acc among unboxed | unboxed in Critic template |\n|---|---|---|---|---|---|")  # fmt: skip
+    capped = all(cut_off(by[(f, i)]) is not None for f in fmts for i in items)  # rows that report the Judger's token cap
+    md.append("\n## Accuracy audit: answers without \\boxed{}\n\nWithout \\boxed{} the grader takes the last number in the answer."
+              + (" At the cap = the Judger stopped at its token limit (the answer may be unfinished): a format that rambles loses "
+                 "accuracy there, not to the hand-off." if capped else "")
+              + "\n\n| format | acc | boxed | acc among boxed | acc among unboxed | unboxed in Critic template |"
+              + (" at the token cap | acc without those |" if capped else "")
+              + "\n|---|---|---|---|---|---|" + ("---|---|" if capped else ""))  # fmt: skip
     for f in fmts:
         rs = [by[(f, i)] for i in items]
         boxed = [r for r in rs if "\\boxed" in r["answer"]]
         unboxed = [r for r in rs if "\\boxed" not in r["answer"]]
+        cap = ""
+        if capped:
+            done = [r for r in rs if not cut_off(r)]
+            cap = f" {1 - len(done) / len(rs):.0%} | {acc(done)} |"
         md.append(f"| {f} | {st.mean(r['correct'] for r in rs):.2f} | {len(boxed) / len(rs):.2f} | "
                   f"{acc(boxed)} | {acc(unboxed)} | "
-                  f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |")  # fmt: skip
+                  f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |{cap}")  # fmt: skip
 
 
 ESCALATE_FROM = ("kv_topk", "kv_latent_only")  # compressed caches; their unboxed answers flag likely errors (midterm data)

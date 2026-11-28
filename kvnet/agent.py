@@ -224,14 +224,16 @@ def sender_message(model, args, question, fmt, item=None):
     return past
 
 
-def judge(model, args, question, msg):
+def judge(model, args, question, msg, seed=None):
+    """The Judger's answer. It samples (temperature, top_p: LatentMAS's GSM8K setting), seeded per message with the
+    sender's --seed (it comes in the header), so a run is reproducible and another seed is another draw."""
     if isinstance(msg, str):
         ids, mask = tokenize(model, args, text_prompt("judger", question, msg, "text_mas", args), think=False)
         past = None
     else:
         ids, mask = tokenize(model, args, latent_prompt("judger", question, "", "latent_mas", args), think=True)
         past = msg
-    torch.manual_seed(args.seed)  # judger samples (upstream hardcodes do_sample=True); seed for reproducibility
+    torch.manual_seed(args.seed if seed is None else seed)  # judger samples (upstream hardcodes do_sample=True)
     out, _ = model.generate_text_batch(
         ids, mask, max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p, past_key_values=past
     )
@@ -331,11 +333,12 @@ def serve(model, args, srv):
                         answer, conf = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64),
                                                     header.get("lq_subset", longqa.SUBSET))  # fmt: skip
                     else:
-                        answer = judge(model, args, header["question"], msg)
+                        answer = judge(model, args, header["question"], msg, header.get("seed", args.seed))
                     sync(model.device)
                     t_recv_gen = time.perf_counter() - t0
+                    cap = header.get("max_new_tokens", 64) if header.get("task") == "longqa" else args.max_new_tokens
                     reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
-                             "pipelined": pipelined,
+                             "pipelined": pipelined, "answer_cap": cap,
                              "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids),
                              **({"answer_logprob": conf["mean_logprob"], "answer_min_prob": conf["min_prob"]} if conf else {})}  # fmt: skip
                 except (torch.cuda.OutOfMemoryError, RuntimeError) as e:  # e.g. a 16k-token document next to kvnet.gpu_load
@@ -454,7 +457,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         n_ctx, msg = msg[0].shape[-1], msg[0] if fmt in codec.IDS else msg[1]
     else:
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-    extra = {"question": item["question"]}
+    extra = {"question": item["question"], "seed": args.seed}  # the receiver's Judger samples with this seed
     if args.task == "longqa":
         extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens, "lq_subset": args.lq_subset}
     drop = {}
@@ -487,7 +490,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
         "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
-        "n_answer_tokens": reply.get("n_answer_tokens"),
+        "n_answer_tokens": reply.get("n_answer_tokens"), "answer_cap": reply.get("answer_cap"), "seed": args.seed,
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
         **grade, "answer": reply["answer"], "controller": decision, **drop,
         **({"load": args.load_label} if getattr(args, "load_label", None) else {}),  # as handoff_bench --load rows
@@ -542,7 +545,8 @@ def parse_args(argv=None):
     p.add_argument("--keep_ratio", type=float, default=0.25, help="kv_topk: fraction of positions kept")
     p.add_argument("--temperature", type=float, default=0.6)
     p.add_argument("--top_p", type=float, default=0.95)
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=int, default=42,
+                   help="sender generation and (sent in each header) the receiver's Judger sampling; another seed = another draw")
     p.add_argument("--think", action="store_true")
     p.add_argument("--bw_mbps", type=float, default=None, help="label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")

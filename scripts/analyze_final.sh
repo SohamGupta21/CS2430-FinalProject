@@ -44,10 +44,12 @@ add --causal "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl"  # the causal variants ran in
 add --stress "$B/stress_b.jsonl" "$A/stress_a.jsonl"
 add --sustain "$A/iperf_sustain_P8.json"
 add --longqa "$A"/lqfull_bw*.jsonl
-xbench=() xcompute=() xlq=() xlive=() xsustain=() xlinks=()
+xbench=() xcompute=() xlq=() xlive=() xsustain=() xlinks=() xseeds=()
 for E in $EXTRA; do  # other machine pairs (DEST=results/final_raw_<pair> scripts/aws.sh pull)
   xbench+=("$E/a/bench_final_a.jsonl" "$E/b/bench_final_b.jsonl" "$E/a/bench_link_final.jsonl")
-  xcompute+=("$E"/a/gsm8k*_a.jsonl "$E"/b/gsm8k*_b.jsonl)
+  for f in "$E"/a/gsm8k*_a.jsonl "$E"/b/gsm8k*_b.jsonl; do  # the extra seeds' passes (*_s<seed>_*) go in --compute_seeds
+    if [[ $f == *_s[0-9]*_[ab].jsonl ]]; then xseeds+=("$f"); else xcompute+=("$f"); fi
+  done
   xlq+=("$E"/a/lqfull*_bw*.jsonl "$E"/a/hotpot*_bw*.jsonl)
   xlive+=("$E"/a/lqctl_bw*.jsonl)
   xsustain+=("$E/a/iperf_sustain_P8.json")
@@ -55,6 +57,7 @@ for E in $EXTRA; do  # other machine pairs (DEST=results/final_raw_<pair> script
 done
 add --bench_extra ${xbench[@]+"${xbench[@]}"}
 add --compute_extra ${xcompute[@]+"${xcompute[@]}"}
+add --compute_seeds "$A"/gsm8k_s[0-9]*_a.jsonl "$B"/gsm8k_s[0-9]*_b.jsonl ${xseeds[@]+"${xseeds[@]}"}  # seeds 43, 44 of each GSM8K pass
 add --sustain_extra ${xsustain[@]+"${xsustain[@]}"}
 add --linkcheck "$A"/linkcheck*_P*.json ${xlinks[@]+"${xlinks[@]}"}
 add --longqa_extra "$A"/hotpot_bw*.jsonl "$A"/lqfull4b_bw*.jsonl "$A"/lqfull06b_bw*.jsonl ${xlq[@]+"${xlq[@]}"}

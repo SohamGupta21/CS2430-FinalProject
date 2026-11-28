@@ -27,7 +27,7 @@ import argparse
 from pathlib import Path
 
 from kvnet import dynsim
-from kvnet.analyze import causal, gsm8k, handoff, longqa
+from kvnet.analyze import causal, gsm8k, handoff, longqa, seeds
 from kvnet.analyze.common import CHAIN_STYLE, FAILED, STYLE, gpu_short, short
 from kvnet.controller import LinkModel, load_jsonl
 
@@ -41,6 +41,8 @@ def main():
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--bench_extra", nargs="*", default=[],
                    help="kvnet.handoff_bench outputs of other machine pairs (GPUs): the across-GPUs section")
+    p.add_argument("--compute_seeds", nargs="*", default=[],
+                   help="the GSM8K passes again with other seeds (*_s<seed>_{a,b}.jsonl, any model): accuracy over draws")
     p.add_argument("--linkcheck", nargs="*", default=[],
                    help="scripts/link_check.sh outputs (linkcheck[_tuned]_bw<bw>_rtt<rtt>_P<n>.json), any pair: what netem delivered")
     p.add_argument("--sustain_extra", nargs="*", default=[], help="the other machine pairs' iperf_sustain_P8.json (sustained bandwidth)")
@@ -111,12 +113,16 @@ def main():
     causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0 and not r.get("oom")]  # also replay lookups for kv_drop_* picks
     if args.live:
         gsm8k.controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof, causal_recs, args.profile)
+    gsm8k.transport_agreement(md, by, load_jsonl(*args.live) if args.live else [], load_jsonl(*args.spot) if args.spot else [])
     if args.sustain:
         handoff.sustain_section(md, out, args.sustain)
     handoff.sustain_extra(md, args.sustain_extra)
     handoff.linkcheck_section(md, args.linkcheck)
     if args.causal:
         causal.causal_section(md, causal_recs, by, out, same_pass=set(args.causal) <= set(args.compute))
+    if args.compute_seeds:  # the same passes with other seeds: accuracy averaged over draws, and the noise floor
+        seeds.seeds_section(md, recs + load_jsonl(*args.compute_extra) + load_jsonl(*args.compute_seeds), by, prof, link, bws,
+                            rtts[0], args.acc_tol)  # fmt: skip
 
     longqa.sections(md, out, args)
 

@@ -15,7 +15,9 @@
 #   the final GSM8K pass (every format + the causal variants, new items): STEPS=gsm8k scripts/midterm_pass.sh (step 6)
 #   env: ITEMS="101 301" (step 6) and KVTEXT_ITEMS="101 201" (step 5): GSM8K test items [first, end), split in two
 #        halves across a and b; step 6 also MODEL=Qwen/Qwen3-1.7B and GSM8K_TAG=gsm8k (output names; another model:
-#        e.g. MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where two copies of 8B fit one GPU)
+#        e.g. MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where two copies of 8B fit one GPU), and SEED=42
+#        (the Judger samples: another seed is another draw of every answer, written to ${GSM8K_TAG}_s<SEED>_{a,b}.jsonl;
+#        the final session runs seeds 42, 43 and 44, and the analysis averages accuracy over them)
 #        PROFILE, CHOICES, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
@@ -46,7 +48,8 @@ read -r I0 I2 <<<"${ITEMS:-101 301}"  # step gsm8k: items [I0, I1) on a, [I1, I2
 I1=$(((I0 + I2) / 2))
 read -r K0 K2 <<<"${KVTEXT_ITEMS:-101 201}"  # step kvtext: the same split over fewer items (its own section)
 K1=$(((K0 + K2) / 2))
-MODEL=${MODEL:-Qwen/Qwen3-1.7B} GSM8K_TAG=${GSM8K_TAG:-gsm8k} DT=${DTYPE:+DTYPE=$DTYPE }
+MODEL=${MODEL:-Qwen/Qwen3-1.7B} GSM8K_TAG=${GSM8K_TAG:-gsm8k} DT=${DTYPE:+DTYPE=$DTYPE } SEED=${SEED:-42}
+if [[ $SEED != 42 ]]; then GSM8K_TAG=${GSM8K_TAG}_s$SEED; fi  # seed 42 keeps the plain names
 KV_FMTS=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts,kv_drop_random,kv_drop_randspan
 RTT=2 POLL=${POLL:-60}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
@@ -174,8 +177,8 @@ step_kvtext() {
 
 step_gsm8k() {
   local ok=0
-  ensure_job a ${GSM8K_TAG}_a "${DT}MODEL=$MODEL FIRST=$I0 scripts/compute_pass.sh results/${GSM8K_TAG}_a.jsonl $I1 text $KV_FMTS" || ok=1
-  ensure_job b ${GSM8K_TAG}_b "${DT}MODEL=$MODEL FIRST=$I1 scripts/compute_pass.sh results/${GSM8K_TAG}_b.jsonl $I2 text $KV_FMTS" || ok=1
+  ensure_job a ${GSM8K_TAG}_a "${DT}MODEL=$MODEL SEED=$SEED FIRST=$I0 scripts/compute_pass.sh results/${GSM8K_TAG}_a.jsonl $I1 text $KV_FMTS" || ok=1
+  ensure_job b ${GSM8K_TAG}_b "${DT}MODEL=$MODEL SEED=$SEED FIRST=$I1 scripts/compute_pass.sh results/${GSM8K_TAG}_b.jsonl $I2 text $KV_FMTS" || ok=1
   wait_job a ${GSM8K_TAG}_a || ok=1
   wait_job b ${GSM8K_TAG}_b || ok=1
   return $ok

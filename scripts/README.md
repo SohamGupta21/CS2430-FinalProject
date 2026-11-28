@@ -17,7 +17,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 
 | script | where | what |
 |---|---|---|
-| `aws.sh` | laptop | `up` / `sync` / `fresh` / `ssh a\|b` / `pull` / `stop` / `down` for the two g4dn.xlarge machines (`fresh`: start a session with empty results) |
+| `aws.sh` | laptop | `up` / `use` / `sync` / `fresh` / `ssh a\|b` / `pull` / `stop` / `down` for a pair of GPU machines: the T4 pair (default) or another (`PAIR=l4 TYPE=g6.xlarge`, `PAIR=l40s TYPE=g6e.xlarge`); every experiment script runs on the active pair |
 | `netem.sh` | host | shape this machine's link: bandwidth cap + RTT (`off` to reset) |
 | `tcp_tune.sh` | host | raise the TCP buffer ceilings for long fat links (`off` restores) |
 | `wait_apt.sh` | host | wait out boot-time apt runs, install iperf3 (called by `bench_pass.sh`) |

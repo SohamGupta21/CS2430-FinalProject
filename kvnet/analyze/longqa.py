@@ -12,7 +12,7 @@ import matplotlib.ticker
 import numpy as np
 
 from kvnet import dynsim
-from kvnet.analyze.common import INK, INK2, STYLE, gpu_short, section, short, style_axes
+from kvnet.analyze.common import INK, INK2, STYLE, cut_off, gpu_short, section, short, style_axes
 from kvnet.analyze.handoff import link_name
 from kvnet.constants import LONGQA_BUCKETS
 from kvnet.controller import (
@@ -642,6 +642,7 @@ def sections(md, out, args):
         longqa_live_section(md, live, lq_all + extra_all)
     if dyn:
         longqa_dynamic_live_section(md, out, dyn)
+    agreement_section(md, lq_all + extra_all + live)
     if oom:
         md.append("\n## Long documents the receiver could not process (out of GPU memory)\n\nLeft out of every long-document "
                   "section above.\n\n| GPU | model | dataset | format | link | receiver load | documents | their lengths (tokens) |\n"
@@ -650,6 +651,56 @@ def sections(md, out, args):
             name = "unlabeled" if bw is None else ("unshaped" if bw == 0 else f"{bw:g} Mbps")
             md.append(f"| {gpu} | {model} | {DATASETS.get(subset, (subset,))[0]} | {f} | {name} | {load} | {len(ns)} | "
                       f"{', '.join(str(n) for n in sorted(x for x in ns if x))} |")  # fmt: skip
+
+
+AGREE = (  # (comparison, what varies, the rows on each side, what to expect)
+    ("cache vs re-read: doc_kv vs doc_text", "fmt", lambda r: r["fmt"] == "doc_kv", lambda r: r["fmt"] == "doc_text", "identical"),
+    ("each shaped link vs unshaped", "bw", lambda r: (r["bw_mbps"] or 0) > 0, lambda r: r["bw_mbps"] == 0, "identical"),
+    ("receiver under GPU load vs alone", "load", lambda r: r.get("load"), lambda r: not r.get("load"), "identical"),
+    ("controller live vs the fixed run", "live", lambda r: r.get("controller"), lambda r: not r.get("controller"), "identical"),
+    ("L4 / L40S vs T4", "gpu", lambda r: gpu_short(r.get("gpu")) not in ("T4", "?"), lambda r: gpu_short(r.get("gpu")) == "T4",
+     "close (other GPU kernels round differently)"),
+)
+
+
+def agreement_section(md, rows):
+    """What a document's answer depends on. The receiver answers greedily, so the same state gives the same answer: the
+    cache and the re-read document (the same state two ways), any link, any receiver load and the live controller must
+    all reproduce the fixed run's answer exactly; another GPU model computes in a different order and may differ
+    slightly. Pairs = the same document, model, dataset and everything else but the one thing compared. Then: how often
+    an answer stopped at its token cap."""
+    def key(r, vary):
+        k = {"gpu": gpu_short(r.get("gpu")), "model": r["model"], "subset": subset_of(r), "bw": r["bw_mbps"],
+             "load": r.get("load") or "none", "fmt": r["fmt"], "item": r["item_id"], "live": bool(r.get("controller"))}  # fmt: skip
+        k.pop(vary)
+        return tuple(k.items())
+
+    rows = [r for r in rows if r["fmt"] in LQ_CHOICE]  # the two lossless hand-offs of the same state
+    out = []
+    for name, vary, left, right, expect in AGREE:
+        base = {key(r, vary): r for r in rows if right(r)}
+        ps = [(r, base[key(r, vary)]) for r in rows if left(r) and key(r, vary) in base]
+        if vary == "fmt":  # doc_kv vs doc_text: the fixed runs (the live controller picks one per document)
+            ps = [(a, b) for a, b in ps if not a.get("controller")]
+        if ps:
+            same = sum(a["answer"] == b["answer"] for a, b in ps)
+            df = [abs(a["f1"] - b["f1"]) for a, b in ps]
+            out.append(f"| {name} | {expect} | {len(ps)} | {same} ({same / len(ps):.0%}) | {st.mean(d < 1e-9 for d in df):.0%} | "
+                       f"{st.mean(df):.3f} |")  # fmt: skip
+    if out:
+        md.append("\n## What a document's answer depends on\n\nThe receiver answers greedily, so the same state must give the "
+                  "same answer: pairs of the same document (model, dataset, link, load, GPU) differing only in the thing "
+                  "compared.\n\n| comparison | expected | pairs | identical answers | same F1 | mean F1 change |\n"
+                  "|---|---|---|---|---|---|\n" + "\n".join(out))  # fmt: skip
+    caps = {}
+    for r in rows:
+        if not r.get("controller") and not r.get("load") and r["bw_mbps"] == 0 and cut_off(r) is not None:  # each document once
+            caps.setdefault((short(r["model"]), DATASETS.get(subset_of(r), (subset_of(r),))[0], r["fmt"]), []).append(cut_off(r))
+    if caps:
+        md.append("\nAnswers at the token cap (the receiver's answer limit; such an answer may be cut short):\n\n"
+                  "| model | dataset | format | answers | at the cap |\n|---|---|---|---|---|")  # fmt: skip
+        for (m, ds, f), cs in sorted(caps.items()):
+            md.append(f"| {m} | {ds} | {f} | {len(cs)} | {st.mean(cs):.1%} |")
 
 
 SIGNALS = {"answer_min_prob": "least likely answer token", "answer_logprob": "mean log-probability of the answer"}

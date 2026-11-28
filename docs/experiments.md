@@ -135,11 +135,13 @@ profile.
 
 ## 4. The final runs, in order
 
-A fresh session: every result in the final report comes from it, none from the midterm's files. Four days of machine
-time (~47 h; cost is not a constraint): days 1-2 on the T4 pair (everything, with Qwen3-0.6B, 1.7B and 4B), day 3 on an
-L4 pair and day 4 on an L40S pair (the experiments that change with hardware, plus Qwen3-8B, which needs more than a
+A fresh session: every result in the final report comes from it, none from the midterm's files. About five days of
+machine time (~76 h; cost is not a constraint): days 1-3 on the T4 pair (everything, with Qwen3-0.6B, 1.7B and 4B), day 4 on an
+L4 pair and day 5 on an L40S pair (the experiments that change with hardware, plus Qwen3-8B, which needs more than a
 T4's 16 GB). Accuracy depends on the model, not the machine, so the other pairs re-run timing, not every accuracy
-measurement. Each step is resumable and prints its plan first. GSM8K uses test items 101-300, which no midterm analysis
+measurement. The Judger samples its GSM8K answers, so one pass is one draw of every answer: each GSM8K pass runs three
+times (seeds 42, 43, 44) and accuracy is averaged over the draws; the extra seeds run last on their pair and change no
+timing. Each step is resumable and prints its plan first. GSM8K uses test items 101-300, which no midterm analysis
 looked at. Results come back to `results/final_raw/{a,b}/` (T4) and `results/final_raw_<pair>/{a,b}/` (never
 `results/aws/`, which holds the committed midterm files). Launching the L4 and L40S pairs needs `g6.xlarge` and
 `g6e.xlarge` in the teammates' IAM policy (Soham), and one pair at a time fits the 8-vCPU quota: stop one before the
@@ -152,16 +154,16 @@ the results and stops the pair:
 
 ```bash
 scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh          # the T4 pair (default)
-scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'           # days 1-2, ~29 h, unattended
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'           # days 1-3, ~50 h, unattended
 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'             # any time: steps done, the current one, the log
 DEST=results/final_raw scripts/aws.sh pull && scripts/aws.sh stop        # when status says every step is done
 cp results/final_raw/a/qwen3-1.7b_t4_*final.json profiles/                # the other pairs run the controller with these
 
 PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh
-scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l4'           # day 3, ~5.5 h
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l4'           # day 4, ~5.5 h
 DEST=results/final_raw_l4 scripts/aws.sh pull && scripts/aws.sh stop
 PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh
-scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l40s'         # day 4, ~12.5 h
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l40s'         # ~20.5 h
 DEST=results/final_raw_l40s scripts/aws.sh pull && scripts/aws.sh stop
 uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
 scripts/analyze_final.sh
@@ -195,7 +197,7 @@ synchronous ones).
 | 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/midterm_pass.sh` | 20 |
 | 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/midterm_pass.sh` | 130 |
 
-**Day 2: documents** (by hand from the laptop these are synchronous over ssh: keep it awake, `caffeinate -i` on macOS)
+**Days 2-3: documents, then the extra GSM8K draws** (by hand from the laptop these are synchronous over ssh: keep it awake, `caffeinate -i` on macOS)
 
 | # | what | command | ~min |
 |---|---|---|---|
@@ -206,10 +208,11 @@ synchronous ones).
 | 13 | HotpotQA (multi-passage), all 251 documents of 1k-16k tokens: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"` | 145 |
 | 14 | Qwen3-4B on MultiFieldQA, all 149 documents, at 4 / 2 / 1 Gbps (around 4B's lower break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"` | 265 |
 | 14b | Qwen3-0.6B on MultiFieldQA, 100 documents, at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b N=100 STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
+| 14c | the GSM8K pass (step 3b) twice more, seeds 43 and 44: every answer drawn again (accuracy over three draws; timing stays with seed 42) | `SEED=43 STEPS=gsm8k scripts/midterm_pass.sh`, then `SEED=44 ...` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | 1250 |
 | 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
 | 16 | pull; stop the T4 pair | `DEST=results/final_raw scripts/aws.sh pull`, `scripts/aws.sh stop` | 10 |
 
-**Day 3: the L4 pair** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5.5 h)
+**Day 4: the L4 pair** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5.5 h)
 
 | # | what | command | ~min |
 |---|---|---|---|
@@ -220,7 +223,7 @@ synchronous ones).
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 22 | pull; stop | `DEST=results/final_raw_l4 scripts/aws.sh pull`, `scripts/aws.sh stop` | 10 |
 
-**Day 4: the L40S pair** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~12.5 h)
+**Day 5: the L40S pair** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~20.5 h)
 
 | # | what | command | ~min |
 |---|---|---|---|
@@ -230,6 +233,7 @@ synchronous ones).
 | 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` (if 8B's answers look broken in fp16, rerun with `DTYPE=bfloat16`) | 240 |
 | 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "16000 8000 4000"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"` | 320 |
 | 28 | the controller live with the **T4** profile | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
+| 28b | the 8B GSM8K pass twice more, seeds 43 and 44 | `SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh`, then `SEED=44 ...` | 480 |
 | 29 | pull; stop; analyze everything | `DEST=results/final_raw_l40s scripts/aws.sh pull`, `scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
 `midterm_pass.sh` waits for its detached jobs; stopping it (Ctrl-C, or `session.sh stop`) leaves them running on the
@@ -258,7 +262,13 @@ Both print the `kvnet.analyze` command they run. `analyze_final.sh` needs the GS
 lists any other input it did not find (those sections are left out). The L4 and L40S pairs' runs (`results/final_raw_l4/`,
 `results/final_raw_l40s/`) go into the `*_extra` flags: benchmarks into `--bench_extra` (break-even per GPU and model,
 formula vs measured, fig16), other models' GSM8K passes into `--compute_extra` (accuracy per model), document runs into
-`--longqa_extra` (per GPU, model and dataset), controller live runs into `--longqa_live` (each against its own fixed run). The GSM8K pass goes into both `--compute` and
+`--longqa_extra` (per GPU, model and dataset), controller live runs into `--longqa_live` (each against its own fixed run).
+The extra seeds' GSM8K passes (`*_s<seed>_*`) go into `--compute_seeds`: per model, accuracy averaged over the draws with
+95% intervals over questions, the noise floor (how far one format's accuracy moves between draws), paired differences
+between formats, the causal outcomes, escalation and the replayed controller over the draws. The link checks go into
+`--linkcheck`. Two checks of what accuracy depends on run on every pull: answers that must be identical (the same
+document as cache and as re-read text, across links, under load, live vs fixed; GSM8K a -> b vs loopback) and how often
+an answer stopped at its token cap. The GSM8K pass goes into both `--compute` and
 `--causal`: its causal variants share each item's generation with every other KV format. The HotpotQA and Qwen3-4B
 runs go into `--longqa_extra` (one section per dataset and model, plus whether the MultiFieldQA profile carries over).
 `analyze_midterm.sh` regenerates the midterm's sections; since the midterm, the Jev comparison was corrected (random
@@ -291,6 +301,7 @@ Each experiment writes **one JSON line per question** (sender side):
 | `transport`, `stripes`, `pipeline` | the path the message took: `codec` or `fast` (`kvnet.fastkv`), TCP connections, which sides pipelined |
 | `f1`, `em`, `doc_tokens`, `lb_id` | `--task longqa` only: LongBench scores, document length, item id (`n_ctx_tokens` = shipped length) |
 | `lq_subset` | `--task longqa` only: the LongBench-E set (`multifieldqa_en_e`, `hotpotqa_e`, `2wikimqa_e`) |
+| `seed`, `answer_cap` | the sender's `--seed` (also the Judger's sampling seed, sent with each message); the receiver's answer token limit (compare with `n_answer_tokens`) |
 | `answer_logprob`, `answer_min_prob` | `--task longqa` only: the receiver's confidence in its answer (mean log-probability of its tokens; the least likely one's probability) |
 | `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
 | `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |

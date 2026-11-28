@@ -75,6 +75,7 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | self-checks on the GPU (pipelined transport) | `selftest.sh all` | 12 min | (pass/fail) | |
 | what netem actually delivers at 2-6 Gbps and 50 ms RTT | `link_check.sh` | 12 min | `linkcheck*_bw*_rtt*_P*.json` (read the printout) | |
 | send state vs recompute again, with the pipelined hand-off | `TAG=final bench_pass.sh` | 45 min | `bench_final_{a,b}.jsonl`, `bench_link_final.jsonl`, `iperf_final_*.json` | `--bench`, `--iperf` |
+| the same hand-offs on a 50 ms link: one stream vs striping | `RTT=50 LOCAL=0 TAG=final bench_pass.sh "0"` | 15 min | `bench_link_final_rtt50.jsonl`, `iperf_final_bw0_rtt50_*.json` | `--bench`, `--iperf` |
 | long-document QA, all 149 documents, links around the break-even | `longqa_full.sh` | 145 min | `lqfull_bw*.jsonl` (+ `lqfull_stress.jsonl` on b) | `--longqa` |
 | the controller live on long documents, receiver alone and loaded | `longqa_controller.sh` | 30 min | `lqctl_bw<bw>_<load>.jsonl` | `--longqa_live` |
 | the controller live while link and load change | `longqa_dynamic.sh` | 25 min | `lqdyn_{fixed,cost}.jsonl` | `--longqa_dynamic` |
@@ -135,7 +136,7 @@ profile.
 
 ## 4. The final runs, in order
 
-About 6 h of both machines, ~$6. Each step is resumable and prints its plan first.
+About 6.5 h of both machines, ~$7. Each step is resumable and prints its plan first.
 
 | # | what | command | ~min | needs |
 |---|---|---|---|---|
@@ -143,7 +144,8 @@ About 6 h of both machines, ~$6. Each step is resumable and prints its plan firs
 | 1 | self-checks on the GPU: the pipelined path's CUDA events and uploads, then both agents with the same answers on every transport, KV parity, KV-of-text | `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 12 | |
 | 2 | what netem delivers: 2-6 Gbps; 50 ms with and without TCP tuning | `scripts/link_check.sh "6000:2 4000:2 2000:2 0:50 1000:50"`, then `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 12 | |
 | 3 | send vs recompute with the pipelined hand-off (a new TAG: the midterm's run2 files stay as they are) | `TAG=final scripts/bench_pass.sh` | 45 | 1 |
-| | *freeze the transport: if step 1 or 3 shows a problem with the pipelined path, fix it or turn it off (`kvnet.agent --pipeline off`) now; nothing after this point should change it* | | | |
+| 3b | the same hand-offs on a 50 ms link (the midterm report's "multi-stream path at 50 ms RTT"): one stream vs 8 stripes vs re-prefill; analyze adds "Round-trip time" | `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 15 | 1 |
+| | *freeze the transport: if step 1, 3 or 3b shows a problem with the pipelined path, fix it or turn it off (`kvnet.agent --pipeline off`) now; nothing after this point should change it* | | | |
 | 4 | long documents, all 149 | `STEPS="all links load" scripts/longqa_full.sh` (pick the links from step 2) | 145 | 2, freeze |
 | 5 | refit the long-document profile; commit; sync | `uv run python -m kvnet.controller fit --compute results/aws/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json` | 5 | 4 |
 | 6 | controller live, fixed links, alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_controller.sh 149 "0 4000"` | 30 | 5 |
@@ -151,7 +153,9 @@ About 6 h of both machines, ~$6. Each step is resumable and prints its plan firs
 | 8 | size-matched causal controls | `STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh` | 87 | |
 | 9 | pull; check the committed midterm files did not change; analyze into `results/final/`; stop the hosts | `scripts/aws.sh pull && git status results/aws` (only new files), `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 | all |
 
-Step 8 needs only the GPUs, not the link, so it can run while you analyze 4-7.
+Step 8 needs only the GPUs, not the link, so it can run while you analyze 4-7. Optional, not counted above: KV-of-text
+end to end (~1.5 h, GPUs only; commands at the end of section 3), which replaces the midterm's synthetic-token timing
+with real reasoning shipped both ways.
 
 A second model (e.g. Qwen3-4B: ~8 GB of fp16 weights fit a T4, though not next to a second copy, so skip
 its `load` step) repeats step 4 with `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links"` and is analyzed

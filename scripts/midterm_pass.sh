@@ -3,7 +3,7 @@
 # so the live controller decides with a profile refit on the causal pass's formats too:
 #   scripts/midterm_pass.sh                          phase 1: STEPS="causal stress sustain", ~105 min (plan printed)
 #   (laptop: aws.sh pull; controller fit ... --out profiles/<new>.json; commit it; aws.sh sync; exact commands are
-#    printed at the end of phase 1 and in the README)
+#    printed at the end of phase 1 and in docs/experiments.md)
 #   PROFILE=profiles/<new>.json STEPS=controller scripts/midterm_pass.sh      phase 2, ~20 min
 #   STEPS="stress sustain" scripts/midterm_pass.sh   any subset, e.g. to rerun a step that failed
 #   env: CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  CAUSAL_TAG=causal (output names)
@@ -24,7 +24,7 @@
 # 3. stress: kvnet.gpu_load (another Judger request in a loop) next to handoff_bench --load prefill-loop, both hosts
 #    in parallel, sizes 1k/4k/16k, 3 reps                         -> results/bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
 # 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
-# Then: scripts/aws.sh pull, and analyze with the new flags (README, "Reproducing the AWS experiments").
+# Then: scripts/aws.sh pull, and scripts/analyze_final.sh (docs/experiments.md, "Analysis").
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
 STEPS=${STEPS:-"causal stress sustain"}
 CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts} CAUSAL_TAG=${CAUSAL_TAG:-causal}

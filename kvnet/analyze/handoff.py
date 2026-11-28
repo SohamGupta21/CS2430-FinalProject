@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 import numpy as np
 
-from kvnet.analyze.common import GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, ms, ntok, short, style_axes
+from kvnet.analyze.common import GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, gpu_short, ms, ntok, short, style_axes
 from kvnet.controller import load_jsonl
 
 
@@ -694,3 +694,76 @@ def sections(md, out, recs, by, items, fmts, link, bws, rtts, bench_paths, iperf
             one = next(((g, lab.split(" (")[0]) for g, lab in ceilings if lab.startswith("NIC, 1 TCP stream")), None)
             load_section(md, rows, loaded, load_jsonl(*stress_paths), out, one)
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
+
+
+def across_gpus_section(md, out, rows):
+    """Send state vs recompute across GPUs and models (kvnet.handoff_bench on each machine pair, --bench and
+    --bench_extra): per (GPU, model, context length), the break-even from that machine's own local measurements
+    (8 (B - 4n) / (P - F), low-copy floor; zero-copy bound), and, where the pair measured hand-offs across its link,
+    the striped hand-off's achieved goodput and whether sending the cache beat re-prefill there. The formula predicts
+    a win when its break-even is below the achieved goodput; agreement = prediction and measurement say the same.
+    fig16: break-even vs context length, one panel per GPU, a line per model."""
+    local = [r for r in rows if r.get("mode", "local") == "local" and not r.get("load")]
+    groups = sorted({(gpu_short(r.get("gpu")), r.get("model")) for r in local})
+    if len({g for g, _ in groups}) < 2 and len(groups) < 2:
+        return  # one GPU and one model: the sections above already say everything
+    links = [r for r in rows if r.get("mode") == "link" and r.get("bw_mbps") == 0 and r.get("t_xfer_striped")]
+    md.append("\n## Send state vs recompute across GPUs and models\n\n"
+              "Per machine pair and model: the break-even goodput from that pair's own local measurements (low-copy floor; "
+              "zero-copy = no copies at all, a bound), and where the pair also measured hand-offs across its unshaped link: the "
+              "striped hand-off's achieved goodput and whether shipping the cache beat re-prefill. The formula predicts a win "
+              "when its break-even is below the achieved goodput; 'agree' = prediction and measurement match.\n\n"
+              "| GPU | model | tokens | re-prefill | low-copy floor | break-even (low-copy) | zero-copy bound | achieved (striped) | "
+              "measured: re-prefill / KV | agree |\n|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    curves, agree = {}, []
+    for g, model in groups:
+        rs = breakeven([r for r in local if (gpu_short(r.get("gpu")), r.get("model")) == (g, model)])
+        curves[(g, model)] = rs
+        lk = link_groups([r for r in links if (gpu_short(r.get("gpu")), r.get("model")) == (g, model)])
+        meas = next(iter(lk.values()), {})  # one unshaped link per pair
+        for r in rs:
+            m = link_medians(meas[r["n"]]) if r["n"] in meas else None
+            ach = cell = ok = "-"
+            if m and m["handoff_striped"] and m["t_xfer_striped"]:
+                g_ach = m["payload_bytes"] * 8 / m["t_xfer_striped"]
+                ach, speed = f"{g_ach / 1e9:.1f} Gbps", m["handoff_text"] / m["handoff_striped"]
+                cell = f"{speed:.2f}x"
+                if r["lowcopy"] is not None:
+                    pred, won = r["lowcopy"] < g_ach, speed > 1
+                    ok = "yes" if pred == won else "no"
+                    agree.append(pred == won)
+            md.append(f"| {g} | {short(model)} | {ntok(r['n'])} | {ms(r['prefill'])} | {ms(r['fast'])} | {gbps(r['lowcopy'])} | "
+                      f"{gbps(r['zero_copy'])} | {ach} | {cell} | {ok} |")  # fmt: skip
+    if agree:
+        md.append(f"\nThe break-even formula, computed from each pair's local measurements alone, agreed with the measured "
+                  f"hand-off on {sum(agree)} of {len(agree)} (GPU, model, length) points.")  # fmt: skip
+    speed = {"T4": 0, "A10G": 1, "L4": 2, "L40S": 3}  # panels from the slowest GPU to the fastest
+    gpus = sorted({g for g, _ in curves}, key=lambda g: (speed.get(g, 9), g))
+    models = sorted({m for _, m in curves}, key=lambda m: float(re.search(r"([\d.]+)B", m).group(1)) if re.search(r"([\d.]+)B", m) else 0)
+    model_style = {m: s for m, s in zip(models, (("#2a78d6", "o"), ("#eb6834", "s"), ("#1baf7a", "^"), ("#4a3aa7", "D")))}
+    fig, axes = plt.subplots(1, len(gpus), figsize=(7.5, 3.2), dpi=200, sharey=True, squeeze=False)
+    for j, (ax, g) in enumerate(zip(axes[0], gpus)):
+        for (gg, m), rs in curves.items():
+            pts = [(r["n"], r["lowcopy"] / 1e9) for r in rs if gg == g and r["lowcopy"] is not None and math.isfinite(r["lowcopy"])]
+            if pts:
+                col, mk = model_style.get(m, (INK2, "o"))
+                ax.plot(*zip(*pts), color=col, marker=mk, markersize=4, linewidth=2, label=short(m))
+        ax.set_xscale("log", base=2)
+        ax.set_yscale("log")
+        style_axes(ax, g, "context length (tokens)", "break-even goodput (Gbps, log)" if j == 0 else "")
+        ax.set_title(g, loc="left", fontsize=9, color=INK, fontweight="bold")
+        ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))  # after style_axes: fewer labels
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        ns = sorted({r["n"] for (gg, _), rs in curves.items() if gg == g for r in rs})
+        ax.set_xticks(ns[::2], [ntok(n) for n in ns[::2]])
+    handles = {}  # one legend entry per model across panels
+    for ax in axes[0]:
+        for h, lab in zip(*ax.get_legend_handles_labels()):
+            handles.setdefault(lab, h)
+    fig.legend(list(handles.values()), list(handles), frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=len(handles))
+    fig.suptitle("Break-even goodput for sending the cache instead of re-prefilling (low-copy floor), per GPU", x=0.02, ha="left",
+                 fontsize=10, fontweight="bold", color=INK)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "fig16_breakeven_across_gpus.png", bbox_inches="tight")
+    plt.close(fig)

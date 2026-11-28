@@ -16,8 +16,10 @@ e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) 
   --causal          causal test of Critic-template copying (causal.py, fig11); never put these files in --compute
   --longqa          long-document QA (longqa.py): by length bucket and link (fig10), the controller replayed on it, and
                     simulated under changing link and load (kvnet.dynsim, fig13); loaded rows get their own section
-  --longqa_extra    other long-document runs (HotpotQA, another model): per set, the length table and its replay, plus
-                    the replay with the --longqa set's profile (does a profile carry over?)
+  --longqa_extra    other long-document runs (HotpotQA, another model, another GPU): per set, the length table and its
+                    replay, plus the replay with the --longqa set's profile (does a profile carry over?)
+  --bench_extra     other machine pairs' handoff_bench runs: break-even per GPU and model, formula vs measured (fig16)
+  --compute_extra   other models' GSM8K passes: accuracy per format and model, escalation per model
   --longqa_live     the controller live on long documents;  --longqa_dynamic: live under changing conditions (fig14)
 """
 
@@ -37,6 +39,10 @@ def main():
     p.add_argument("--jev", default=None, help="kvnet.jev output: per-item P(needs full fidelity) + call latency")
     p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
+    p.add_argument("--bench_extra", nargs="*", default=[],
+                   help="kvnet.handoff_bench outputs of other machine pairs (GPUs): the across-GPUs section")
+    p.add_argument("--compute_extra", nargs="*", default=[],
+                   help="GSM8K passes of other models (midterm_pass.sh STEPS=gsm8k MODEL=...): the across-models section")
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
     p.add_argument("--profile", default=None, help="live section: controller profile to re-check against (default: the one the live records name)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")
@@ -88,6 +94,10 @@ def main():
     gsm8k.escalation_section(md, out, by, fmts, items, link, bws, rtts[0], prof, args.acc_tol[min(2, len(args.acc_tol) - 1)])
 
     handoff.sections(md, out, recs, by, items, fmts, link, bws, rtts, args.bench, args.iperf, args.stress)
+    if args.bench_extra:
+        handoff.across_gpus_section(md, out, load_jsonl(*args.bench, *args.bench_extra))
+    if args.compute_extra:
+        gsm8k.across_models_section(md, recs, load_jsonl(*args.compute_extra))
 
     gsm8k.network_share(md, by, items, fmts, link, rtts[0])
     causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0]  # also replay lookups for kv_drop_* picks

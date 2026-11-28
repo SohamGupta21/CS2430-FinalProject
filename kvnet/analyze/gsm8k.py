@@ -10,7 +10,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 
-from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, handoff_s, style_axes
+from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, gpu_short, handoff_s, short, style_axes
 from kvnet.constants import DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
 
@@ -517,3 +517,41 @@ def quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, pr
     fig.tight_layout()
     fig.savefig(out / "fig15a_quality_latency_gsm8k.png")
     plt.close(fig)
+
+
+def across_models_section(md, primary, extra):
+    """GSM8K across models (--compute plus --compute_extra, e.g. Qwen3-8B's pass on the L40S pair): per model, each
+    format's accuracy (95% Wilson), payload and boxed share on the items every format finished, then escalation on an
+    unboxed answer per model. Accuracy depends on the model, not the machine, so it compares across models; time
+    does not when they ran on different GPUs, so it is left out here."""
+    order = [*STYLE, *DROP]
+    rows = [r for r in primary + extra if r["item_id"] > 0 and r["fmt"] in order]
+    groups = sorted({(r["model"], gpu_short(r.get("gpu"))) for r in rows}, key=lambda g: g[0])
+    if len({m for m, _ in groups}) < 2:
+        return
+    md.append("\n## GSM8K across models\n\nPer model (its GPU in brackets; accuracy does not depend on it): each format's accuracy, "
+              "payload and boxed share on the items every format finished, and escalation on an unboxed answer.\n\n"
+              "| model | format | items | accuracy (95% CI) | payload | boxed |\n|---|---|---|---|---|---|")  # fmt: skip
+    esc_rows = []
+    for model, g in groups:
+        rs = [r for r in rows if (r["model"], gpu_short(r.get("gpu"))) == (model, g)]
+        by = {(r["fmt"], r["item_id"]): r for r in rs}
+        fmts = [f for f in order if any(k[0] == f for k in by)]
+        items = sorted({i for (_, i) in by if all((f, i) in by for f in fmts)})
+        if not items:
+            continue
+        for f in fmts:
+            k = sum(by[(f, i)]["correct"] for i in items)
+            lo, hi = ci95(k, len(items))
+            md.append(f"| {short(model)} ({g}) | {f} | {len(items)} | {k / len(items):.2f} ({max(0.0, lo):.2f}-{hi:.2f}) | "
+                      f"{st.median(by[(f, i)]['payload_bytes'] for i in items) / 1e6:.1f} MB | "
+                      f"{st.mean(boxed(by[(f, i)]) for i in items):.2f} |")  # fmt: skip
+        if "text" in fmts:
+            for f in (x for x in ESCALATE_FROM if x in fmts):
+                esc = [i for i in items if not boxed(by[(f, i)])]
+                acc = st.mean(by[("text" if i in esc else f, i)]["correct"] for i in items)
+                esc_rows.append(f"| {short(model)} ({g}) | {f}, unboxed -> text | {acc:.2f} | {len(esc) / len(items):.0%} | "
+                                f"{st.mean(by[('text', i)]['correct'] for i in items):.2f} | {st.mean(by[(f, i)]['correct'] for i in items):.2f} |")  # fmt: skip
+    if esc_rows:
+        md.append("\n| model | escalation | accuracy | escalated | always text | always the first format |\n|---|---|---|---|---|---|")
+        md.extend(esc_rows)

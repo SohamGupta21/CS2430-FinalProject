@@ -41,8 +41,9 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 5. **An adaptive controller helps.** The cost-model controller tracks the fastest format at every
    bandwidth (fig 4): 0.82–0.88 accuracy at 27–32 s versus text's 0.86 at 72 s, on held-out questions.
 6. **Jev does not help as a router.** Its "needs full fidelity" score predicts errors (AUC 0.63–0.71)
-   but equally for text, so it detects *hard questions*, not *fidelity need*. Routing by it is
-   slower than random routing at the same fraction.
+   but equally for text, so it detects *hard questions*, not *fidelity need*. Against 2,000 random
+   routings of the same number of questions, random is at least as fast in ≥96% of draws (Jev's picks
+   write longer reasoning) and Jev is never significantly more accurate.
 7. **The measurement method is validated.** Real end-to-end runs under `tc netem` match
    compute-pass + link-model predictions within ±2%.
 

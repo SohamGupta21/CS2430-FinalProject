@@ -113,7 +113,8 @@ def breakdown_figure(out, by, fmts, items, link, bws, rtts):
 
 def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_tol):
     """Controller replay (fig4): profile fit on even item ids, evaluated on odd ones, against fixed formats, the oracle
-    and (with --jev) Jev and random routing at the same fraction. Returns the profile (the live section re-checks it)."""
+    and (with --jev) Jev and random routing of the same number of items. Returns the profile (the live section re-checks
+    it)."""
     train = [by[(f, i)] for f in fmts for i in items if i % 2 == 0]
     test = [i for i in items if i % 2 == 1]
     prof = Profile(train)
@@ -132,6 +133,7 @@ def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_t
     md.append(f"\n## Controller replay (profile: {len(items) - len(test)} even items; eval: {len(test)} odd items)\n\n"
               f"cost@tol keeps formats within tol of the best profiled accuracy, then picks the fastest predicted. Allowed: {allowed}.\n\n"
               "| rtt | bw | policy | mean e2e | accuracy | mean MB | picks |\n|---|---|---|---|---|---|---|")  # fmt: skip
+    equal = []  # Jev vs random routings of the same count, at the first RTT
     for rtt in rtts:
         fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
         series = {f: [] for f in fmts + ["cost"]}
@@ -145,9 +147,12 @@ def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_t
                 fast = {i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, 1.0) for i in test}
                 rng = random.Random(0)
                 for q, thr in jev_thr.items():
-                    policies[f"jev@top{q:.0%}"] = {i: accurate[i] if jev[i]["p_full"] >= thr else fast[i] for i in test}
-                    hard = set(rng.sample(test, round(q * len(test))))
+                    routed = {i for i in test if jev[i]["p_full"] >= thr}  # the threshold is fit on training items
+                    policies[f"jev@top{q:.0%}"] = {i: accurate[i] if i in routed else fast[i] for i in test}
+                    hard = set(rng.sample(test, len(routed)))  # as many items as Jev routes on these, not q of them
                     policies[f"random@top{q:.0%}"] = {i: accurate[i] if i in hard else fast[i] for i in test}
+                    if rtt == rtts[0]:
+                        equal.append((bw, q, *jev_vs_random(test, routed, accurate, fast, e2e, by, jev)))
             policies["oracle"] = {i: min([f for f in fmts if by[(f, i)]["correct"]] or fmts, key=lambda f: e2e(f, i)) for i in test}
             for name, pick in policies.items():
                 t = st.mean(e2e(pick[i], i) + (jev[i]["t_jev"] if name.startswith("jev@") else 0) for i in test)
@@ -171,7 +176,42 @@ def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_t
         fig.tight_layout()
         fig.savefig(out / f"fig4_controller_rtt{rtt:g}.png")
         plt.close(fig)
+    if equal:
+        md.append(f"\n## Jev vs random routing of the same number of items (held-out items, RTT {rtts[0]:g} ms)\n\n"
+                  "Jev sends the items it scores above the training items' top-q quantile to the most accurate format "
+                  "(cost@0) and the rest to the fastest (cost@1); random sends the same number of items, drawn "
+                  f"{N_DRAWS} times. P(random at least as accurate / fast) = share of random draws with accuracy >= Jev's / "
+                  "mean e2e <= Jev's (its call time included). Jev beats chance only where both are small.\n\n"
+                  "| bw | q | items routed | Jev: accuracy, e2e | random: accuracy (5-95%) | random: e2e (5-95%) | "
+                  "P(random at least as accurate) | P(random at least as fast) |\n|---|---|---|---|---|---|---|---|")  # fmt: skip
+        for bw, q, k, acc_j, t_j, accs, ts, p_acc, p_t in equal:
+            md.append(f"| {bw:g} | {q:.0%} | {k} | {acc_j:.2f}, {t_j:.1f} s | {st.mean(accs):.2f} ({accs[len(accs) // 20]:.2f}-"
+                      f"{accs[-len(accs) // 20 - 1]:.2f}) | {st.mean(ts):.1f} s ({ts[len(ts) // 20]:.1f}-{ts[-len(ts) // 20 - 1]:.1f}) | "
+                      f"{p_acc:.2f} | {p_t:.2f} |")  # fmt: skip
     return prof
+
+
+N_DRAWS = 2000
+
+
+def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, seed=0):
+    """Jev's routing vs n_draws random routings of as many items (the accurate format for those, the fastest for the
+    rest): (items routed, Jev's accuracy, Jev's mean e2e with its call time, random accuracies sorted, random mean e2es
+    sorted, share of draws at least as accurate as Jev, share at least as fast)."""
+    acc = {i: (by[(accurate[i], i)]["correct"], by[(fast[i], i)]["correct"]) for i in test}  # (routed, not routed)
+    t = {i: (e2e(accurate[i], i), e2e(fast[i], i)) for i in test}
+    base_acc, base_t = sum(a for _, a in acc.values()), sum(x for _, x in t.values())
+
+    def score(chosen):  # accuracy and mean e2e when exactly the chosen items get the accurate format
+        return ((base_acc + sum(acc[i][0] - acc[i][1] for i in chosen)) / len(test),
+                (base_t + sum(t[i][0] - t[i][1] for i in chosen)) / len(test))  # fmt: skip
+
+    acc_j, t_j = score(routed)
+    t_j += st.mean(jev[i]["t_jev"] for i in test)
+    rng = random.Random(seed)
+    draws = [score(rng.sample(test, len(routed))) for _ in range(n_draws)]
+    accs, ts = sorted(a for a, _ in draws), sorted(x for _, x in draws)
+    return len(routed), acc_j, t_j, accs, ts, sum(a >= acc_j for a in accs) / n_draws, sum(x <= t_j for x in ts) / n_draws
 
 
 def spot_section(md, by, link, spot_paths):

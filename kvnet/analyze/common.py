@@ -90,3 +90,8 @@ def ms(s):
 
 def ntok(n):
     return f"{n // 1024}k" if n >= 1024 else str(n)
+
+
+def gpu_short(name):
+    """'Tesla T4' -> 'T4', 'NVIDIA L40S' -> 'L40S'; None (rows from before the GPU was recorded) -> '?'."""
+    return str(name or "?").replace("NVIDIA ", "").replace("Tesla ", "").split(" ")[0]

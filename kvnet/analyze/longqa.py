@@ -12,7 +12,7 @@ import matplotlib.ticker
 import numpy as np
 
 from kvnet import dynsim
-from kvnet.analyze.common import INK, INK2, STYLE, short, style_axes
+from kvnet.analyze.common import INK, INK2, STYLE, gpu_short, short, style_axes
 from kvnet.analyze.handoff import link_name
 from kvnet.constants import LONGQA_BUCKETS
 from kvnet.controller import (
@@ -115,6 +115,8 @@ def longqa_section(md, out, recs, f1_tol, label=None):
         return
     bucket = lambda n: next((f"{a // 1000}-{b // 1000}k" for a, b in LONGQA_BUCKETS if a <= n < b), "other")  # noqa: E731
     title, reads = (DATASETS[subset_of(recs[0])][0] + ", ", DATASETS[subset_of(recs[0])][1]) if label else ("", "multifieldqa_en document")
+    if label and gpu_short(recs[0].get("gpu")) != "?":
+        title += gpu_short(recs[0].get("gpu")) + ", "
     md.append(f"\n## Long-document QA: which hand-off wins per document length ({title}{len({r['item_id'] for r in recs})} items, "
               f"{short(recs[0]['model'])})\n\n"
               f"The sender reads a LongBench-E {reads} plus the question; the receiver gets only the question and "
@@ -235,7 +237,7 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002, label=None
     names = ("always doc_text", "always doc_kv", "midterm controller", "by length", "by length + load", "oracle")
     if other:
         names = (*names[:5], other_name, names[5])
-    where_set = f"{DATASETS[subset_of(train[0])][0]}, {short(train[0]['model'])}; " if label else ""
+    where_set = f"{DATASETS[subset_of(train[0])][0]}, {short(train[0]['model'])}, {gpu_short(train[0].get('gpu'))}; " if label else ""
     md.append(f"\n## Controller on long-document QA: recompute or send, per document (replay, {where_set}{len(test)} held-out documents)\n\n"
               f"Held out: {len(test)} documents of {min(n[i] for i in test)}-{max(n[i] for i in test)} tokens; profiles fit on the "
               f"other {len(fit_ids)} (the other half of each length bucket). Choice: doc_text (the receiver re-prefills) or doc_kv "
@@ -523,7 +525,7 @@ def longqa_live_section(md, live, fixed):
     rows = [r for r in live if r.get("controller") and r.get("task") == "longqa" and r["item_id"] > 0]
     if not rows:
         return
-    key = lambda r: (r["bw_mbps"], r["rtt_ms"], r.get("load") or "none")  # noqa: E731
+    key = lambda r: (gpu_short(r.get("gpu")), r["bw_mbps"], r["rtt_ms"], r.get("load") or "none")  # noqa: E731  (fixed run: same GPU)
     look = {(*key(r), r["fmt"], r["item_id"]): r for r in fixed}
     groups = {}
     for r in rows:
@@ -536,21 +538,22 @@ def longqa_live_section(md, live, fixed):
               "per message, re-probes included.\n\n"
               "| link | receiver | n | picks | live: e2e, F1 | best fixed: e2e | oracle: e2e | link estimate | load factor (median, last) | decision | re-probes |\n"
               "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    for (bw, rtt, load), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0, kv[0][2])):
+    several = len({k[0] for k in groups}) > 1
+    for (gpu, bw, rtt, load), rs in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][2] or 0, kv[0][1] or 0, kv[0][3])):
         rs = sorted(rs, key=lambda r: r["item_id"])
         choices = rs[0]["controller"].get("choices") or sorted({r["fmt"] for r in rs})
         picks = {f: sum(r["fmt"] == f for r in rs) for f in choices if any(r["fmt"] == f for r in rs)}
         ids = [r["item_id"] for r in rs]
         best = oracle = "-"
-        if all((bw, rtt, load, f, i) in look for f in choices for i in ids):
-            e2e = {f: st.mean(look[(bw, rtt, load, f, i)]["t_e2e"] for i in ids) for f in choices}
+        if all((gpu, bw, rtt, load, f, i) in look for f in choices for i in ids):
+            e2e = {f: st.mean(look[(gpu, bw, rtt, load, f, i)]["t_e2e"] for i in ids) for f in choices}
             f = min(e2e, key=e2e.get)
             best = f"{f} {e2e[f]:.2f} s"
-            oracle = f"{st.mean(min(look[(bw, rtt, load, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
+            oracle = f"{st.mean(min(look[(gpu, bw, rtt, load, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
         g = med([r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")])
         lf = [r["controller"]["load"]["factor"] for r in rs if r["controller"].get("load")]
         reprobes = [r["controller"]["t_reprobe"] for r in rs if r["controller"].get("t_reprobe") is not None]
-        name = "unlabeled" if bw is None or rtt is None else link_name(bw, rtt)
+        name = ("unlabeled" if bw is None or rtt is None else link_name(bw, rtt)) if not several else f"{gpu}: {link_name(bw, rtt)}"
         md.append(f"| {name} | {load} | {len(rs)} | {picks} | {st.mean(r['t_e2e'] for r in rs):.2f} s, {st.mean(r['f1'] for r in rs):.2f} | "
                   f"{best} | {oracle} | {'-' if g is None else f'{g / 1e3:.2f} Gbps'} | "
                   f"{f'{st.median(lf):.2f}, {lf[-1]:.2f}' if lf else '-'} | {st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | "
@@ -572,6 +575,8 @@ def sections(md, out, args):
     lq_all = rows(args.longqa)
     if len(models := sorted({r["model"] for r in lq_all})) > 1:
         raise SystemExit(f"--longqa mixes models {models}: analyze one model per run (its own --out)")
+    if len(gpus := sorted({gpu_short(r.get("gpu")) for r in lq_all})) > 1:
+        raise SystemExit(f"--longqa mixes GPUs {gpus}: other machine pairs go in --longqa_extra")
     lq = [r for r in lq_all if not r.get("load")]  # rows next to kvnet.gpu_load get their own section
     if lq:
         longqa_section(md, out, lq, args.f1_tol)
@@ -580,21 +585,23 @@ def sections(md, out, args):
         longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
     if any(r.get("load") for r in lq_all):
         longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
-    extra = [r for r in rows(getattr(args, "longqa_extra", [])) if not r.get("load")]
+    extra_all = rows(getattr(args, "longqa_extra", []))
+    extra = [r for r in extra_all if not r.get("load")]
     if extra:
         primary = None  # the primary set's fit half: the profile the other sets are replayed with too
         if lq:
             fold = record_folds(lq)
-            primary = (f"{DATASETS[subset_of(lq[0])][0]}, {short(lq[0]['model'])}",
+            primary = (f"{DATASETS[subset_of(lq[0])][0]}, {short(lq[0]['model'])}, {gpu_short(lq[0].get('gpu'))}",
                        [r for r in lq if r["fmt"] in LQ_CHOICE and fold[r["item_id"]] == 0])  # fmt: skip
-        for model, subset in sorted({(r["model"], subset_of(r)) for r in extra}):
-            rs = [r for r in extra if (r["model"], subset_of(r)) == (model, subset)]
-            label = f"{subset.split('_')[0]}_{short(model).lower().replace('qwen3-', '')}"  # e.g. hotpotqa_1.7b
+        for gpu, model, subset in sorted({(gpu_short(r.get("gpu")), r["model"], subset_of(r)) for r in extra}):
+            rs = [r for r in extra if (gpu_short(r.get("gpu")), r["model"], subset_of(r)) == (gpu, model, subset)]
+            label = f"{subset.split('_')[0]}_{short(model).lower().replace('qwen3-', '')}"  # e.g. hotpotqa_1.7b, _l4 on an L4
+            label += f"_{gpu.lower()}" if gpu != "?" else ""
             longqa_section(md, out, rs, args.f1_tol, label)
             longqa_controller_section(md, rs, args.lq_gbps, args.lq_loads, label=label, foreign=primary)
             escalation_docs_section(md, out, rs, label)
     if args.longqa_live:
-        longqa_live_section(md, rows(args.longqa_live), lq_all)
+        longqa_live_section(md, rows(args.longqa_live), lq_all + extra_all)
     if args.longqa_dynamic:
         longqa_dynamic_live_section(md, out, rows(args.longqa_dynamic))
     if oom:
@@ -622,7 +629,7 @@ def escalation_docs_section(md, out, recs, label=None, qs=(0.1, 0.25, 0.5), n_dr
     if not kv or not notes:
         return  # records from before replies carried the receiver's confidence (the pilot), or no notes measured
     fold = record_folds(recs)
-    where = f"{DATASETS[subset_of(recs[0])][0]}, {short(recs[0]['model'])}; " if label else ""
+    where = f"{DATASETS[subset_of(recs[0])][0]}, {short(recs[0]['model'])}, {gpu_short(recs[0].get('gpu'))}; " if label else ""
     md.append(f"\n## Escalate on low receiver confidence: answer quality and latency on documents ({where}held-out half)\n\n"
               "Send the cache; when the receiver's confidence in its answer is below a threshold set on the fit half (escalate "
               "the q least confident there), the sender's notes follow and the receiver answers from them; an escalated "

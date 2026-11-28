@@ -23,13 +23,80 @@ LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], 
             "doc_kv_noinstr": (STYLE["cost"][0], "*")}  # fmt: skip
 
 
+N_BOOT = 2000
+
+
+def boot_idx(n, n_boot=N_BOOT, seed=0):
+    """n_boot resamples of n documents with replacement, as an (n_boot, n) index array: every format and statistic
+    shares the same draws, so paired differences keep their pairing."""
+    return np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
+
+
+def ci95(vals):
+    """95% percentile interval of bootstrap statistics."""
+    return float(np.quantile(vals, 0.025)), float(np.quantile(vals, 0.975))
+
+
+def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
+    """The latency / F1 trade-off with uncertainty: per link, each format's mean e2e and F1 over the documents every
+    format on that link finished, with 95% bootstrap intervals (resampling documents), and paired against doc_text (the
+    receiver re-reads the document): the F1 difference and the e2e ratio, from the same resamples."""
+    md.append(f"\nLatency / F1 trade-off with 95% intervals ({N_BOOT} resamples of the documents; paired = against {base} on the "
+              "same documents and resamples):\n\n"
+              f"| link | documents | format | mean e2e | mean F1 | paired: F1 - {base} | paired: e2e / {base} |\n|---|---|---|---|---|---|---|")  # fmt: skip
+    for bw, rtt in links:
+        rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
+        by = {(r["fmt"], r["item_id"]): r for r in rs}
+        lf = [f for f in fmts if any(r["fmt"] == f for r in rs)]
+        ids = sorted({i for (_, i) in by if all((f, i) in by for f in lf)})
+        if len(ids) < 2:
+            continue
+        idx = boot_idx(len(ids))
+        t = {f: np.array([by[(f, i)]["t_e2e"] for i in ids]) for f in lf}
+        f1 = {f: np.array([by[(f, i)]["f1"] for i in ids]) for f in lf}
+        tb, fb = {f: t[f][idx].mean(1) for f in lf}, {f: f1[f][idx].mean(1) for f in lf}
+        for f in lf:
+            (tl, th), (fl, fh) = ci95(tb[f]), ci95(fb[f])
+            paired = "- | -"
+            if base in lf and f != base:
+                (dl, dh), (rl, rh) = ci95(fb[f] - fb[base]), ci95(tb[f] / tb[base])
+                paired = (f"{f1[f].mean() - f1[base].mean():+.3f} [{dl:+.3f}, {dh:+.3f}] | "
+                          f"{t[f].mean() / t[base].mean():.2f}x [{rl:.2f}, {rh:.2f}]")  # fmt: skip
+            md.append(f"| {link_name(bw, rtt)} | {len(ids)} | {f} | {t[f].mean():.2f} s [{tl:.2f}, {th:.2f}] | "
+                      f"{f1[f].mean():.3f} [{fl:.3f}, {fh:.3f}] | {paired} |")  # fmt: skip
+    kv = [f for f in ("doc_kv", "doc_kv_noinstr") if f in fmts]
+    if base not in fmts or not kv:
+        return
+    md.append(f"\nPer document length: KV time / {base} time on the same documents (below 1: sending the cache wins), with 95% "
+              "intervals:\n\n"
+              f"| link | doc tokens | documents | {' | '.join(f'{f} / {base}' for f in kv)} |\n|---|---|---|{'---|' * len(kv)}")  # fmt: skip
+    for bw, rtt in links:
+        rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]
+        by = {(r["fmt"], r["item_id"]): r for r in rs}
+        for a, b in LONGQA_BUCKETS:
+            ids = sorted({r["item_id"] for r in rs if r["fmt"] == base and a <= r["doc_tokens"] < b})
+            cells = []
+            for f in kv:
+                both = [i for i in ids if (f, i) in by]
+                if len(both) < 2:
+                    cells.append("-")
+                    continue
+                idx = boot_idx(len(both))
+                tf, tb = np.array([by[(f, i)]["t_e2e"] for i in both]), np.array([by[(base, i)]["t_e2e"] for i in both])
+                lo, hi = ci95(tf[idx].mean(1) / tb[idx].mean(1))
+                cells.append(f"{tf.mean() / tb.mean():.2f}x [{lo:.2f}, {hi:.2f}] (n={len(both)})")
+            if any(c != "-" for c in cells):
+                md.append(f"| {link_name(bw, rtt)} | {a // 1000}-{b // 1000}k | {len(ids)} | {' | '.join(cells)} |")
+
+
 def longqa_section(md, out, recs, f1_tol):
     """Long-document QA (kvnet.longqa): the sender read the document, the receiver has only the question. Per link and
     document-length bucket: each format's mean end-to-end time, F1 and EM, the fastest and the best-F1 format. Then a
     per-message choice, fit on fold 0 and scored on fold 1 (kvnet.controller.folds: alternating within each length
     bucket, so both halves span every length): per link and format, e2e ~ a + b * doc tokens (least squares on fold 0);
     per message, the fastest predicted format among those whose fold-0 F1 is within f1_tol of the best; compared with
-    the best fixed format (fastest on fold 1 among those within f1_tol) (fig10)."""
+    the best fixed format (fastest on fold 1 among those within f1_tol), and the latency / F1 trade-off with 95%
+    intervals (tradeoff_ci) (fig10)."""
     fmts = [f for f in LQ_STYLE if any(r["fmt"] == f for r in recs)]
     links = sorted({(r["bw_mbps"], r["rtt_ms"]) for r in recs}, key=lambda k: (k[1] or 0, k[0] or 0))
     if not fmts:
@@ -74,8 +141,14 @@ def longqa_section(md, out, recs, f1_tol):
         best = min(fixed, key=lambda f: fixed[f][0])
         per = (st.mean(by[(pick[i], i)]["t_e2e"] for i in odd), st.mean(by[(pick[i], i)]["f1"] for i in odd))
         counts = {f: list(pick.values()).count(f) for f in allowed if f in pick.values()}
+        idx = boot_idx(len(odd))
+        t_per, t_best = (np.array([by[(pick[i], i)]["t_e2e"] for i in odd]), np.array([by[(best, i)]["t_e2e"] for i in odd]))
+        lo, hi = ci95(t_per[idx].mean(1) / t_best[idx].mean(1) - 1)
         md.append(f"| {link_name(bw, rtt)} | {len(odd)} | {', '.join(allowed)} | {per[0]:.1f} s, {per[1]:.2f}, {counts} | "
-                  f"{best} {fixed[best][0]:.1f} s, {fixed[best][1]:.2f} | {per[0] / fixed[best][0] - 1:+.0%} e2e, {per[1] - fixed[best][1]:+.2f} F1 |")  # fmt: skip
+                  f"{best} {fixed[best][0]:.1f} s, {fixed[best][1]:.2f} | {per[0] / fixed[best][0] - 1:+.0%} e2e [{lo:+.0%}, {hi:+.0%}], "
+                  f"{per[1] - fixed[best][1]:+.2f} F1 |")  # fmt: skip
+    md.append(f"\n(Brackets: 95% interval over {N_BOOT} resamples of the held-out documents.)")
+    tradeoff_ci(md, recs, fmts, links)
     fig, axes = plt.subplots(1, len(links), figsize=(7.5, 3.4), dpi=200, squeeze=False, sharey=True)
     for ax, (bw, rtt) in zip(axes[0], links):
         rs = [r for r in recs if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)]

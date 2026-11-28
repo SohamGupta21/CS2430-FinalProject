@@ -781,6 +781,35 @@ def across_gpus_section(md, out, rows):
     plt.close(fig)
 
 
+def pair_label(path):  # a pulled file's machine pair, from its results directory (results/final_raw[_<pair>]/<host>/...)
+    name = Path(path).parent.parent.name
+    return "T4" if name == "final_raw" else name.removeprefix("final_raw_").upper() if name.startswith("final_raw_") else name
+
+
+@section
+def linkcheck_section(md, paths):
+    """What netem delivered at each shaped setting (scripts/link_check.sh on each pair, --linkcheck): iperf3 a -> b with
+    one stream and several, the setting in the file name, the pair from its results directory. Rate shaping turns
+    segmentation offloads off, so a multi-Gbps setting may not hold; runs at such a setting got what it delivers (the
+    long-document tables show their own transfers' goodput next to each label)."""
+    groups = {}
+    for p, g, k, lk in iperf_runs(paths):
+        if lk is not None:
+            groups.setdefault((pair_label(p), "_tuned" in Path(p).name, *lk), {})[k] = g
+    if not groups:
+        return
+    md.append("\n## What the shaped links delivered (iperf3 a -> b, per netem setting)\n\n"
+              "Achieved receive rate with one stream and with several (tuned = scripts/tcp_tune.sh on both hosts: larger TCP "
+              "buffers, for the 50 ms link); of set = the several-stream rate against the setting.\n\n"
+              "| pair | setting | TCP tuned | 1 stream | several streams | of set |\n|---|---|---|---|---|---|")  # fmt: skip
+    for (pair, tuned, bw, rtt), by_k in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][3], kv[0][1], -(kv[0][2] or 1e9))):
+        multi = max(by_k)
+        many = f"{by_k[multi]:.2f} Gbps (x{multi})" if multi > 1 else "-"
+        share = f"{by_k[multi] * 1000 / bw:.0%}" if bw else "-"
+        md.append(f"| {pair} | {link_name(bw, rtt)} | {'yes' if tuned else 'no'} | "
+                  f"{f'{by_k[1]:.2f} Gbps' if 1 in by_k else '-'} | {many} | {share} |")
+
+
 @section
 def sustain_extra(md, paths):
     """Sustained multi-stream bandwidth of the other machine pairs (--sustain_extra: midterm_pass.sh STEPS=sustain on
@@ -788,11 +817,11 @@ def sustain_extra(md, paths):
     if not paths:
         return
     md.append("\n## Sustained bandwidth of the other machine pairs (iperf3 a -> b, multi-stream, unshaped)\n\n"
-              "| pair (results directory) | streams | duration | per-interval min / median / max | whole run |\n|---|---|---|---|---|")  # fmt: skip
+              "| pair | streams | duration | per-interval min / median / max | whole run |\n|---|---|---|---|---|")  # fmt: skip
     for p in paths:
         d = json.load(open(p))
         rates = [x["sum"]["bits_per_second"] / 1e9 for x in d["intervals"]]
         if not rates:
             continue
-        md.append(f"| {Path(p).parent.parent.name} | {d['start']['test_start']['num_streams']} | {d['intervals'][-1]['sum']['end']:.0f} s | "
+        md.append(f"| {pair_label(p)} | {d['start']['test_start']['num_streams']} | {d['intervals'][-1]['sum']['end']:.0f} s | "
                   f"{min(rates):.1f} / {st.median(rates):.1f} / {max(rates):.1f} Gbps | {d['end']['sum_received']['bits_per_second'] / 1e9:.1f} Gbps |")  # fmt: skip

@@ -146,6 +146,14 @@ def longqa_section(md, out, recs, f1_tol, label=None):
             n = max(len(x) for x in cell.values())
             cells = " | ".join(f"{e2e[f]:.1f} s, {f1[f]:.2f}" if f in e2e else "-" for f in fmts)
             md.append(f"| {link_name(bw, rtt)} | {bucket(a)} | {n} | {cells} | {min(e2e, key=e2e.get)} | {max(f1, key=f1.get)} |")
+    got = {lk: [r["payload_bytes"] * 8 / r["t_xfer"] / 1e9 for r in recs if (r["bw_mbps"], r["rtt_ms"]) == lk and r["fmt"] == "doc_kv"
+                and r.get("t_xfer", 0) > 0] for lk in links}  # fmt: skip
+    if any(got.values()):  # the label is what netem was set to; a multi-Gbps setting it cannot hold delivers less
+        md.append("\nThe links as the cache transfers saw them (doc_kv: payload bytes x 8 / transfer time, median; a setting "
+                  "netem cannot hold delivers less than its label):\n\n| link | transfers | goodput | of set |\n|---|---|---|---|")  # fmt: skip
+        for (bw, rtt), gs in got.items():
+            if gs:
+                md.append(f"| {link_name(bw, rtt)} | {len(gs)} | {st.median(gs):.2f} Gbps | {f'{st.median(gs) * 1000 / bw:.0%}' if bw else '-'} |")
     md.append(f"\nPer-message choice (fit on half the items, scored on the other half, alternating within each length bucket; "
               f"formats within {f1_tol:g} F1 of the best on the fitted half):\n\n"
               "| link | held-out items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |\n|---|---|---|---|---|---|")  # fmt: skip

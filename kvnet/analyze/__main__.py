@@ -41,6 +41,8 @@ def main():
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--bench_extra", nargs="*", default=[],
                    help="kvnet.handoff_bench outputs of other machine pairs (GPUs): the across-GPUs section")
+    p.add_argument("--linkcheck", nargs="*", default=[],
+                   help="scripts/link_check.sh outputs (linkcheck[_tuned]_bw<bw>_rtt<rtt>_P<n>.json), any pair: what netem delivered")
     p.add_argument("--sustain_extra", nargs="*", default=[], help="the other machine pairs' iperf_sustain_P8.json (sustained bandwidth)")
     p.add_argument("--compute_extra", nargs="*", default=[],
                    help="GSM8K passes of other models (midterm_pass.sh STEPS=gsm8k MODEL=...): the across-models section")
@@ -112,6 +114,7 @@ def main():
     if args.sustain:
         handoff.sustain_section(md, out, args.sustain)
     handoff.sustain_extra(md, args.sustain_extra)
+    handoff.linkcheck_section(md, args.linkcheck)
     if args.causal:
         causal.causal_section(md, causal_recs, by, out, same_pass=set(args.causal) <= set(args.compute))
 

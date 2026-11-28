@@ -19,6 +19,17 @@ from kvnet.controller import (
     record_folds,
 )  # fmt: skip
 
+DATASETS = {  # LongBench-E set -> (name in titles, what the sender reads)
+    "multifieldqa_en_e": ("MultiFieldQA, single document", "multifieldqa_en document"),
+    "hotpotqa_e": ("HotpotQA, multi-passage", "hotpotqa set of passages"),
+    "2wikimqa_e": ("2WikiMQA, multi-passage", "2wikimqa set of passages"),
+}
+
+
+def subset_of(r):  # rows from before --lq_subset are MultiFieldQA
+    return r.get("lq_subset") or "multifieldqa_en_e"
+
+
 LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], "v"), "doc_kv": (STYLE["kv_full"][0], "s"),
             "doc_kv_noinstr": (STYLE["cost"][0], "*")}  # fmt: skip
 
@@ -89,22 +100,23 @@ def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
                 md.append(f"| {link_name(bw, rtt)} | {a // 1000}-{b // 1000}k | {len(ids)} | {' | '.join(cells)} |")
 
 
-def longqa_section(md, out, recs, f1_tol):
+def longqa_section(md, out, recs, f1_tol, label=None):
     """Long-document QA (kvnet.longqa): the sender read the document, the receiver has only the question. Per link and
     document-length bucket: each format's mean end-to-end time, F1 and EM, the fastest and the best-F1 format. Then a
     per-message choice, fit on fold 0 and scored on fold 1 (kvnet.controller.folds: alternating within each length
     bucket, so both halves span every length): per link and format, e2e ~ a + b * doc tokens (least squares on fold 0);
     per message, the fastest predicted format among those whose fold-0 F1 is within f1_tol of the best; compared with
     the best fixed format (fastest on fold 1 among those within f1_tol), and the latency / F1 trade-off with 95%
-    intervals (tradeoff_ci) (fig10)."""
+    intervals (tradeoff_ci) (fig10). label (--longqa_extra): name the dataset and model in the title, own figure file."""
     fmts = [f for f in LQ_STYLE if any(r["fmt"] == f for r in recs)]
     links = sorted({(r["bw_mbps"], r["rtt_ms"]) for r in recs}, key=lambda k: (k[1] or 0, k[0] or 0))
     if not fmts:
         return
     bucket = lambda n: next((f"{a // 1000}-{b // 1000}k" for a, b in LONGQA_BUCKETS if a <= n < b), "other")  # noqa: E731
-    md.append(f"\n## Long-document QA: which hand-off wins per document length ({len({r['item_id'] for r in recs})} items, "
+    title, reads = (DATASETS[subset_of(recs[0])][0] + ", ", DATASETS[subset_of(recs[0])][1]) if label else ("", "multifieldqa_en document")
+    md.append(f"\n## Long-document QA: which hand-off wins per document length ({title}{len({r['item_id'] for r in recs})} items, "
               f"{short(recs[0]['model'])})\n\n"
-              "The sender reads a LongBench-E multifieldqa_en document plus the question; the receiver gets only the question and "
+              f"The sender reads a LongBench-E {reads} plus the question; the receiver gets only the question and "
               "the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; "
               "doc_kv_noinstr = without the sender's instruction span. Mean per bucket; F1 / EM as LongBench scores them.\n\n"
               f"| link | doc tokens | n | {' | '.join(f'{f}: e2e, F1' for f in fmts)} | fastest | best F1 |\n"
@@ -168,21 +180,23 @@ def longqa_section(md, out, recs, f1_tol):
     fig.suptitle("Long-document QA: end-to-end time per hand-off format (points: items; lines: bucket means)", x=0.02, ha="left",
                  fontsize=10, fontweight="bold", color=INK)  # fmt: skip
     fig.tight_layout()
-    fig.savefig(out / "fig10_longqa.png", bbox_inches="tight")
+    fig.savefig(out / (f"fig10_longqa_{label}.png" if label else "fig10_longqa.png"), bbox_inches="tight")
     plt.close(fig)
 
 
 LQ_CHOICE = ("doc_text", "doc_kv")  # the same state two ways (identical answers): the receiver recomputes it, or loads it
 
 
-def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
+def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002, label=None, foreign=None):
     """The controller on long-document QA, replayed on held-out documents. Its choice here is doc_text (the receiver
     re-prefills the document) vs doc_kv (it loads the sender's cache): the same state, so the same answers, and only
     time differs. Profiles fit on fold 0 (kvnet.controller.folds), scored on fold 1. A held-out item's outcome = its
     measured parts (mean over the runs that measured it: compute does not depend on the link) + a modeled link
     (rtt_s + bytes / goodput) under a receiver load (the receiver's part x load; decode is not scaled, as measured).
     Policies: each fixed format; the midterm controller (one mean compute time per format, so blind to length); by
-    length (assumes load 1); by length + load (told the load); oracle (the faster per item, known afterwards)."""
+    length (assumes load 1); by length + load (told the load); oracle (the faster per item, known afterwards).
+    foreign = (name, records): also by length + load with a profile fit on another set's fold 0 (another dataset or
+    model), to test whether a profile carries over; label names this set in the title (--longqa_extra)."""
     by = {}
     for r in recs:
         if r["fmt"] in LQ_CHOICE:
@@ -194,6 +208,8 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
         return
     train = [r for f in LQ_CHOICE for i in fit_ids for r in by[(f, i)]]
     aware, blind = Profile(train, by_length=True), Profile(train, by_length=False)
+    other = Profile(foreign[1], by_length=True) if foreign else None
+    other_name = f"profile from {foreign[0]}" if foreign else None
     meas = {(f, i): {k: st.mean(part_times(r)[k] for r in by[(f, i)]) for k in PARTS} | {"bytes": st.mean(r["payload_bytes"] for r in by[(f, i)])}
             for f in LQ_CHOICE for i in test}  # fmt: skip
     n = {i: by[("doc_kv", i)][0]["doc_tokens"] for i in test}
@@ -216,7 +232,10 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
         return ", ".join(runs)
 
     names = ("always doc_text", "always doc_kv", "midterm controller", "by length", "by length + load", "oracle")
-    md.append(f"\n## Controller on long-document QA: recompute or send, per document (replay, {len(test)} held-out documents)\n\n"
+    if other:
+        names = (*names[:5], other_name, names[5])
+    where_set = f"{DATASETS[subset_of(train[0])][0]}, {short(train[0]['model'])}; " if label else ""
+    md.append(f"\n## Controller on long-document QA: recompute or send, per document (replay, {where_set}{len(test)} held-out documents)\n\n"
               f"Held out: {len(test)} documents of {min(n[i] for i in test)}-{max(n[i] for i in test)} tokens; profiles fit on the "
               f"other {len(fit_ids)} (the other half of each length bucket). Choice: doc_text (the receiver re-prefills) or doc_kv "
               "(it loads the cache): the same state, so the same answers. Mean end-to-end time per document = measured compute + "
@@ -224,7 +243,9 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
               f"{max(loads):g}x = re-prefill's slowdown measured next to kvnet.gpu_load, applied to the answer too, an assumption). "
               "Midterm controller = one mean compute time per format (blind to length); by length = the by-length profile at "
               "load 1; + load = told the load; oracle = the faster per document, known afterwards. 'doc_kv wins at' = document "
-              "lengths the by-length + load profile would send as KV.\n\n"
+              "lengths the by-length + load profile would send as KV."
+              + (f" {other_name} = by length + load with the profile fit on that set's fit half: does a profile carry over?" if other else "")
+              + "\n\n"
               f"| goodput | receiver load | {' | '.join(names)} | doc_kv wins at | by length + load: picks | vs best fixed |\n"
               f"|---|---|{'---|' * len(names)}---|---|---|")  # fmt: skip
     gains, regret = [], {k: [] for k in names}  # regret: each policy vs the best fixed format, per setting
@@ -239,6 +260,8 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002):
                 "by length + load": {i: choose_cost(aware, link, n[i], g, 0, 1.0, load) for i in test},
                 "oracle": {i: min(LQ_CHOICE, key=lambda f: realized(f, i, g, load)) for i in test},
             }
+            if other:
+                pick[other_name] = {i: choose_cost(other, link, n[i], g, 0, 1.0, load) for i in test}
             t = {k: st.mean(realized(p[i], i, g, load) for i in test) for k, p in pick.items()}
             best_fixed = min(t["always doc_text"], t["always doc_kv"])
             for k in names:
@@ -555,6 +578,18 @@ def sections(md, out, args):
         longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
     if any(r.get("load") for r in lq_all):
         longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
+    extra = [r for r in rows(getattr(args, "longqa_extra", [])) if not r.get("load")]
+    if extra:
+        primary = None  # the primary set's fit half: the profile the other sets are replayed with too
+        if lq:
+            fold = record_folds(lq)
+            primary = (f"{DATASETS[subset_of(lq[0])][0]}, {short(lq[0]['model'])}",
+                       [r for r in lq if r["fmt"] in LQ_CHOICE and fold[r["item_id"]] == 0])  # fmt: skip
+        for model, subset in sorted({(r["model"], subset_of(r)) for r in extra}):
+            rs = [r for r in extra if (r["model"], subset_of(r)) == (model, subset)]
+            label = f"{subset.split('_')[0]}_{short(model).lower().replace('qwen3-', '')}"  # e.g. hotpotqa_1.7b
+            longqa_section(md, out, rs, args.f1_tol, label)
+            longqa_controller_section(md, rs, args.lq_gbps, args.lq_loads, label=label, foreign=primary)
     if args.longqa_live:
         longqa_live_section(md, rows(args.longqa_live), lq_all)
     if args.longqa_dynamic:

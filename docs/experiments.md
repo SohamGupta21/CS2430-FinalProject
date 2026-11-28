@@ -199,6 +199,8 @@ Each experiment writes **one JSON line per question** (sender side):
 | `kv_positions` | KV positions actually shipped (fewer than `n_ctx_tokens` for position-dropping formats) |
 | `transport`, `stripes`, `pipeline` | the path the message took: `codec` or `fast` (`kvnet.fastkv`), TCP connections, which sides pipelined |
 | `f1`, `em`, `doc_tokens`, `lb_id` | `--task longqa` only: LongBench scores, document length, item id (`n_ctx_tokens` = shipped length) |
+| `lq_subset` | `--task longqa` only: the LongBench-E set (`multifieldqa_en_e`, `hotpotqa_e`, `2wikimqa_e`) |
+| `answer_logprob`, `answer_min_prob` | `--task longqa` only: the receiver's confidence in its answer (mean log-probability of its tokens; the least likely one's probability) |
 | `t_sender_gen` | sender agents' time (text: writing; KV: latent steps) |
 | `t_encode`, `t_xfer`, `t_decode` | serialization, network (send → ack), deserialization |
 | `t_recv_gen` | Judger time (prefill + answer) |

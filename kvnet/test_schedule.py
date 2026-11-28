@@ -1,5 +1,6 @@
-"""Self-check for kvnet.agent's plumbing that needs no model or GPU (~5 s of imports): --schedule, and a receiver that
-runs out of GPU memory. Run: uv run python -m kvnet.test_schedule"""
+"""Self-check for kvnet.agent's plumbing that needs no model or GPU (~5 s of imports): --schedule, a receiver that runs
+out of GPU memory, and kvnet.longqa's prompts per LongBench-E set and answer confidence.
+Run: uv run python -m kvnet.test_schedule"""
 
 import json
 import os
@@ -80,7 +81,7 @@ def test_receiver_oom():
         return "cache"
 
     real_prefill, real_solve = agent.prefill, longqa.solve
-    agent.prefill, longqa.solve = prefill, lambda model, question, msg, n: "the answer"
+    agent.prefill, longqa.solve = prefill, lambda model, question, msg, n, subset: ("the answer", {"mean_logprob": -0.2, "min_prob": 0.5})
     try:
         srv = transport.listen(0)
         model = Namespace(device=torch.device("cpu"), tokenizer=FakeTokenizer())
@@ -99,6 +100,7 @@ def test_receiver_oom():
         agent.prefill, longqa.solve = real_prefill, real_solve
     assert replies[0]["oom"] and "out of memory" in replies[0]["error"] and "t_recv_gen" not in replies[0], replies[0]
     assert not replies[1].get("oom") and replies[1]["answer"] == "the answer" and replies[1]["t_recv_gen"] >= 0, replies[1]
+    assert replies[1]["answer_logprob"] == -0.2 and replies[1]["answer_min_prob"] == 0.5, replies[1]
     assert calls == [16000, 1000] and not t.is_alive()
 
 
@@ -113,18 +115,54 @@ def test_sender_oom_row():
         def send(self, msg, fmt, extra, lens, seed):
             return {"fmt": fmt, "shape": [2, 8, 1200, 128]}, 123_000_000, 0.01, 0.2, ("fast", 8, False)
 
-    replier = threading.Thread(target=transport.send, args=(b, {"oom": True, "error": "CUDA out of memory"}, b""))
+    replier = threading.Thread(target=transport.send, args=(b, {"oom": True, "error": "CUDA out of memory"}, b""), daemon=True)
     replier.start()
-    args = Namespace(task="longqa", model_name="m", bw_mbps=4000.0, rtt_ms=2.0, answer_tokens=64, load_label="prefill-loop",
-                     seed=42, latent_steps=10)  # fmt: skip
+    args = Namespace(task="longqa", model_name="m", bw_mbps=4000.0, rtt_ms=2.0, answer_tokens=32, load_label="prefill-loop",
+                     seed=42, latent_steps=10, lq_subset="hotpotqa_e")  # fmt: skip
     item = {"question": "q?", "answers": ["x"], "doc_tokens": 1200, "lb_id": "id1"}
     rec = agent.send_one(None, args, Wire(), 7, item, "doc_kv", (torch.zeros(1, 1200), "cache"), 1.5)
     replier.join(5)
     a.close(), b.close()
     assert rec["oom"] and rec["item_id"] == 7 and rec["fmt"] == "doc_kv" and rec["doc_tokens"] == 1200, rec
     assert rec["payload_bytes"] == 123_000_000 and rec["t_xfer"] == 0.2 and rec["load"] == "prefill-loop", rec
+    assert rec["lq_subset"] == "hotpotqa_e", rec
     assert "t_e2e" not in rec and "f1" not in rec and "answer" not in rec, rec
     json.dumps(rec)
+
+
+class RecordingTokenizer:  # what sender_ids tokenizes, segment by segment
+    def __init__(self):
+        self.texts = []
+
+    def __call__(self, text, add_special_tokens=False, return_tensors=None):
+        self.texts.append(text)
+        return Namespace(input_ids=torch.zeros(1, len(text.split()) or 1, dtype=torch.long))
+
+
+def test_longqa_prompts():
+    """The single-document prompts are exactly the ones every earlier long-document run used; the multi-passage sets
+    get LongBench's own instruction and say "passages"."""
+    item = {"question": "Who?", "context": "Some text."}
+    tok = RecordingTokenizer()
+    longqa.sender_ids(tok, item)
+    assert tok.texts[0] == (longqa.SYSTEM + "<|im_start|>user\nYou are a Reader agent. Read the document below; a Solver agent "
+                            "will answer the question from what you hand off.\n\nDocument:\n"), tok.texts[0]  # fmt: skip
+    assert longqa.solver_turn("Who?") == ("<|im_start|>user\nNow, answer the following question based on the above text, only "
+                                          "give me the answer and do not output any other words.\n\nQuestion: Who?<|im_end|>\n"
+                                          + longqa.NO_THINK)  # fmt: skip
+    tok = RecordingTokenizer()
+    longqa.sender_ids(tok, item, notes=True, subset="hotpotqa_e")
+    assert "Read the passages below and write concise notes" in tok.texts[0] and tok.texts[0].endswith("Passages:\n")
+    assert longqa.MULTI_SOLVER in longqa.solver_turn("Who?", subset="2wikimqa_e")
+    assert [longqa.SUBSETS[k]["answer_tokens"] for k in ("multifieldqa_en_e", "hotpotqa_e", "2wikimqa_e")] == [64, 32, 32]
+
+
+def test_confidence():
+    logits = [torch.tensor([[2.0, 0.0, 0.0, 0.0]]), torch.tensor([[0.0, 0.0, 1.0, 1.0]])]
+    c = longqa.confidence(logits, torch.tensor([0, 2]))
+    p0, p1 = torch.softmax(logits[0][0], -1)[0], torch.softmax(logits[1][0], -1)[2]
+    assert abs(c["mean_logprob"] - float((p0.log() + p1.log()) / 2)) < 1e-6 and abs(c["min_prob"] - float(min(p0, p1))) < 1e-6
+    assert c["n"] == 2
 
 
 if __name__ == "__main__":

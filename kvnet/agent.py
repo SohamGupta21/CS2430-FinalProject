@@ -19,7 +19,9 @@ once copied (formats that ship the cache as is), the receiver copies each layer 
 the transport, stripes and pipelining each message used.
 
 --task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr): the
-sender reads a document plus the question, the receiver gets only the question and the hand-off.
+sender reads a document plus the question, the receiver gets only the question and the hand-off. --lq_subset picks the
+LongBench-E set (multifieldqa_en_e, or the multi-passage hotpotqa_e / 2wikimqa_e); the receiver reads it from the
+header, and replies report its confidence in the answer (rows: answer_logprob, answer_min_prob).
 
 --policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
 (--profile), this question's exact KV length (--task longqa: the document's tokens, with a by-length profile), and the
@@ -118,7 +120,7 @@ def prefill(model, ids):
 def doc_message(model, args, item, mode):
     """--task longqa sender: read the document, i.e. prefill instruction + document + question. doc: returns (ids, cache,
     [instruction length]), the cache a by-product of reading; notes: goes on to write notes and returns them."""
-    ids, instr = longqa.sender_ids(model.tokenizer, item, notes=mode == "notes")
+    ids, instr = longqa.sender_ids(model.tokenizer, item, notes=mode == "notes", subset=args.lq_subset)
     ids = ids.to(model.device)
     if mode == "notes":
         return longqa.generate(model, ids, None, args.notes_tokens)
@@ -322,15 +324,18 @@ def serve(model, args, srv):
                         msg = prefill(model, msg)
                         sync(model.device)
                     t_prefill = time.perf_counter() - t0
+                    conf = None
                     if header.get("task") == "longqa":
-                        answer = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64))
+                        answer, conf = longqa.solve(model, header["question"], msg, header.get("max_new_tokens", 64),
+                                                    header.get("lq_subset", longqa.SUBSET))  # fmt: skip
                     else:
                         answer = judge(model, args, header["question"], msg)
                     sync(model.device)
                     t_recv_gen = time.perf_counter() - t0
                     reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
                              "pipelined": pipelined,
-                             "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids)}  # fmt: skip
+                             "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids),
+                             **({"answer_logprob": conf["mean_logprob"], "answer_min_prob": conf["min_prob"]} if conf else {})}  # fmt: skip
                 except torch.cuda.OutOfMemoryError as e:  # e.g. a 16k-token document next to kvnet.gpu_load on a T4:
                     msg = payload = None  # the message is lost, not the run; the sender records it and moves on
                     torch.cuda.empty_cache()
@@ -439,7 +444,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
     extra = {"question": item["question"]}
     if args.task == "longqa":
-        extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens}
+        extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens, "lq_subset": args.lq_subset}
     drop = {}
     if fmt.removesuffix("+zstd") in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
         seed = args.seed * 1_000_003 + i
@@ -451,13 +456,14 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         return {"item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "oom": True, "error": reply.get("error"),
                 "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path,
                 "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer, "controller": decision,
-                **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"]} if args.task == "longqa" else {}),
+                **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}),
                 **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
     if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
         f1, em = longqa.score(reply["answer"], item["answers"])
         n_ctx = header["shape"][-2] if "shape" in header else n_ctx
         grade = {"correct": em == 1.0, "f1": f1, "em": em, "pred": reply["answer"], "gold": item["answers"],
-                 "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"]}  # fmt: skip
+                 "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset,
+                 "answer_logprob": reply.get("answer_logprob"), "answer_min_prob": reply.get("answer_min_prob")}  # fmt: skip
     else:
         pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
         grade = {"correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"]}
@@ -509,7 +515,9 @@ def parse_args(argv=None):
     p.add_argument("--task", choices=["gsm8k", "longqa"], default="gsm8k", help="longqa: kvnet.longqa (formats notes, doc_*)")
     p.add_argument("--doc_tokens", type=int, nargs=2, default=[1000, 16000], help="longqa: document length range, tokens")
     p.add_argument("--notes_tokens", type=int, default=256, help="longqa notes: tokens the sender may write")
-    p.add_argument("--answer_tokens", type=int, default=64, help="longqa: receiver answer cap (LongBench's for this task)")
+    p.add_argument("--lq_subset", choices=list(longqa.SUBSETS), default=longqa.SUBSET,
+                   help="longqa: the LongBench-E set (multi-passage: hotpotqa_e, 2wikimqa_e)")
+    p.add_argument("--answer_tokens", type=int, default=None, help="longqa: receiver answer cap (default: LongBench's for the set)")
     p.add_argument("--model_name", default="Qwen/Qwen3-1.7B")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--dtype", choices=["float16", "bfloat16", "float32"], default=None,
@@ -535,6 +543,7 @@ def parse_args(argv=None):
     p.add_argument("--out", default="results/run.jsonl")
     args = p.parse_args(argv)
     args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
+    args.answer_tokens = args.answer_tokens or longqa.SUBSETS[args.lq_subset]["answer_tokens"]  # 64 single-doc, 32 multi
     # fields LatentMAS prompts/methods read
     args.prompt, args.text_mas_context_length, args.latent_space_realign = "sequential", -1, False
     return args
@@ -573,7 +582,7 @@ def main():
         load = None if args.recv_load == "none" else ctl.OnlineLoad() if args.recv_load == "online" else float(args.recv_load)
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
         controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices)
-    data = longqa.load(model.tokenizer, *args.doc_tokens) if args.task == "longqa" else load_gsm8k(split="test")
+    data = longqa.load(model.tokenizer, *args.doc_tokens, subset=args.lq_subset) if args.task == "longqa" else load_gsm8k(split="test")
     if args.task == "longqa":  # a list; GSM8K's loader is a generator, and its folds are item parity
         fold = ctl.folds([(i, it["doc_tokens"]) for i, it in enumerate(data)]).__getitem__
     else:

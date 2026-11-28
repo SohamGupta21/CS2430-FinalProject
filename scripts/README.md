@@ -9,7 +9,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 
 | script | what |
 |---|---|
-| `selftest.sh` | every self-check: quick by default (~2 min, CPU), `all` adds both agents end to end |
+| `selftest.sh` | every self-check: quick by default (~1 min, CPU), `all` adds both agents end to end (~4 min) |
 | `analyze_final.sh` | every table and figure from the committed results plus whatever has been pulled |
 
 **Machines**

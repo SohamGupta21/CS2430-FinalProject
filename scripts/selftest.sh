@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Every self-check, from the repo root.
 #   scripts/selftest.sh        quick: codecs and both transports (with a Qwen3-0.6B cache round trip; first run downloads
-#                              it, ~1.2 GB), the controller, its simulation, --schedule plumbing. ~2 min on a laptop CPU
+#                              it, ~1.2 GB), the controller, its simulation, --schedule plumbing. ~1 min on a laptop CPU
 #   scripts/selftest.sh all    quick, then both agents end to end on MODEL: KV parity vs upstream LatentMAS, codec vs
-#                              kvnet.fastkv (and pipelined) with the same answers, KV-of-text. ~10-15 min on a laptop
+#                              kvnet.fastkv (and pipelined) with the same answers, KV-of-text. ~4 min on a laptop CPU
 #   env: MODEL=Qwen/Qwen3-0.6B  DEVICE= (empty: the agents' default, cuda if present, else cpu; mps on Apple Silicon)
 # On a GPU host (final runs, step 1): scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'
 set -euo pipefail

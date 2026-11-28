@@ -134,7 +134,7 @@ Requires Python 3.10–3.12 and [uv](https://docs.astral.sh/uv/).
 git clone --recurse-submodules https://github.com/SohamGupta21/CS2430-FinalProject
 cd CS2430-FinalProject
 uv sync
-scripts/selftest.sh          # ~2 min: codecs, both transports, controller, its simulation (`all`: + both agents)
+scripts/selftest.sh          # ~1 min: codecs, both transports, controller, its simulation (`all`: + both agents, ~4 min)
 
 # two agents over loopback, small model (--device mps on Apple Silicon, cpu elsewhere)
 uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_name Qwen/Qwen3-0.6B &

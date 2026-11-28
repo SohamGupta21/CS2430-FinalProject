@@ -82,7 +82,9 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | KV-of-text end to end | `midterm_pass.sh` (kvtext) | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
 | MultiFieldQA, 149 documents, links and load | `longqa_full.sh` | `lqfull_bw*.jsonl` | `--longqa` |
 | the controller live on documents; under changing conditions | `longqa_controller.sh`; `longqa_dynamic.sh` | `lqctl_*`; `lqdyn_{fixed,cost}.jsonl` | `--longqa_live`; `--longqa_dynamic` |
-| HotpotQA (multi-passage); Qwen3-4B | `longqa_full.sh` (SUBSET; MODEL) | `hotpot_bw*.jsonl`; `lqfull4b_bw*.jsonl` | `--longqa_extra` |
+| HotpotQA (multi-passage); Qwen3-4B and 0.6B on documents | `longqa_full.sh` (SUBSET; MODEL) | `hotpot_bw*.jsonl`; `lqfull4b_bw*`, `lqfull06b_bw*` | `--longqa_extra` |
+| L4 and L40S pairs: send state vs recompute, documents (1.7B; 8B on L40S), the controller live with the T4 profile | `bench_pass.sh`, `longqa_full.sh`, `longqa_controller.sh` | `results/final_raw_<pair>/` | `--bench_extra`, `--longqa_extra`, `--longqa_live` |
+| GSM8K with Qwen3-8B (L40S pair) | `midterm_pass.sh` (gsm8k, MODEL, GSM8K_TAG=gsm8k8b) | `gsm8k8b_{a,b}.jsonl` | `--compute_extra` |
 | Jev on the same GSM8K items | `kvnet.jev` (laptop) | `jev.jsonl` | `--jev` |
 
 ---
@@ -133,10 +135,15 @@ profile.
 
 ## 4. The final runs, in order
 
-A fresh session: every result in the final report comes from it, none from the midterm's files. About 22 h of both
-machines (~$23), best over two days; each step is resumable and prints its plan first. GSM8K uses test items 101-300,
-which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/` (never `results/aws/`, which holds
-the committed midterm files).
+A fresh session: every result in the final report comes from it, none from the midterm's files. Four days of machine
+time (~45 h; cost is not a constraint): days 1-2 on the T4 pair (everything, with Qwen3-0.6B, 1.7B and 4B), day 3 on an
+L4 pair and day 4 on an L40S pair (the experiments that change with hardware, plus Qwen3-8B, which needs more than a
+T4's 16 GB). Accuracy depends on the model, not the machine, so the other pairs re-run timing, not every accuracy
+measurement. Each step is resumable and prints its plan first. GSM8K uses test items 101-300, which no midterm analysis
+looked at. Results come back to `results/final_raw/{a,b}/` (T4) and `results/final_raw_<pair>/{a,b}/` (never
+`results/aws/`, which holds the committed midterm files). Launching the L4 and L40S pairs needs `g6.xlarge` and
+`g6e.xlarge` in the teammates' IAM policy (Soham), and one pair at a time fits the 8-vCPU quota: stop one before the
+next.
 
 **Day 1: transport and GSM8K**
 
@@ -144,7 +151,7 @@ the committed midterm files).
 |---|---|---|---|
 | 0 | hosts up, code synced, old results moved aside on the hosts (so nothing resumes from or appends to them) | `scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh` | 15 |
 | 1 | self-checks on the GPU: the pipelined path, every transport, KV parity, KV-of-text on 1.7B fp16 | `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 12 |
-| 2 | send state vs recompute (1.7B and 4B, with the pipelined hand-off), then the same hand-offs on a 50 ms link | `TAG=final scripts/bench_pass.sh`, then `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 60 |
+| 2 | send state vs recompute (0.6B, 1.7B and 4B, with the pipelined hand-off), then the same hand-offs on a 50 ms link | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh`, then `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 70 |
 | | *freeze the transport: if step 1 or 2 shows a problem with the pipelined path, fix it or turn it off (`--pipeline off`) now* | | |
 | 3 | the GSM8K pass: every format and the causal variants with their size-matched controls, items 101-300 split across both hosts, detached (it can run overnight) | `STEPS=gsm8k scripts/midterm_pass.sh` | 625 |
 | 3a | during 3 (it shapes only the NIC; 3 runs over loopback): the bandwidth pass, then what netem delivers | `scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"`; `scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50"`; `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 75 |
@@ -162,10 +169,34 @@ the committed midterm files).
 | 10 | fit the long-document profile on its fit half; commit; sync | `DEST=results/final_raw scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_final.json` | 5 |
 | 11 | the controller live on held-out documents, receiver alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 12 | the controller live while link and load change | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_dynamic.sh` | 25 |
-| 13 | HotpotQA (multi-passage), 100 documents: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=100 STEPS="all links" scripts/longqa_full.sh "4000"` | 70 |
-| 14 | Qwen3-4B on MultiFieldQA, 100 documents, at 3 Gbps (near 4B's break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b N=100 STEPS="all links" scripts/longqa_full.sh "3000"` | 125 |
+| 13 | HotpotQA (multi-passage), all 251 documents of 1k-16k tokens: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"` | 145 |
+| 14 | Qwen3-4B on MultiFieldQA, all 149 documents, at 4 / 2 / 1 Gbps (around 4B's lower break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"` | 265 |
+| 14b | Qwen3-0.6B on MultiFieldQA, 100 documents, at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b N=100 STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
 | 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
-| 16 | pull; analyze; stop the hosts | `DEST=results/final_raw scripts/aws.sh pull`, `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 |
+| 16 | pull; stop the T4 pair | `DEST=results/final_raw scripts/aws.sh pull`, `scripts/aws.sh stop` | 10 |
+
+**Day 3: the L4 pair** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5 h)
+
+| # | what | command | ~min |
+|---|---|---|---|
+| 17 | L4 pair up, synced, empty results; self-checks on its GPU | `PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh`; `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 30 |
+| 18 | what its link delivers | `scripts/link_check.sh "8000:2 4000:2 2000:2"` | 10 |
+| 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
+| 20 | MultiFieldQA, 149 documents, links and load | `STEPS="all links load" scripts/longqa_full.sh "8000 4000 2000"` | 120 |
+| 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
+| 22 | pull; stop | `DEST=results/final_raw_l4 scripts/aws.sh pull`, `scripts/aws.sh stop` | 10 |
+
+**Day 4: the L40S pair** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~12 h)
+
+| # | what | command | ~min |
+|---|---|---|---|
+| 23 | L40S pair up, synced, empty results; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh`; `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
+| 24 | what its link delivers | `scripts/link_check.sh "16000:2 8000:2 4000:2"` | 10 |
+| 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
+| 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` (if 8B's answers look broken in fp16, rerun with `DTYPE=bfloat16`) | 240 |
+| 27 | MultiFieldQA, 149 documents with 1.7B, links and load; the same with 8B, links only | `STEPS="all links load" scripts/longqa_full.sh "16000 8000 4000"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"` | 300 |
+| 28 | the controller live with the **T4** profile | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
+| 29 | pull; stop; analyze everything | `DEST=results/final_raw_l40s scripts/aws.sh pull`, `scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
 `midterm_pass.sh` waits for its detached jobs; stopping it (Ctrl-C) leaves them running on the hosts, and rerunning
 the same command waits again, so step 3a can run from another terminal. A dropped connection stops the synchronous
@@ -183,7 +214,10 @@ scripts/analyze_midterm.sh    # the midterm, from the committed results/aws/, in
 ```
 
 Both print the `kvnet.analyze` command they run. `analyze_final.sh` needs the GSM8K pass and the bandwidth pass and
-lists any other input it did not find (those sections are left out). The GSM8K pass goes into both `--compute` and
+lists any other input it did not find (those sections are left out). The L4 and L40S pairs' runs (`results/final_raw_l4/`,
+`results/final_raw_l40s/`) go into the `*_extra` flags: benchmarks into `--bench_extra` (break-even per GPU and model,
+formula vs measured, fig16), other models' GSM8K passes into `--compute_extra` (accuracy per model), document runs into
+`--longqa_extra` (per GPU, model and dataset), controller live runs into `--longqa_live` (each against its own fixed run). The GSM8K pass goes into both `--compute` and
 `--causal`: its causal variants share each item's generation with every other KV format. The HotpotQA and Qwen3-4B
 runs go into `--longqa_extra` (one section per dataset and model, plus whether the MultiFieldQA profile carries over).
 `analyze_midterm.sh` regenerates the midterm's sections; since the midterm, the Jev comparison was corrected (random

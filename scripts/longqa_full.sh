@@ -12,6 +12,7 @@
 #                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
 #                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
 #   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
+#        DTYPE (empty: fp16 on CUDA; bfloat16 if a model overflows)
 #        SUBSET=multifieldqa_en_e (the LongBench-E set; multi-passage QA, final runs:
 #          SUBSET=hotpotqa_e TAG=hotpot N=100 STEPS="all links" scripts/longqa_full.sh "4000")
 # Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
@@ -28,7 +29,7 @@ A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
-AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${DTYPE:+ --dtype $DTYPE}"
 NBW=$(echo $BWS | wc -w | tr -d ' ')
 # minutes on a T4 (pilot): ~27 s per document with every format (notes ~8 s of writing, four answers), ~7 s with
 # doc_text and doc_kv only (one read ~1.5 s at the ~6k-token mean, a re-prefill, two answers), ~10 s of that loaded;

@@ -5,7 +5,7 @@
 # FIRST=<id> runs items [FIRST, n_items) instead of [0, n_items), to split a pass across machines; item 0 runs first
 # as each sender's warmup (analysis drops it), as in a pass from 0.
 # TRANSPORT=codec (default here, as in every midterm pass; the agent's own default is fast) or fast.
-# MODEL=Qwen/Qwen3-1.7B (receiver and sender alike).
+# MODEL=Qwen/Qwen3-1.7B (receiver and sender alike); DTYPE (empty: the agents' fp16 on CUDA; bfloat16 if a model overflows).
 # Resumable: rerun the same command after a crash.
 set -euo pipefail
 OUT=$1 N=$2; shift 2
@@ -13,9 +13,9 @@ UV=~/.local/bin/uv
 WARM=""
 if [[ ${FIRST:-0} -gt 0 ]]; then WARM=--warmup; fi
 cd ~/kvnet && mkdir -p results
-MODEL=${MODEL:-Qwen/Qwen3-1.7B}
-$UV run python -m kvnet.agent --role receiver --port 5600 --model_name "$MODEL" > results/compute_receiver.log 2>&1 &
+MODEL=${MODEL:-Qwen/Qwen3-1.7B} DT=${DTYPE:+--dtype $DTYPE}
+$UV run python -m kvnet.agent --role receiver --port 5600 --model_name "$MODEL" $DT > results/compute_receiver.log 2>&1 &
 trap 'kill $!' EXIT
 for f in "$@"; do
-  $UV run python -m kvnet.agent --role sender --port 5600 --model_name "$MODEL" --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --out "$OUT" 2>&1 | grep --line-buffered "^item"
+  $UV run python -m kvnet.agent --role sender --port 5600 --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --out "$OUT" 2>&1 | grep --line-buffered "^item"
 done

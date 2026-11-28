@@ -529,15 +529,20 @@ def across_models_section(md, primary, extra):
     groups = sorted({(r["model"], gpu_short(r.get("gpu"))) for r in rows}, key=lambda g: g[0])
     if len({m for m, _ in groups}) < 2:
         return
-    md.append("\n## GSM8K across models\n\nPer model (its GPU in brackets; accuracy does not depend on it): each format's accuracy, "
-              "payload and boxed share on the items every format finished, and escalation on an unboxed answer.\n\n"
-              "| model | format | items | accuracy (95% CI) | payload | boxed |\n|---|---|---|---|---|---|")  # fmt: skip
-    esc_rows = []
+    per = {}  # (model, gpu) -> (by, formats, items every format finished)
     for model, g in groups:
         rs = [r for r in rows if (r["model"], gpu_short(r.get("gpu"))) == (model, g)]
         by = {(r["fmt"], r["item_id"]): r for r in rs}
         fmts = [f for f in order if any(k[0] == f for k in by)]
-        items = sorted({i for (_, i) in by if all((f, i) in by for f in fmts)})
+        per[(model, g)] = (by, fmts, {i for (_, i) in by if all((f, i) in by for f in fmts)})
+    common = sorted(set.intersection(*(it for _, _, it in per.values())))  # models compare on the same questions
+    md.append("\n## GSM8K across models\n\nPer model (its GPU in brackets; accuracy does not depend on it): each format's accuracy, "
+              f"payload and boxed share on the {len(common)} items every model ran with every format (the same questions for "
+              "all models, so their accuracies pair), and escalation on an unboxed answer.\n\n"
+              "| model | format | items | accuracy (95% CI) | payload | boxed |\n|---|---|---|---|---|---|")  # fmt: skip
+    esc_rows = []
+    for (model, g), (by, fmts, _) in per.items():
+        items = common
         if not items:
             continue
         for f in fmts:

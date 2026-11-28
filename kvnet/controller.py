@@ -286,9 +286,10 @@ class OnlineLoad:
     receiver as profiled) and after each message moves toward observed / predicted receiver time, an EWMA of samples
     clipped to [lo, hi]. The prediction uses the answer's own length when the reply reports it (n_answer_tokens), so a
     long answer does not read as load. Without that count a sample also carries answer-length noise: it matters only
-    near the break-even, where either choice costs about the same. Needs a by-length profile."""
+    near the break-even, where either choice costs about the same. Needs a by-length profile. lo = 0.1 lets the factor
+    follow a receiver up to 10x faster than profiled (a T4 profile on an L40S), not only a slower, loaded one."""
 
-    def __init__(self, alpha=0.3, lo=0.5, hi=4.0):
+    def __init__(self, alpha=0.3, lo=0.1, hi=4.0):
         self.alpha, self.lo, self.hi = alpha, lo, hi
         self.factor, self.n_obs = 1.0, 0
 

@@ -214,6 +214,7 @@ class Stripes:
             got = {}
             while len(got) < k:
                 conn, _ = self.srv.accept()
+                transport.keepalive(conn)
                 magic, kk, i = HELLO.unpack(transport._recv_exact(conn, HELLO.size))
                 if magic != MAGIC or kk != k or not 0 <= i < k or i in got:
                     conn.close()
@@ -279,7 +280,12 @@ def recv_frame(ctrl, pool, stripes=None, device=None):
     buf = pool.get(n)
     view = memoryview(buf.numpy())
     # a frame may opt out ("pipeline": false: handoff_bench's non-pipelined hand-offs); probes are never uploaded
-    up = Upload(header, buf, device, k) if device is not None and not header.get("probe") and header.get("pipeline", True) else None
+    up = None
+    if device is not None and not header.get("probe") and header.get("pipeline", True):
+        try:
+            up = Upload(header, buf, device, k)
+        except torch.cuda.OutOfMemoryError:  # no room for the cache on the GPU: read into the host buffer as unpipelined
+            up = None  # frames are; the receiver's own copy to the GPU then fails inside its out-of-memory handling
     on = (lambda j: (lambda end: up.progress(j, end))) if up else (lambda j: None)  # noqa: E731
     if k == 1:
         _recv_into(ctrl, view, 0, on(0))

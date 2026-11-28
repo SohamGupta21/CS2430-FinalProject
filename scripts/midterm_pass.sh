@@ -16,7 +16,7 @@
 #   env: ITEMS="101 301" (step 6) and KVTEXT_ITEMS="101 201" (step 5): GSM8K test items [first, end), split in two
 #        halves across a and b; step 6 also MODEL=Qwen/Qwen3-1.7B and GSM8K_TAG=gsm8k (output names; another model:
 #        e.g. MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where two copies of 8B fit one GPU)
-#        PROFILE, TRANSPORT, STRIPES: passed through to controller_check.sh
+#        PROFILE, CHOICES, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
 # step; the exit status is nonzero if any step failed. Long jobs run detached on the hosts (their exit code lands in
@@ -72,8 +72,23 @@ start_job() {  # start_job HOST NAME CMD: CMD runs detached on HOST in ~/kvnet; 
   scripts/aws.sh ssh "$1" "cd kvnet && rm -f results/$2.rc && (setsid nohup bash -c '$3; echo \$? > results/$2.rc' >> results/$2.log 2>&1 < /dev/null &)"
 }
 
-running() {  # running HOST NAME: the job's shell is alive (bracket pattern: this check's own command line can't match)
-  scripts/aws.sh ssh "$1" "pgrep -f '[r]esults/$2\.rc' >/dev/null"
+running() {  # running HOST NAME: 0 if the job's shell is alive, 1 if not (bracket pattern: this check's own command line
+  # can't match), 255 if HOST stayed unreachable for ~5 min (an ssh blip, e.g. b's NIC under netem, is retried)
+  local r i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    scripts/aws.sh ssh "$1" "pgrep -f '[r]esults/$2\.rc' >/dev/null"
+    r=$?
+    [[ $r == 255 ]] || return $r
+    sleep 30
+  done
+  echo "$1: unreachable over ssh for ~5 min"
+  return 255
+}
+
+aside() {  # aside HOST FILE: move a partial output aside (kept as FILE.partial-<time>, never analyzed)
+  local stamp
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  scripts/aws.sh ssh "$1" "cd kvnet/results && if [ -e $2 ]; then mv $2 $2.partial-$stamp && echo '$1: $2 -> $2.partial-$stamp'; fi"
 }
 
 job_rc() {  # job_rc HOST NAME: the job's exit code, empty if it has not finished
@@ -84,7 +99,11 @@ ensure_job() {  # ensure_job HOST NAME CMD: skip if it finished OK, leave it if 
   local rc
   rc=$(job_rc "$1" "$2")
   if [[ $rc == 0 ]]; then echo "$1: $2 already done"; return 0; fi
-  if running "$1" "$2"; then echo "$1: $2 still running, waiting for it"; return 0; fi
+  running "$1" "$2"
+  case $? in
+    0) echo "$1: $2 still running, waiting for it"; return 0 ;;
+    255) echo "$1: cannot tell whether $2 runs; not starting a second copy"; return 1 ;;
+  esac
   echo "$1: starting $2 ($(now))"
   start_job "$1" "$2" "$3"
 }
@@ -107,16 +126,23 @@ wait_job() {  # wait_job HOST NAME: poll every minute until results/NAME.rc exis
   echo "$1: $2 done ($(now))"
 }
 
-cleanup() {  # netem off; no stressor, loaded bench or iperf3 left behind. A loaded bench that outlived its stressor
-  # would write "loaded" rows without load, so both go (a rerun restarts them). Causal jobs keep running: rerun waits.
-  # pkill in its own commands (see controller_check.sh)
-  $A "kvnet/scripts/netem.sh off" >/dev/null 2>&1
-  $BB "kvnet/scripts/netem.sh off" >/dev/null 2>&1
-  for h in a b; do
-    scripts/aws.sh ssh $h "pkill -f '[h]andoff_bench --load'; true" >/dev/null 2>&1
-    scripts/aws.sh ssh $h "pkill -f '[k]vnet.gpu_load'; true" >/dev/null 2>&1
-    scripts/aws.sh ssh $h "pkill -x iperf3; true" >/dev/null 2>&1
-  done
+cleanup() {  # netem off and no iperf3 left behind, if a step here shapes the link; no stressor or loaded bench left
+  # behind, if stress ran here (a loaded bench that outlived its stressor would write "loaded" rows without load, so both
+  # go; a rerun restarts them). Compute jobs keep running: a rerun waits. Only what this run's steps touch: a GSM8K-only
+  # run leaves the link alone. pkill in its own commands (see controller_check.sh)
+  case " $STEPS " in
+    *" controller "* | *" sustain "*)
+      $A "kvnet/scripts/netem.sh off" >/dev/null 2>&1
+      $BB "kvnet/scripts/netem.sh off" >/dev/null 2>&1
+      for h in a b; do scripts/aws.sh ssh $h "pkill -x iperf3; true" >/dev/null 2>&1; done ;;
+  esac
+  case " $STEPS " in
+    *" stress "*)
+      for h in a b; do
+        scripts/aws.sh ssh $h "pkill -f '[h]andoff_bench --load'; true" >/dev/null 2>&1
+        scripts/aws.sh ssh $h "pkill -f '[k]vnet.gpu_load'; true" >/dev/null 2>&1
+      done ;;
+  esac
 }
 trap cleanup EXIT
 
@@ -169,11 +195,21 @@ step_stress() {
         sleep 10
       done
       if [[ ${n:-0} -le ${n0:-0} ]]; then echo "$h: stressor never reported; see kvnet/results/stress_$h.log on $h"; ok=1; continue; fi
+      aside $h bench_load_$h.jsonl  # handoff_bench appends: a killed try's rows would repeat
       start_job $h bench_load_$h "$UVM kvnet.handoff_bench --load prefill-loop --sizes 1024 4096 16384 --reps 3 --out results/bench_load_$h.jsonl"
     fi
     started="$started $h"
   done
-  for h in $started; do wait_job $h bench_load_$h || ok=1; done
+  for h in $started; do
+    wait_job $h bench_load_$h || { ok=1; continue; }
+    running $h stress_$h
+    if [[ $? == 1 ]]; then  # the stressor died before the loaded bench ended: some of its rows ran unloaded
+      echo "$h: the stressor died during the loaded bench (see kvnet/results/stress_$h.log on $h); measuring it again on a rerun"
+      aside $h bench_load_$h.jsonl
+      scripts/aws.sh ssh $h "rm -f kvnet/results/bench_load_$h.rc"
+      ok=1
+    fi
+  done
   for h in a b; do scripts/aws.sh ssh $h "pkill -f '[k]vnet.gpu_load'; true" >/dev/null; done  # its own command
   return $ok
 }
@@ -246,7 +282,7 @@ case " $STEPS " in
   *" controller "*) ;;
   *) cat <<'EOF'
 phase 2 (live controller with a profile refit on the causal pass too), from the laptop:
-  scripts/aws.sh pull
+  DEST=results/aws scripts/aws.sh pull
   uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
       results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4_causal.json
   git add -f profiles/qwen3-1.7b_t4_causal.json results/aws && git commit -m "Profile refit with the causal pass"

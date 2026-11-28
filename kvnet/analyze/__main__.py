@@ -28,7 +28,7 @@ from pathlib import Path
 
 from kvnet import dynsim
 from kvnet.analyze import causal, gsm8k, handoff, longqa
-from kvnet.analyze.common import CHAIN_STYLE, FAILED, STYLE
+from kvnet.analyze.common import CHAIN_STYLE, FAILED, STYLE, gpu_short, short
 from kvnet.controller import LinkModel, load_jsonl
 
 
@@ -70,15 +70,20 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    recs = [r for r in load_jsonl(*args.compute) if r["item_id"] > 0]  # item 0 = CUDA warmup
+    recs = [r for r in load_jsonl(*args.compute) if r["item_id"] > 0 and not r.get("oom")]  # item 0 = CUDA warmup
     link = LinkModel(load_jsonl(args.bw))
     fmts = [f for f in STYLE if f in {r["fmt"] for r in recs}]
     by = {(r["fmt"], r["item_id"]): r for r in recs}
     items = sorted({i for (_, i) in by if all((f, i) in by for f in fmts)})  # items every format finished
     rtts = sorted({rtt for (_, rtt) in link.fit})
     bws = sorted({bw for (bw, _) in link.fit if bw > 0})
-    md = [f"# Midterm results\n\nQwen3-1.7B fp16, 2x g4dn.xlarge (T4), GSM8K test items 1-{max(items)} "
-          f"({len(items)} items finished by every format; item 0 dropped as warmup).\n"]  # fmt: skip
+    if min(items) == 1:  # the midterm's pass (items from 1), worded as in the midterm report
+        md = [f"# Midterm results\n\nQwen3-1.7B fp16, 2x g4dn.xlarge (T4), GSM8K test items 1-{max(items)} "
+              f"({len(items)} items finished by every format; item 0 dropped as warmup).\n"]  # fmt: skip
+    else:
+        gpus = sorted({gpu_short(r.get("gpu")) for r in recs})
+        md = [f"# Results\n\n{short(recs[0]['model'])}, 2x {'/'.join(gpus)}, GSM8K test items {min(items)}-{max(items)} "
+              f"({len(items)} items finished by every format; each run's warmup item 0 dropped).\n"]  # fmt: skip
 
     gsm8k.summary_table(md, by, fmts, items)
     gsm8k.link_table(md, link)
@@ -101,14 +106,14 @@ def main():
         gsm8k.across_models_section(md, recs, load_jsonl(*args.compute_extra))
 
     gsm8k.network_share(md, by, items, fmts, link, rtts[0])
-    causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0]  # also replay lookups for kv_drop_* picks
+    causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0 and not r.get("oom")]  # also replay lookups for kv_drop_* picks
     if args.live:
         gsm8k.controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof, causal_recs, args.profile)
     if args.sustain:
         handoff.sustain_section(md, out, args.sustain)
     handoff.sustain_extra(md, args.sustain_extra)
     if args.causal:
-        causal.causal_section(md, causal_recs, by, out)
+        causal.causal_section(md, causal_recs, by, out, same_pass=set(args.causal) <= set(args.compute))
 
     longqa.sections(md, out, args)
 

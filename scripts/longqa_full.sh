@@ -6,31 +6,32 @@
 #          that does not depend on the link (reading, encode/decode, re-prefill, answers, F1), for every document
 #   links  doc_text and doc_kv (one read: the controller's choice) at each shaped link in BWS: measured hand-offs where
 #          the link decides. Text payloads are ~50 KB, so with `all` these also give every format's e2e at these links
-#   load   (opt-in) doc_text and doc_kv at LOAD_BW next to kvnet.gpu_load on b: the receiver-load effect on this
-#          workload, measured (the controller replay so far applies re-prefill's measured 1.9x to the answer too)
+#   load   (opt-in) doc_text and doc_kv at each link in LOAD_BWS next to kvnet.gpu_load on b: the receiver-load effect
+#          on this workload, measured, and the fixed baselines of longqa_controller.sh's loaded runs (same links). If the
+#          stressor is gone when a loaded pass ends, that pass's file is moved aside (rows partly unloaded) and it fails
 #   scripts/longqa_full.sh ["<bws>"]   default "6000 4000 2000" (Mbps). At the pilot's costs doc_kv beats re-prefill
 #                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
 #                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
-#   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BW=4000  DOC_MAX=16000  PORT=5558
+#   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BWS=4000  DOC_MAX=16000  PORT=5558
 #        DTYPE (empty: fp16 on CUDA; bfloat16 if a model overflows)
 #        SUBSET=multifieldqa_en_e (the LongBench-E set; multi-passage QA, final runs:
-#          SUBSET=hotpotqa_e TAG=hotpot N=100 STEPS="all links" scripts/longqa_full.sh "4000")
+#          SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000")
 # Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
 # the exit trap has already reset (rows labeled with the wrong bandwidth). Rerun the same command to continue.
-# -> results/${TAG}_bw<bw>.jsonl (+ ${TAG}_bw<LOAD_BW>_prefill-loop.jsonl, ${TAG}_stress.jsonl on b), then:
+# -> results/${TAG}_bw<bw>.jsonl (+ ${TAG}_bw<each of LOAD_BWS>_prefill-loop.jsonl, ${TAG}_stress.jsonl on b), then:
 #    scripts/aws.sh pull
 #    uv run python -m kvnet.controller fit --compute results/aws/a/${TAG}_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json
 #    uv run python -m kvnet.analyze ... --longqa results/aws/a/${TAG}_bw*.jsonl
 set -euo pipefail
 BWS=${1:-"6000 4000 2000"} RTT=2 TAG=${TAG:-lqfull} N=${N:-149} STRIPES=${STRIPES:-8} STEPS=${STEPS:-"all links"}
-LOAD_BW=${LOAD_BW:-4000} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
+LOAD_BWS=${LOAD_BWS:-${LOAD_BW:-4000}} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
 AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${DTYPE:+ --dtype $DTYPE}"
-NBW=$(echo $BWS | wc -w | tr -d ' ')
+NBW=$(echo $BWS | wc -w | tr -d ' ') NLB=$(echo $LOAD_BWS | wc -w | tr -d ' ')
 # minutes on a T4 (pilot): ~27 s per document with every format (notes ~8 s of writing, four answers), ~7 s with
 # doc_text and doc_kv only (one read ~1.5 s at the ~6k-token mean, a re-prefill, two answers), ~10 s of that loaded;
 # plus ~3 min of model loads and ~2 min for the stressor to start
@@ -39,16 +40,16 @@ for s in $STEPS; do
   case $s in
     all) est=$((est + N * 27 / 60)) ;;
     links) est=$((est + N * 7 * NBW / 60)) ;;
-    load) est=$((est + N * 10 / 60 + 2)) ;;
+    load) est=$((est + N * 10 * NLB / 60 + 2)) ;;
     *) echo "unknown step: $s (want all, links, load)"; exit 1 ;;
   esac
 done
-echo "plan: $N documents, steps: $STEPS (links: $BWS Mbps; load at $LOAD_BW), stripes $STRIPES, ~$est min ($(date +%H:%M:%S))"
+echo "plan: $N documents, steps: $STEPS (links: $BWS Mbps; load at $LOAD_BWS), stripes $STRIPES, ~$est min ($(date +%H:%M:%S))"
 
 # pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
 $BB "pkill -f '[k]vnet.agent'; true"
 $BB "pkill -f '[k]vnet.gpu_load'; true"
-$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT > results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
+$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
   $A "kvnet/scripts/netem.sh off" >/dev/null
   $BB "kvnet/scripts/netem.sh off" >/dev/null
@@ -74,14 +75,25 @@ for s in $STEPS; do
     links) for bw in $BWS; do run "$bw" "doc_text doc_kv" "${TAG}_bw$bw.jsonl"; done ;;
     load)
       n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl > results/${TAG}_stress.log 2>&1 < /dev/null &)"
+      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl >> results/${TAG}_stress.log 2>&1 < /dev/null &)"
       for _ in $(seq 30); do  # wait (up to 5 min) for the stressor's first throughput report
         n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
         [[ ${n:-0} -gt ${n0:-0} ]] && break
         sleep 10
       done
       [[ ${n:-0} -gt ${n0:-0} ]] || { echo "stressor never reported; see kvnet/results/${TAG}_stress.log on b"; exit 1; }
-      run "$LOAD_BW" "doc_text doc_kv" "${TAG}_bw${LOAD_BW}_prefill-loop.jsonl" --load_label prefill-loop
+      for bw in $LOAD_BWS; do
+        out=${TAG}_bw${bw}_prefill-loop.jsonl
+        run "$bw" "doc_text doc_kv" "$out" --load_label prefill-loop
+        gone=0; $BB "pgrep -f '[k]vnet.gpu_load' >/dev/null" || gone=$?  # 1: no stressor (255: ssh failed, not that)
+        if [[ $gone == 1 ]]; then  # some of these rows ran without the load they claim
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          $A "mv kvnet/results/$out kvnet/results/$out.partial-$stamp"
+          echo "the stressor died during the loaded pass at bw=$bw (see kvnet/results/${TAG}_stress.log on b):"
+          echo "results/$out moved aside to $out.partial-$stamp; rerun to measure it again"
+          exit 1
+        fi
+      done
       $BB "pkill -f '[k]vnet.gpu_load'; true" >/dev/null
       ;;
   esac

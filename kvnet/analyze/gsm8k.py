@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 
 from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, gpu_short, handoff_s, section, short, style_axes
-from kvnet.constants import DROP
+from kvnet.constants import DROP, RANDOM_DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
 
 
@@ -120,12 +120,18 @@ def breakdown_figure(out, by, fmts, items, link, bws, rtts):
 @section
 def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_tol):
     """Controller replay (fig4): profile fit on even item ids, evaluated on odd ones, against fixed formats, the oracle
-    and (with --jev) Jev and random routing of the same number of items. Returns the profile (the live section re-checks
-    it)."""
-    train = [by[(f, i)] for f in fmts for i in items if i % 2 == 0]
+    and (with --jev) Jev and random routing of the same number of items. The controller and the oracle choose among
+    the formats the live controller may pick (choices()): fmts plus the informed drops measured on every item. Returns
+    the profile (the live section and fig15a use it)."""
+    cands = choices(by, fmts, items)
+    train = [by[(f, i)] for f in cands for i in items if i % 2 == 0]
     test = [i for i in items if i % 2 == 1]
     prof = Profile(train)
     jev = {r["item_id"]: r for r in load_jsonl(jev_path)} if jev_path else {}
+    if jev and (miss := [i for i in items if i not in jev]):
+        md.append(f"\n> Jev scores are missing for {len(miss)} of the {len(items)} items (e.g. {miss[:5]}): the Jev rows are left "
+                  "out (score every item: kvnet.jev with --first/--max_samples covering them).")  # fmt: skip
+        jev = {}
     if jev:
         md.append("\n## Jev fidelity signal\n\nAUC of Jev P(needs full fidelity) for predicting a wrong answer (all items):\n\n| format | AUC | error rate |\n|---|---|---|")
         for f in fmts:
@@ -160,12 +166,12 @@ def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_t
                     policies[f"random@top{q:.0%}"] = {i: accurate[i] if i in hard else fast[i] for i in test}
                     if rtt == rtts[0]:
                         equal.append((bw, q, *jev_vs_random(test, routed, accurate, fast, e2e, by, jev)))
-            policies["oracle"] = {i: min([f for f in fmts if by[(f, i)]["correct"]] or fmts, key=lambda f: e2e(f, i)) for i in test}
+            policies["oracle"] = {i: min([f for f in cands if by[(f, i)]["correct"]] or cands, key=lambda f: e2e(f, i)) for i in test}
             for name, pick in policies.items():
                 t = st.mean(e2e(pick[i], i) + (jev[i]["t_jev"] if name.startswith("jev@") else 0) for i in test)
                 acc = st.mean(by[(pick[i], i)]["correct"] for i in test)
                 mb = st.mean(by[(pick[i], i)]["payload_bytes"] for i in test) / 1e6
-                counts = {f: list(pick.values()).count(f) for f in fmts if f in pick.values()}
+                counts = {f: list(pick.values()).count(f) for f in cands if f in pick.values()}
                 adaptive = not name.startswith("fixed:")
                 if adaptive or name.removeprefix("fixed:") in ("text", "kv_full", "kv_int8"):
                     md.append(f"| {rtt:g} | {bw:g} | {name} | {t:.1f} s | {acc:.2f} | {mb:.1f} | {counts if adaptive else ''} |")
@@ -201,6 +207,13 @@ def controller_replay(md, out, by, fmts, items, link, bws, rtts, jev_path, acc_t
 N_DRAWS = 2000
 
 
+def choices(by, fmts, items):
+    """What the controller may pick on GSM8K (replay, fig15a and the live runs' CHOICES in scripts/session.sh): the
+    styled formats, plus the informed drops (kv_drop_critic, _planner, _prompts) where every item has them; the
+    size-matched random drops are controls, not choices."""
+    return fmts + [f for f in DROP if f not in RANDOM_DROP and f not in fmts and all((f, i) in by for i in items)]
+
+
 def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, seed=0):
     """Jev's routing vs n_draws random routings of as many items (the accurate format for those, the fastest for the
     rest): (items routed, Jev's accuracy, Jev's mean e2e with its call time, random accuracies sorted, random mean e2es
@@ -224,9 +237,8 @@ def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, s
 @section
 def spot_section(md, by, link, spot_paths):
     """Spot check: measured e2e (real runs under netem) vs compute pass + link model for the same items."""
-    spot = [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0]
+    spot = [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0 and not r.get("oom")]
     if spot:
-        md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | error | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")
         groups, other_path = {}, 0
         for r in spot:
             if (r["fmt"], r["item_id"]) in by:
@@ -234,6 +246,8 @@ def spot_section(md, by, link, spot_paths):
                     other_path += 1  # e.g. chain_kv sent over kvnet.fastkv, its compute pass over the codec: no like-for-like
                     continue
                 groups.setdefault((r["fmt"], r["bw_mbps"]), []).append(r)
+        if groups:
+            md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | error | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")
         for (f, bw), rs in sorted(groups.items()):
             meas = st.mean(r["t_e2e"] for r in rs)
             pred = st.mean(compute_s(by[(f, r["item_id"])]) + link.t(by[(f, r["item_id"])]["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
@@ -367,7 +381,7 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
     --profile; failing both, one fit on the compute pass's even items. Replay lookups use the compute pass, then the
     causal pass for formats the compute pass lacks (kv_drop_*), which never enter fmts or figures 1-4. Accuracy is
     shown only with its Wilson interval: ~10 items per link cannot rank formats on accuracy."""
-    rows = [r for r in live if r.get("controller") and r["item_id"] > 0]
+    rows = [r for r in live if r.get("controller") and r["item_id"] > 0 and not r.get("oom")]
     if not rows:
         return
     ref = next((r["controller"].get("profile") for r in rows if r["controller"].get("profile")), None)
@@ -380,7 +394,7 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
     else:
         source = "a profile fit on the compute pass's even items (no recorded or --profile file found)"
     look = {**{(r["fmt"], r["item_id"]): r for r in causal if r["fmt"] not in fmts}, **by}  # compute pass first
-    order = list(dict.fromkeys([*fmts, *DROP, *(f for f, _ in look)]))
+    order = list(dict.fromkeys([*fmts, *DROP]))  # what a GSM8K controller can pick (not KV-of-text's chain_* formats)
     groups = {}
     for r in rows:
         groups.setdefault((r["bw_mbps"], r["rtt_ms"]), []).append(r)
@@ -408,10 +422,11 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
         agree, best = "-", "-"
         if known and (bw, rtt) in plink.fit:
             tol = rs[0]["controller"]["acc_tol"]
-            ctl = Controller(prof, plink, tol, bw, rtt)
+            ctl = Controller(prof, plink, tol, bw, rtt, choices=rs[0]["controller"].get("choices"))
             agree = f"{st.mean(ctl.choose(r['controller']['n_ctx_pred'])[0] == r['fmt'] for r in rs):.0%}"
             ids = [r["item_id"] for r in rs]
-            cands = [f for f in order if all((f, i) in look for i in ids)]
+            allowed = rs[0]["controller"].get("choices") or order  # the formats this run could pick
+            cands = [f for f in order if f in allowed and all((f, i) in look for i in ids)]
             if cands:
                 e2e = {f: st.mean(compute_s(look[(f, i)]) + link.t(look[(f, i)]["payload_bytes"], bw, rtt) for i in ids) for f in cands}
                 f = min(e2e, key=e2e.get)
@@ -504,7 +519,8 @@ def quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, pr
         pol[f"{f} -> text if unboxed"] = ({i: f for i in test}, {i for i in test if not boxed(by[(f, i)])})
     if prof is not None:
         pol[f"controller (cost@{acc_tol:g})"] = ({i: choose_cost(prof, link, by[("kv_full", i)]["n_ctx_tokens"], bw, rtt, acc_tol) for i in test}, set())
-    pol["oracle"] = ({i: min([f for f in fmts if by[(f, i)]["correct"]] or fmts, key=lambda f: e2e(f, i, bw)) for i in test}, set())
+    cands = [f for f in prof.fmts if all((f, i) in by for i in test)] if prof is not None else fmts  # the controller's choices
+    pol["oracle"] = ({i: min([f for f in cands if by[(f, i)]["correct"]] or cands, key=lambda f: e2e(f, i, bw)) for i in test}, set())
     rng = random.Random(seed)
     fig, ax = plt.subplots(figsize=(7.5, 4.6), dpi=200)
     labels = {}  # (t, acc) -> names: policies that pick the same formats land on one point and share a label

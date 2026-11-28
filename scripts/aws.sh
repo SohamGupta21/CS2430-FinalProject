@@ -7,7 +7,8 @@
 #   scripts/aws.sh ssh a|b ssh into sender (a) / receiver (b)
 #   scripts/aws.sh fresh   both hosts: move results/ aside (results_<UTC time>/), start an empty one: a new session
 #                          then writes only new files, and no script resumes from (or appends to) an older session's
-#   scripts/aws.sh pull    rsync both hosts' results/ to $DEST/{a,b}/ (DEST=results/aws; final runs: results/final_raw)
+#   scripts/aws.sh pull    rsync both hosts' results/ to $DEST/{a,b}/ (default: the final session's results/final_raw,
+#                          results/final_raw_<pair> for other pairs; the midterm's were DEST=results/aws)
 #   scripts/aws.sh stop    stop both (keeps disks; ~$0.02/hr for 2x100 GB)
 #   scripts/aws.sh down    terminate both (deletes disks)
 # Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
@@ -20,10 +21,11 @@
 # with a key sync made on a and authorized on b, so every experiment script also runs on a (scripts/session.sh), with
 # no laptop and no AWS credentials on the machines.
 set -euo pipefail
-if [[ -f ~/.kvnet_role ]]; then  # running on a GPU host (sync writes the marker)
+if [[ -f ~/.kvnet_role ]]; then  # running on a GPU host (sync writes the marker: a or b)
+  [[ $(cat ~/.kvnet_role) == a ]] || { echo "this is host $(cat ~/.kvnet_role): scripts run on host a (or the laptop)"; exit 1; }
   case ${1:-}:${2:-} in
     ssh:a) shift 2; cd ~ && exec bash -c "$*" ;;
-    ssh:b) shift 2; exec ssh -i ~/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 \
+    ssh:b) shift 2; exec ssh -i ~/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=30 \
       "ubuntu@$(awk '$1=="b"{print $3}' ~/kvnet/.aws_hosts)" "$@" ;;
     *) echo "on a GPU host only 'ssh a|b' works; run '${1:-}' from the laptop"; exit 1 ;;
   esac
@@ -75,8 +77,12 @@ up)
           --query 'Instances[0].InstanceId' --output text && launched=$((launched + 1)) || break
       done
       [[ $launched == 2 ]] && { echo "launched in $az"; break; }
-      [[ -n $(ids) ]] && aws ec2 terminate-instances --instance-ids $(ids) >/dev/null && aws ec2 wait instance-terminated --instance-ids $(ids)
+      gone=$(ids)  # a launched alone: terminate it and try the next AZ (ids() no longer lists it once it shuts down)
+      if [[ -n $gone ]]; then
+        aws ec2 terminate-instances --instance-ids $gone >/dev/null && aws ec2 wait instance-terminated --instance-ids $gone || true
+      fi
     done
+    [[ -n $(ids) ]] || { echo "no AZ had capacity for two $TYPE (or the account may not launch $TYPE); try again later"; exit 1; }
   else
     aws ec2 start-instances --instance-ids $(ids) >/dev/null
   fi
@@ -95,12 +101,15 @@ sync)
     h=$(host "$role")
     until push_key "$role" 2>/dev/null && $SSH -o ConnectTimeout=5 "ubuntu@$h" true 2>/dev/null; do sleep 5; done
     push_key "$role"
+    # --delete spares what the hosts make themselves: results/, older sessions' results_<time>/ (fresh), the profiles
+    # session.sh fits there (protected: a laptop copy of the same name still replaces it)
     rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude '.aws_*' --exclude guidance --exclude report \
-      --exclude '*.pdf' --exclude .ruff_cache ./ "ubuntu@$h:kvnet/"
+      --exclude '*.pdf' --exclude .ruff_cache --filter 'P /results_*/' --filter 'P /profiles/*_final.json' ./ "ubuntu@$h:kvnet/"
     push_key "$role"
     $SSH "ubuntu@$h" 'command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; cd kvnet && ~/.local/bin/uv sync -q' &
+    pids="${pids:-} $!"
   done
-  wait
+  for pid in $pids; do wait "$pid" || { echo "uv sync failed on a host (see above)"; exit 1; }; done
   # host a drives b on its own (scripts/session.sh): the hosts file, a role marker on each, a key made on a, allowed on b
   for role in a b; do
     push_key "$role"
@@ -123,7 +132,8 @@ fresh)
   done
   ;;
 pull)
-  DEST=${DEST:-results/aws}
+  DEST=${DEST:-results/final_raw${PAIR:+_$PAIR}}
+  echo "pulling pair ${PAIR:-t4} into $DEST/{a,b}/"
   for role in a b; do
     push_key "$role"
     mkdir -p "$DEST/$role"

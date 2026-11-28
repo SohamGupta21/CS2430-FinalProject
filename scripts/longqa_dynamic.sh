@@ -32,7 +32,7 @@ echo "plan: $M messages ($SCHEDULE), passes: $PASSES, ~$((M * 12 / 60 + 4 * NLOA
 # pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
 $BB "pkill -f '[k]vnet.agent'; pkill -f '[k]vnet.gpu_load'; true"
 $BB "kvnet/scripts/netem.sh 0 $RTT" >/dev/null  # b: delay only, for the whole run; a's egress follows the schedule
-$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT --allow_load_control --stress_out results/${TAG}_stress.jsonl > results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
+$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT --allow_load_control --stress_out results/${TAG}_stress.jsonl >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
   $A "kvnet/scripts/netem.sh off" >/dev/null
   $BB "kvnet/scripts/netem.sh off" >/dev/null

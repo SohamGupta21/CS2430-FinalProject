@@ -12,7 +12,7 @@ if [[ $FIRST -gt 0 ]]; then RANGE="--first $FIRST --warmup --max_samples $((FIRS
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 $BB 'pkill -f "[k]vnet.agent"; true'
-$BB 'cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.agent --role receiver --bind 0.0.0.0 --port 5555 > results/spot_receiver.log 2>&1 < /dev/null &) && sleep 25'
+$BB 'cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.agent --role receiver --bind 0.0.0.0 --port 5555 >> results/spot_receiver.log 2>&1 < /dev/null &) && sleep 25'
 trap '$A kvnet/scripts/netem.sh off; $BB kvnet/scripts/netem.sh off' EXIT
 for bw in $BWS; do
   $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null

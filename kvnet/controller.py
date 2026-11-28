@@ -73,8 +73,22 @@ def folds(items):
     return out
 
 
+KNOWN_DOCS = {}  # LongBench-E set -> {(item_id, doc_tokens)}: see register_docs
+
+
+def register_docs(records):
+    """Remember every long document these records name, the warmup (item 0) and oom rows included: an analysis drops
+    those rows, but the agent's --parity counts every item, so record_folds adds them back (same set only)."""
+    for r in records:
+        if r.get("task") == "longqa":
+            KNOWN_DOCS.setdefault(r.get("lq_subset") or "multifieldqa_en_e", set()).add((r["item_id"], r.get("doc_tokens")))
+
+
 def record_folds(records):
-    return folds({(r["item_id"], r.get("doc_tokens") if r.get("task") == "longqa" else None) for r in records})
+    pairs = {(r["item_id"], r.get("doc_tokens") if r.get("task") == "longqa" else None) for r in records}
+    for subset in {r.get("lq_subset") or "multifieldqa_en_e" for r in records if r.get("task") == "longqa"}:
+        pairs |= KNOWN_DOCS.get(subset, set())
+    return folds(pairs)
 
 
 def ctx_tokens(r):
@@ -166,7 +180,7 @@ class Profile:
         parts = {k: fit_nonneg(xs, [part_times(r)[k] for r in rs]) for k in PARTS}
         parts["bytes"] = fit_nonneg(xs, [r["payload_bytes"] for r in rs], deg=1)
         answer = [r.get("n_answer_tokens") for r in rs]
-        return {"parts": parts, "answer_tokens": st.mean(answer) if all(answer) else None}
+        return {"parts": parts, "answer_tokens": st.mean(answer) if all(a is not None for a in answer) else None}
 
     @classmethod
     def from_dict(cls, d, quality="accuracy"):

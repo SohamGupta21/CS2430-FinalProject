@@ -732,7 +732,7 @@ def across_gpus_section(md, out, rows):
         rs = breakeven([r for r in local if (gpu_short(r.get("gpu")), r.get("model")) == (g, model)])
         curves[(g, model)] = rs
         lk = link_groups([r for r in links if (gpu_short(r.get("gpu")), r.get("model")) == (g, model)])
-        meas = next(iter(lk.values()), {})  # one unshaped link per pair
+        meas = lk[min(lk, key=lambda k: k[1] or 0)] if lk else {}  # the unshaped link at its base RTT (not the 50 ms run)
         for r in rs:
             m = link_medians(meas[r["n"]]) if r["n"] in meas else None
             ach = cell = ok = "-"

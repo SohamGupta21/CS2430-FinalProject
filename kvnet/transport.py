@@ -21,13 +21,23 @@ def listen(port: int, host: str = "127.0.0.1") -> socket.socket:
     return socket.create_server((host, port), reuse_port=True)
 
 
+def keepalive(sock: socket.socket) -> socket.socket:
+    """TCP keepalive (idle 60 s, then a probe every 15 s, 8 lost probes = dead): a peer that vanishes without a reset
+    (a machine that died) ends a blocked recv with an error in ~3 min instead of hanging a long unattended run."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for name, value in (("TCP_KEEPIDLE", 60), ("TCP_KEEPALIVE", 60), ("TCP_KEEPINTVL", 15), ("TCP_KEEPCNT", 8)):  # Linux, macOS
+        if hasattr(socket, name):
+            sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+    return sock
+
+
 def connect(host: str, port: int, timeout_s: float = 60.0) -> socket.socket:
     deadline = time.monotonic() + timeout_s
     while True:
         try:
             sock = socket.create_connection((host, port))
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            return sock
+            return keepalive(sock)
         except ConnectionRefusedError:
             if time.monotonic() > deadline:
                 raise

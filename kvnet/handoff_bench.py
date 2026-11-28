@@ -216,6 +216,7 @@ def serve_sink(model, args):
     pool = fastkv.HostPool()
     while True:
         conn, _ = srv.accept()
+        transport.keepalive(conn)
         stripes = fastkv.Stripes(srv)
         with conn:
             try:

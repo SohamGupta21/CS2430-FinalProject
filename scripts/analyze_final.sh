@@ -4,8 +4,12 @@
 # midterm's results. The GSM8K pass and the bandwidth pass are required; every other input is passed when its files
 # exist, and the ones missing are listed (their sections are left out). Prints the command, then runs it.
 #   scripts/analyze_final.sh       env: RAW=results/final_raw  OUT=results/final
+#                                       EXTRA="results/final_raw_l4 results/final_raw_l40s" (other machine pairs, if pulled)
+# The T4 pair's runs are the primary sets; the other pairs' (and other models') runs go in the *_extra flags: their
+# benchmarks (across GPUs, fig16), GSM8K passes of other models (across models), document runs (per GPU, model and
+# dataset, plus whether the T4 profile carries over) and controller live runs (against their own fixed runs).
 set -euo pipefail
-RAW=${RAW:-results/final_raw} OUT=${OUT:-results/final}
+RAW=${RAW:-results/final_raw} OUT=${OUT:-results/final} EXTRA=${EXTRA:-results/final_raw_l4 results/final_raw_l40s}
 A=$RAW/a B=$RAW/b
 shopt -s nullglob
 for f in "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl" "$A/bw.jsonl"; do
@@ -33,8 +37,17 @@ add --causal "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl"  # the causal variants ran in
 add --stress "$B/stress_b.jsonl" "$A/stress_a.jsonl"
 add --sustain "$A/iperf_sustain_P8.json"
 add --longqa "$A"/lqfull_bw*.jsonl
-add --longqa_extra "$A"/hotpot_bw*.jsonl "$A"/lqfull4b_bw*.jsonl
-add --longqa_live "$A"/lqctl_bw*.jsonl
+xbench=() xcompute=() xlq=() xlive=()
+for E in $EXTRA; do  # other machine pairs (DEST=results/final_raw_<pair> scripts/aws.sh pull)
+  xbench+=("$E/a/bench_final_a.jsonl" "$E/b/bench_final_b.jsonl" "$E/a/bench_link_final.jsonl")
+  xcompute+=("$E"/a/gsm8k*_a.jsonl "$E"/b/gsm8k*_b.jsonl)
+  xlq+=("$E"/a/lqfull*_bw*.jsonl "$E"/a/hotpot*_bw*.jsonl)
+  xlive+=("$E"/a/lqctl_bw*.jsonl)
+done
+add --bench_extra ${xbench[@]+"${xbench[@]}"}
+add --compute_extra ${xcompute[@]+"${xcompute[@]}"}
+add --longqa_extra "$A"/hotpot_bw*.jsonl "$A"/lqfull4b_bw*.jsonl "$A"/lqfull06b_bw*.jsonl ${xlq[@]+"${xlq[@]}"}
+add --longqa_live "$A"/lqctl_bw*.jsonl ${xlive[@]+"${xlive[@]}"}
 add --longqa_dynamic "$A/lqdyn_fixed.jsonl" "$A/lqdyn_cost.jsonl"
 if ((${#missing[@]})); then echo "no files for: ${missing[*]} (those sections are left out)"; fi
 echo "uv run python -m kvnet.analyze ${args[*]}"

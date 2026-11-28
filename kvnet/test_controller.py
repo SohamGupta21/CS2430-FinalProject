@@ -195,6 +195,33 @@ def test_online_load_faster_receiver():
     assert abs(c.load.factor - 0.25) < 0.02, c.load.factor  # the old floor (0.5) held it at 0.5
 
 
+def test_records_truncated_row():
+    """A run killed mid-write leaves a partial last row: reading skips it (with a warning), and appending starts on a
+    fresh line, so the next row survives intact."""
+    import io
+    import json
+    import tempfile
+    from contextlib import redirect_stderr
+    from pathlib import Path
+
+    from kvnet import records
+
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "run.jsonl"
+        p.write_text(json.dumps({"item_id": 1}) + "\n" + '{"item_id": 2, "fm')  # killed mid-row
+        err = io.StringIO()
+        with redirect_stderr(err):
+            assert records.read(p) == [{"item_id": 1}]
+        assert "skipped 1 unparseable line" in err.getvalue()
+        with records.open_append(p) as f:
+            f.write(json.dumps({"item_id": 3}) + "\n")
+        with redirect_stderr(io.StringIO()):
+            assert records.read(p) == [{"item_id": 1}, {"item_id": 3}]
+        with records.open_append(Path(d) / "new" / "fresh.jsonl") as f:  # a new file (and directory) works too
+            f.write("{}\n")
+        assert ctl.load_jsonl(Path(d) / "new" / "fresh.jsonl") == [{}]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

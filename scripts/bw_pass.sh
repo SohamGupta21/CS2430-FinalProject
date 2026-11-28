@@ -12,6 +12,6 @@ for rtt in $RTTS; do
   for bw in $BWS; do
     $A "kvnet/scripts/netem.sh $bw $rtt" >/dev/null
     $BB "kvnet/scripts/netem.sh $bw $rtt" >/dev/null
-    $A "cd kvnet && ~/.local/bin/uv run python -m kvnet.bwpass probe --host $B --bw_mbps $bw --rtt_ms $rtt --out results/bw.jsonl" | tail -n 1
+    $A "set -o pipefail; cd kvnet && ~/.local/bin/uv run python -m kvnet.bwpass probe --host $B --bw_mbps $bw --rtt_ms $rtt --out results/bw.jsonl 2>&1 | tee -a results/bw_pass.log" | tail -n 1
   done
 done

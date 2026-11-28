@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 import numpy as np
 
-from kvnet.analyze.common import GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, gpu_short, ms, ntok, short, style_axes
+from kvnet.analyze.common import GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, gpu_short, ms, ntok, section, short, style_axes
 from kvnet.controller import load_jsonl
 
 
@@ -137,6 +137,7 @@ def cost_model(rows, name):
             f"{st.median(r['q8_bytes'] / r['n'] for r in rows) / 1e3:.1f} KB/token int8")  # fmt: skip
 
 
+@section
 def breakeven_section(md, out, rows, local, ceilings, ctx, extra, model):
     md.append(f"\n## Send state vs recompute, per context length ({rows[0]['n']}-{rows[-1]['n']} tokens, medians, {short(model)})\n\n"
               "Receiver either re-prefills n tokens of text or loads their KV cache: numerically equivalent state (test_kv_of_text: "
@@ -246,6 +247,7 @@ def breakeven_ticks(ax, rows):  # after style_axes, whose log-axis formatters wo
     ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
 
 
+@section
 def breakdown_section(md, local):
     """Where the agents' codec time goes, step by step, against the low-copy path and bare pinned PCIe copies."""
     ok = [r for r in local if not r.get("oom") and "bd_d2h" in r]
@@ -312,6 +314,7 @@ def link_name(bw, rtt):
     return f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
 
 
+@section
 def link_section(md, out, links, rows, link, runs):
     """Hand-offs measured across machines vs predictions composed from separate measurements (handoff_pred)."""
     local = {r["n"]: r for r in rows}
@@ -377,6 +380,7 @@ def link_section(md, out, links, rows, link, runs):
     plt.close(fig)
 
 
+@section
 def rtt_section(md, links):
     """The unshaped link at each RTT it was measured at (bench_pass.sh with RTT=...): what one stream and the striped
     hand-off achieve, and whether sending the cache still beats re-prefill. Skipped with a single RTT. Medians."""
@@ -401,6 +405,7 @@ def rtt_section(md, links):
                       f"{'-' if not (text and strip) else f'{text / strip:.2f}x'} |")  # fmt: skip
 
 
+@section
 def pipeline_section(md, links):
     """handoff_bench's pipelined hand-off (fastkv.pack_pipelined + Upload: the GPU <-> host copies overlap the wire) vs
     the same path unpipelined on the same rep: striped when the bench striped, else one stream. Medians per link and
@@ -444,6 +449,7 @@ def picks_str(pick):  # {n: path} -> "1k, 4k: text; 16k: low-copy KV"
     return "; ".join(f"{', '.join(ns)}: {lab}" for lab, ns in out.items())
 
 
+@section
 def replay_section(md, links, rows, link, runs):
     """Per-message choice over context lengths, replayed on the measured hand-offs. A fixed policy sends every message
     one way; per-message picks, for each message, the path with the lowest PREDICTED time at its length (handoff_pred:
@@ -486,6 +492,7 @@ def replay_section(md, links, rows, link, runs):
     md.append("\n" + "\n".join(f"- {x}." for x in findings))
 
 
+@section
 def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
     """Per-message choice vs fixed paths across single-path goodput g (fig8, modeled): text(n) = re-prefill + latency;
     low-copy(n, g) = pack + unpack + latency + KV bytes * 8 / g; per-message = the faster of the two at each length.
@@ -532,6 +539,7 @@ def modeled_sweep(md, out, rows, link, marks, gbps_pts=(1, 2, 5, 10, 25)):
     plt.close(fig)
 
 
+@section
 def sustain_section(md, out, path, floor=10.0):
     """g4dn.xlarge is rated "up to 25 Gbps": the ~20 Gbps striped result may ride on burst credits. Per-interval rate of
     a long multi-stream iperf3 run; the first interval below `floor` Gbps, if any, and the rate after it (fig9)."""
@@ -563,6 +571,7 @@ def sustain_section(md, out, path, floor=10.0):
     plt.close(fig)
 
 
+@section
 def load_section(md, rows, loaded, stress, out=None, ceiling=None):
     """Receiver under load: handoff_bench --load next to kvnet.gpu_load (another Judger request in a loop on the same GPU)
     vs the unloaded rows, per context length; [2x model] = the break-even if re-prefill were simply twice as slow (the
@@ -608,6 +617,7 @@ def load_section(md, rows, loaded, stress, out=None, ceiling=None):
                          "so load moves the break-even toward recomputing." if lower == 0 else "so load does not move it consistently."))  # fmt: skip
 
 
+@section
 def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, extra=None, model=None):
     """Two panels at ICML figure* width: (a) e2e vs bandwidth, text marked as a different reasoning method;
     (b) send-state vs recompute break-even per context length."""
@@ -643,6 +653,7 @@ def midterm_figure(out, by, items, fmts, link, bws, rtt, rows, ceilings, ctx, ex
     plt.close(fig)
 
 
+@section
 def sections(md, out, recs, by, items, fmts, link, bws, rtts, bench_paths, iperf_paths, stress_paths):
     """Every send-state vs recompute section, from kvnet.handoff_bench rows of the compute pass's model."""
     model = recs[0]["model"]
@@ -696,6 +707,7 @@ def sections(md, out, recs, by, items, fmts, link, bws, rtts, bench_paths, iperf
         midterm_figure(out, by, items, fmts, link, bws, rtts[0], rows, ceilings, ctx, extra, model)
 
 
+@section
 def across_gpus_section(md, out, rows):
     """Send state vs recompute across GPUs and models (kvnet.handoff_bench on each machine pair, --bench and
     --bench_extra): per (GPU, model, context length), the break-even from that machine's own local measurements
@@ -769,6 +781,7 @@ def across_gpus_section(md, out, rows):
     plt.close(fig)
 
 
+@section
 def sustain_extra(md, paths):
     """Sustained multi-stream bandwidth of the other machine pairs (--sustain_extra: midterm_pass.sh STEPS=sustain on
     each pair; the directory names the pair). Their NICs are rated "up to" a burst rate, so this is what long runs get."""

@@ -19,6 +19,6 @@ for bw in $BWS; do
   $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
   for f in $FMTS; do
     # item 0 is warmup in analysis; --out per bw keeps resume keyed on (fmt, item)
-    $A "cd kvnet && ~/.local/bin/uv run python -m kvnet.agent --role sender --host $B --port 5555 --fmt ${f//,/ } --transport ${TRANSPORT:-codec} --stripes ${STRIPES:-1} $RANGE --bw_mbps $bw --rtt_ms $RTT --out results/spot_bw$bw.jsonl 2>&1 | grep '^item' | tail -n 1"
+    $A "set -o pipefail; cd kvnet && ~/.local/bin/uv run python -m kvnet.agent --role sender --host $B --port 5555 --fmt ${f//,/ } --transport ${TRANSPORT:-codec} --stripes ${STRIPES:-1} $RANGE --bw_mbps $bw --rtt_ms $RTT --out results/spot_bw$bw.jsonl 2>&1 | tee -a results/spot_bw$bw.log | { grep '^item' || true; } | tail -n 1"
   done
 done

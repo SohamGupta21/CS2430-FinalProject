@@ -1,8 +1,11 @@
 """Shared by every section: series styles, statistics, number formatting, axis styling."""
 
+import functools
 import math
 import random
+import traceback
 
+import matplotlib.pyplot as plt
 import matplotlib.ticker
 
 # fixed slot per entity (validated categorical order); marker = secondary encoding (3 slots < 3:1 contrast)
@@ -95,3 +98,26 @@ def ntok(n):
 def gpu_short(name):
     """'Tesla T4' -> 'T4', 'NVIDIA L40S' -> 'L40S'; None (rows from before the GPU was recorded) -> '?'."""
     return str(name or "?").replace("NVIDIA ", "").replace("Tesla ", "").split(" ")[0]
+
+
+FAILED = []  # sections that raised; __main__ lists them and exits nonzero
+
+
+def section(fn):
+    """Isolate a section: an exception becomes a note in summary.md (and a traceback on stderr) instead of ending the
+    whole analysis, so one unexpected record cannot cost every other table and figure."""
+
+    @functools.wraps(fn)
+    def run(*a, **k):
+        try:
+            return fn(*a, **k)
+        except Exception as e:  # noqa: BLE001 (any failure: report it, keep going)
+            FAILED.append(fn.__name__)
+            traceback.print_exc()
+            plt.close("all")
+            if a and isinstance(a[0], list):  # md
+                a[0].append(f"\n> **{fn.__name__} failed** ({type(e).__name__}: {e}); the other sections are unaffected "
+                            "(traceback on stderr).")  # fmt: skip
+            return None
+
+    return run

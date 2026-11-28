@@ -12,11 +12,20 @@ import matplotlib.ticker
 import numpy as np
 
 from kvnet import dynsim
-from kvnet.analyze.common import INK, INK2, STYLE, gpu_short, short, style_axes
+from kvnet.analyze.common import INK, INK2, STYLE, gpu_short, section, short, style_axes
 from kvnet.analyze.handoff import link_name
 from kvnet.constants import LONGQA_BUCKETS
 from kvnet.controller import (
-    PARTS, LinkModel, Profile, choose_cost, ctx_tokens, file_sha256, load_jsonl, load_profile, part_times, predict,
+    PARTS,
+    LinkModel,
+    Profile,
+    choose_cost,
+    ctx_tokens,
+    file_sha256,
+    load_jsonl,
+    load_profile,
+    part_times,
+    predict,
     record_folds,
 )  # fmt: skip
 
@@ -101,6 +110,7 @@ def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
                 md.append(f"| {link_name(bw, rtt)} | {a // 1000}-{b // 1000}k | {len(ids)} | {' | '.join(cells)} |")
 
 
+@section
 def longqa_section(md, out, recs, f1_tol, label=None):
     """Long-document QA (kvnet.longqa): the sender read the document, the receiver has only the question. Per link and
     document-length bucket: each format's mean end-to-end time, F1 and EM, the fastest and the best-F1 format. Then a
@@ -190,6 +200,7 @@ def longqa_section(md, out, recs, f1_tol, label=None):
 LQ_CHOICE = ("doc_text", "doc_kv")  # the same state two ways (identical answers): the receiver recomputes it, or loads it
 
 
+@section
 def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002, label=None, foreign=None):
     """The controller on long-document QA, replayed on held-out documents. Its choice here is doc_text (the receiver
     re-prefills the document) vs doc_kv (it loads the sender's cache): the same state, so the same answers, and only
@@ -293,6 +304,7 @@ DYN_STYLE = {  # policy -> (color, linestyle); validated with every pair adjacen
 }
 
 
+@section
 def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20):
     """The controller when the link and the receiver's load change during a run, simulated (kvnet.dynsim): the live
     estimators replayed on the held-out documents' measured parts, per policy and segment of `schedule`; the same over
@@ -369,6 +381,7 @@ def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20)
     plt.close(fig)
 
 
+@section
 def longqa_load_section(md, base, loaded):
     """Receiver load on long documents, measured: rows next to kvnet.gpu_load (--load_label) paired with unloaded rows
     of the same link, format and document. Per part, the median loaded / unloaded ratio: re-prefill (doc_text), answer
@@ -404,6 +417,7 @@ def longqa_load_section(md, base, loaded):
                   f"{st.mean(b['t_e2e'] for b, _ in ps):.2f} s | {st.mean(r['t_e2e'] for _, r in ps):.2f} s |")  # fmt: skip
 
 
+@section
 def longqa_dynamic_live_section(md, out, rows, rtt_s=0.002):
     """scripts/longqa_dynamic.sh: the controller live while the link and the receiver's load change between messages
     (kvnet.agent --schedule), on held-out documents. Per segment, mean end-to-end time of: always doc_text, always
@@ -516,6 +530,7 @@ def longqa_dynamic_live_section(md, out, rows, rtt_s=0.002):
         plt.close(fig)
 
 
+@section
 def longqa_live_section(md, live, fixed):
     """The controller live on long documents (scripts/longqa_controller.sh): per link and receiver load, its picks,
     end-to-end time and F1, against every format it could pick measured on the same documents in a fixed-format run
@@ -560,6 +575,7 @@ def longqa_live_section(md, live, fixed):
                   f"{f'{len(reprobes)}, {sum(reprobes) * 1e3:.0f} ms total' if reprobes else '0'} |")  # fmt: skip
 
 
+@section
 def sections(md, out, args):
     """Every long-document section, from --longqa, --longqa_live and --longqa_dynamic (see __main__)."""
     oom = {}  # rows the receiver could not process (out of GPU memory): counted, then left out of every section
@@ -615,6 +631,7 @@ def sections(md, out, args):
 SIGNALS = {"answer_min_prob": "least likely answer token", "answer_logprob": "mean log-probability of the answer"}
 
 
+@section
 def escalation_docs_section(md, out, recs, label=None, qs=(0.1, 0.25, 0.5), n_draws=2000, seed=0):
     """Answer quality and latency on documents: send the cache (doc_kv); when the receiver's confidence in its answer is
     low, the sender's notes follow (higher F1 on the pilot, at about twice the time). Confidence = SIGNALS (from the

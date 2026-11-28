@@ -168,7 +168,11 @@ scripts/analyze_final.sh
 ```
 
 A step that fails stops the session (the log says which); fix it and `start` again: finished steps are skipped and the
-failed one resumes. `scripts/session.sh plan t4` lists the steps without running anything. The tables say what each
+failed one resumes. What to look at when something goes wrong: `results/session_<plan>.log` (every step's output),
+each script's own log next to its results (`*.sender.log` for the GSM8K pass, `spot_bw*.log`, `bw_pass.log`,
+`*_receiver.log`, `bench*_final*.log`, `lqfull.log` ...), and `results/session_<plan>_manifest.jsonl` (the commit,
+instance type, GPU, driver and library versions of every start). A run killed mid-write leaves at most a half-written
+last row: readers skip it with a warning and the resumed run starts on a fresh line. `scripts/session.sh plan t4` lists the steps without running anything. The tables say what each
 step does; the commands in them also work by hand from the laptop (then it must stay awake and online for the
 synchronous ones).
 
@@ -236,9 +240,16 @@ finished documents are skipped. Under GPU load, a document the receiver cannot f
 ## 5. Analysis
 
 ```bash
-scripts/analyze_final.sh      # the final report: only results/final_raw/, into results/final/
+uv run python -m kvnet.verify results/final_raw results/final_raw_l4 results/final_raw_l40s   # check the pulled results
+scripts/analyze_final.sh      # the final report: only results/final_raw/, into results/final/ (runs kvnet.verify first)
 scripts/analyze_midterm.sh    # the midterm, from the committed results/aws/, into results/midterm_check/
 ```
+
+`kvnet.verify` checks, per machine pair, that every file its session writes is there, every row parses and appears
+once, every format finished the same items, no time is negative or missing, and the session recorded every step; it
+exits 1 on a problem (formats with fewer items and out-of-memory rows are warnings). In the analysis, a section that
+raises becomes a note in `summary.md` (traceback on stderr) instead of ending the run, the failed sections are listed at
+the end, and the exit status is nonzero.
 
 Both print the `kvnet.analyze` command they run. `analyze_final.sh` needs the GSM8K pass and the bandwidth pass and
 lists any other input it did not find (those sections are left out). The L4 and L40S pairs' runs (`results/final_raw_l4/`,

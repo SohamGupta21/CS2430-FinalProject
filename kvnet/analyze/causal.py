@@ -7,7 +7,7 @@ import statistics as st
 import matplotlib.pyplot as plt
 import numpy as np
 
-from kvnet.analyze.common import INK, STYLE, ci95, short, style_axes
+from kvnet.analyze.common import INK, STYLE, ci95, section, short, style_axes
 from kvnet.constants import DROP, RANDOM_DROP
 
 CRITIC = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)  # the answer template the Critic's prompt asks for
@@ -62,6 +62,7 @@ def causal_figure(out, fmts, box_share, share, acc, ci):
     plt.close(fig)
 
 
+@section
 def causal_section(md, recs, by, out=None):
     """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
     host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.

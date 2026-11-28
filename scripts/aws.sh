@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Two-GPU testbed for kvnet. Run from the repo root on your laptop.
-#   scripts/aws.sh up      create (or start) 2x g4dn.xlarge, allow ssh from this IP, write .aws_hosts
+#   scripts/aws.sh up      create (or start) the pair's 2 machines (TYPE, default g4dn.xlarge), allow ssh from this IP,
+#                          make the pair active (.aws_hosts, which every experiment script reads)
+#   scripts/aws.sh use     make an existing pair active again (PAIR=...), e.g. to pull from it
 #   scripts/aws.sh sync    rsync repo to both + uv sync
 #   scripts/aws.sh ssh a|b ssh into sender (a) / receiver (b)
 #   scripts/aws.sh fresh   both hosts: move results/ aside (results_<UTC time>/), start an empty one: a new session
@@ -8,6 +10,9 @@
 #   scripts/aws.sh pull    rsync both hosts' results/ to $DEST/{a,b}/ (DEST=results/aws; final runs: results/final_raw)
 #   scripts/aws.sh stop    stop both (keeps disks; ~$0.02/hr for 2x100 GB)
 #   scripts/aws.sh down    terminate both (deletes disks)
+# Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
+# the T4 pair is the default, kvnet-a/b). Every command acts on the active pair unless PAIR is set; PAIR=all stop|down
+# acts on every kvnet machine. Only one pair fits the 8-vCPU quota at a time: stop one before starting another.
 # Security group "kvnet": ssh from the IPs that ran `up` + all traffic between members.
 # SSH = EC2 Instance Connect: your personal key (~/.ssh/kvnet_ed25519, made on first use) is pushed
 # with your own AWS credentials for 60 s before each connection. No shared key files.
@@ -19,10 +24,16 @@ IDKEY=~/.ssh/kvnet_ed25519
 [[ -f $IDKEY ]] || ssh-keygen -q -t ed25519 -N "" -C "kvnet-$USER" -f $IDKEY
 SSH="ssh -i $IDKEY -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30"
 aws() { command aws --region "$R" "$@"; }
+PAIR=${PAIR-$(cat .aws_pair 2>/dev/null || true)}  # unset: the active pair (the default T4 pair if none)
+NAME=kvnet${PAIR:+-$PAIR}                            # machines $NAME-a, $NAME-b
+TYPE=${TYPE:-g4dn.xlarge}
 
-ids() { aws ec2 describe-instances --filters Name=tag:Project,Values=kvnet \
-  Name=instance-state-name,Values=pending,running,stopping,stopped \
-  --query 'Reservations[].Instances[].InstanceId' --output text; }
+ids() {  # this pair's machines (PAIR=all: every kvnet machine)
+  local by="Name=tag:Name,Values=$NAME-a,$NAME-b"
+  [[ $PAIR == all ]] && by="Name=tag:Project,Values=kvnet"
+  aws ec2 describe-instances --filters "$by" Name=instance-state-name,Values=pending,running,stopping,stopped \
+    --query 'Reservations[].Instances[].InstanceId' --output text
+}
 
 host() { awk -v r="$1" '$1==r{print $2}' .aws_hosts; }
 
@@ -33,6 +44,7 @@ push_key() {  # authorize our key on host $1 for the next 60 s
 
 case ${1:-} in
 up)
+  [[ $PAIR == all ]] && { echo "up needs one pair, not PAIR=all"; exit 1; }
   SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=kvnet --query 'SecurityGroups[0].GroupId' --output text)
   if [[ $SG == None ]]; then
     SG=$(aws ec2 create-security-group --group-name kvnet --description "kvnet: ssh from owner IP, all traffic within group" --query GroupId --output text)
@@ -45,10 +57,10 @@ up)
       SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values="$az" --query 'Subnets[0].SubnetId' --output text)
       launched=0
       for role in a b; do
-        aws ec2 run-instances --image-id $AMI --instance-type g4dn.xlarge \
+        aws ec2 run-instances --image-id $AMI --instance-type "$TYPE" \
           --subnet-id "$SUBNET" --security-group-ids "$SG" \
           --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=100,VolumeType=gp3}' \
-          --tag-specifications "ResourceType=instance,Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$role},{Key=Name,Value=kvnet-$role}]" \
+          --tag-specifications "ResourceType=instance,Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$role},{Key=Name,Value=$NAME-$role}]" \
           --query 'Instances[0].InstanceId' --output text && launched=$((launched + 1)) || break
       done
       [[ $launched == 2 ]] && { echo "launched in $az"; break; }
@@ -59,15 +71,20 @@ up)
   fi
   aws ec2 wait instance-running --instance-ids $(ids)
   aws ec2 describe-instances --instance-ids $(ids) \
-    --query 'Reservations[].Instances[].[Tags[?Key==`Role`]|[0].Value,PublicDnsName,PrivateIpAddress,InstanceId]' --output text | sort >.aws_hosts
-  cat .aws_hosts
+    --query 'Reservations[].Instances[].[Tags[?Key==`Role`]|[0].Value,PublicDnsName,PrivateIpAddress,InstanceId]' --output text | sort >".aws_hosts.${PAIR:-t4}"
+  cp ".aws_hosts.${PAIR:-t4}" .aws_hosts && printf '%s' "$PAIR" >.aws_pair
+  echo "active pair: ${PAIR:-t4 (default)} ($NAME-a, $NAME-b)"; cat .aws_hosts
+  ;;
+use)
+  [[ -f .aws_hosts.${PAIR:-t4} ]] || { echo "no .aws_hosts.${PAIR:-t4}: run PAIR=$PAIR scripts/aws.sh up first"; exit 1; }
+  cp ".aws_hosts.${PAIR:-t4}" .aws_hosts && printf '%s' "$PAIR" >.aws_pair && echo "active pair: ${PAIR:-t4 (default)}"
   ;;
 sync)
   for role in a b; do
     h=$(host "$role")
     until push_key "$role" 2>/dev/null && $SSH -o ConnectTimeout=5 "ubuntu@$h" true 2>/dev/null; do sleep 5; done
     push_key "$role"
-    rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude .aws_hosts --exclude guidance --exclude report \
+    rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude '.aws_*' --exclude guidance --exclude report \
       --exclude '*.pdf' --exclude .ruff_cache ./ "ubuntu@$h:kvnet/"
     push_key "$role"
     $SSH "ubuntu@$h" 'command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; cd kvnet && ~/.local/bin/uv sync -q' &
@@ -92,5 +109,5 @@ pull)
   ;;
 stop) aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text ;;
 down) aws ec2 terminate-instances --instance-ids $(ids) --query 'TerminatingInstances[].CurrentState.Name' --output text ;;
-*) sed -n 2,10p "$0"; exit 1 ;;
+*) sed -n 2,15p "$0"; exit 1 ;;
 esac

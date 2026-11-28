@@ -453,7 +453,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
     if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
-        return {"item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "oom": True, "error": reply.get("error"),
+        return {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "fmt": fmt, "oom": True, "error": reply.get("error"),
                 "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path,
                 "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer, "controller": decision,
                 **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}),
@@ -469,7 +469,7 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         grade = {"correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"]}
     t_decide = decision["t_decide"] if decision else 0.0
     return {
-        "item_id": i, "task": args.task, "model": args.model_name, "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
+        "item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path, "stripes": stripes,
         "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
@@ -559,6 +559,7 @@ def load_model(args):
 def main():
     args = parse_args()
     model = load_model(args)
+    args.gpu = torch.cuda.get_device_name(0) if args.device.startswith("cuda") else args.device  # rows say which hardware
     if args.role == "receiver":
         srv = transport.listen(args.port, args.bind)
         while True:  # one sender connection at a time; Ctrl-C to stop

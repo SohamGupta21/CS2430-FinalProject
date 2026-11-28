@@ -68,19 +68,22 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | the controller live on GSM8K | `midterm_pass.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
 | long-document QA pilot (20 documents, 2 links) | `longqa_pilot.sh` | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
 
-**Final (built and tested off AWS, not run yet; order and dependencies in [section 4](#4-the-final-runs-in-order)):**
+**Final (built and tested off AWS, not run yet): a fresh session that re-runs everything the final report shows**
+(order, commands and times in [section 4](#4-the-final-runs-in-order); outputs in `results/final_raw/{a,b}/`):
 
-| experiment | script | time | output | analyze flag |
-|---|---|---|---|---|
-| self-checks on the GPU (pipelined transport) | `selftest.sh all` | 12 min | (pass/fail) | |
-| what netem actually delivers at 2-6 Gbps and 50 ms RTT | `link_check.sh` | 12 min | `linkcheck*_bw*_rtt*_P*.json` (read the printout) | |
-| send state vs recompute again, with the pipelined hand-off | `TAG=final bench_pass.sh` | 45 min | `bench_final_{a,b}.jsonl`, `bench_link_final.jsonl`, `iperf_final_*.json` | `--bench`, `--iperf` |
-| the same hand-offs on a 50 ms link: one stream vs striping | `RTT=50 LOCAL=0 TAG=final bench_pass.sh "0"` | 15 min | `bench_link_final_rtt50.jsonl`, `iperf_final_bw0_rtt50_*.json` | `--bench`, `--iperf` |
-| long-document QA, all 149 documents, links around the break-even | `longqa_full.sh` | 145 min | `lqfull_bw*.jsonl` (+ `lqfull_stress.jsonl` on b) | `--longqa` |
-| the controller live on long documents, receiver alone and loaded | `longqa_controller.sh` | 30 min | `lqctl_bw<bw>_<load>.jsonl` | `--longqa_live` |
-| the controller live while link and load change | `longqa_dynamic.sh` | 25 min | `lqdyn_{fixed,cost}.jsonl` | `--longqa_dynamic` |
-| size-matched controls for the causal test | `midterm_pass.sh` (causal, new tag) | 87 min | `causal_ctl_{a,b}.jsonl` | `--causal` |
-| KV-of-text end to end: the sender's real reasoning handed off as tokens vs as its cache, then 10 items a → b on the final transport | `midterm_pass.sh` (kvtext) | 130 min | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
+| experiment | script | output | analyze flag |
+|---|---|---|---|
+| GSM8K, items 101-300: every format, the causal variants and size-matched controls, one pass | `midterm_pass.sh` (gsm8k) | `gsm8k_{a,b}.jsonl` | `--compute`, `--causal` |
+| bandwidth pass; spot check | `bw_pass.sh`; `spot_check.sh` (FIRST=101) | `bw.jsonl`; `spot_bw{25,1000}.jsonl` | `--bw`; `--spot` |
+| the controller live on GSM8K | `midterm_pass.sh` (controller, FIRST=101) | `controller_live_bw*.jsonl` | `--live` |
+| receiver under load; sustained bandwidth | `midterm_pass.sh` (stress, sustain) | `bench_load_*`, `stress_*`, `iperf_sustain_P8.json` | `--bench`, `--stress`, `--sustain` |
+| send state vs recompute, 2 ms and 50 ms | `bench_pass.sh` (TAG=final; RTT=50) | `bench_final_*`, `bench_link_final[_rtt50].jsonl`, `iperf_final_*` | `--bench`, `--iperf` |
+| what netem delivers at 2-6 Gbps and 50 ms | `link_check.sh` | `linkcheck*.json` (read the printout) | |
+| KV-of-text end to end | `midterm_pass.sh` (kvtext) | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
+| MultiFieldQA, 149 documents, links and load | `longqa_full.sh` | `lqfull_bw*.jsonl` | `--longqa` |
+| the controller live on documents; under changing conditions | `longqa_controller.sh`; `longqa_dynamic.sh` | `lqctl_*`; `lqdyn_{fixed,cost}.jsonl` | `--longqa_live`; `--longqa_dynamic` |
+| HotpotQA (multi-passage); Qwen3-4B | `longqa_full.sh` (SUBSET; MODEL) | `hotpot_bw*.jsonl`; `lqfull4b_bw*.jsonl` | `--longqa_extra` |
+| Jev on the same GSM8K items | `kvnet.jev` (laptop) | `jev.jsonl` | `--jev` |
 
 ---
 
@@ -130,56 +133,69 @@ profile.
 
 ## 4. The final runs, in order
 
-About 9 h of both machines, ~$10. Each step is resumable and prints its plan first.
+A fresh session: every result in the final report comes from it, none from the midterm's files. About 22 h of both
+machines (~$23), best over two days; each step is resumable and prints its plan first. GSM8K uses test items 101-300,
+which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/` (never `results/aws/`, which holds
+the committed midterm files).
 
-| # | what | command | ~min | needs |
-|---|---|---|---|---|
-| 0 | hosts up | `scripts/aws.sh up && scripts/aws.sh sync` | 15 | |
-| 1 | self-checks on the GPU: the pipelined path's CUDA events and uploads, then both agents with the same answers on every transport, KV parity, KV-of-text | `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 12 | |
-| 2 | what netem delivers: 2-6 Gbps; 50 ms with and without TCP tuning | `scripts/link_check.sh "6000:2 4000:2 2000:2 0:50 1000:50"`, then `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 12 | |
-| 3 | send vs recompute with the pipelined hand-off (a new TAG: the midterm's run2 files stay as they are) | `TAG=final scripts/bench_pass.sh` | 45 | 1 |
-| 3b | the same hand-offs on a 50 ms link (the midterm report's "multi-stream path at 50 ms RTT"): one stream vs 8 stripes vs re-prefill; analyze adds "Round-trip time" | `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 15 | 1 |
-| | *freeze the transport: if step 1, 3 or 3b shows a problem with the pipelined path, fix it or turn it off (`kvnet.agent --pipeline off`) now; nothing after this point should change it* | | | |
-| 4 | long documents, all 149 | `STEPS="all links load" scripts/longqa_full.sh` (pick the links from step 2) | 145 | 2, freeze |
-| 5 | refit the long-document profile; commit; sync | `uv run python -m kvnet.controller fit --compute results/aws/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_full.json` | 5 | 4 |
-| 6 | controller live, fixed links, alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_controller.sh 149 "0 4000"` | 30 | 5 |
-| 7 | controller live, changing link and load | `PROFILE=profiles/qwen3-1.7b_t4_longqa_full.json scripts/longqa_dynamic.sh` | 25 | 5 |
-| 8 | size-matched causal controls | `STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh` | 87 | |
-| 9 | KV-of-text end to end (the midterm timed synthetic tokens): one generation per item handed off as token ids and as its cache, compute pass on both GPUs, then 10 items a → b on the unshaped link over the final transport (low-copy, 8 stripes) | `STEPS=kvtext scripts/midterm_pass.sh` | 130 | freeze |
-| 10 | pull; check the committed midterm files did not change; analyze into `results/final/`; stop the hosts | `scripts/aws.sh pull && git status results/aws` (only new files), `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 | all |
+**Day 1: transport and GSM8K**
 
-Steps 4, 6 and 7 run synchronously over ssh on purpose (a dropped connection stops the sender instead of leaving it
-running on a link the exit trap has reset), so keep the laptop awake and online: on macOS, prefix them with
-`caffeinate -i`. If one does stop, rerun the same command; finished documents are skipped. Under GPU load, a document
-the receiver cannot fit is recorded as `oom` and skipped rather than stopping the run (analyze lists them).
+| # | what | command | ~min |
+|---|---|---|---|
+| 0 | hosts up, code synced, old results moved aside on the hosts (so nothing resumes from or appends to them) | `scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh` | 15 |
+| 1 | self-checks on the GPU: the pipelined path, every transport, KV parity, KV-of-text on 1.7B fp16 | `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 12 |
+| 2 | send state vs recompute (1.7B and 4B, with the pipelined hand-off), then the same hand-offs on a 50 ms link | `TAG=final scripts/bench_pass.sh`, then `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 60 |
+| | *freeze the transport: if step 1 or 2 shows a problem with the pipelined path, fix it or turn it off (`--pipeline off`) now* | | |
+| 3 | the GSM8K pass: every format and the causal variants with their size-matched controls, items 101-300 split across both hosts, detached (it can run overnight) | `STEPS=gsm8k scripts/midterm_pass.sh` | 625 |
+| 3a | during 3 (it shapes only the NIC; 3 runs over loopback): the bandwidth pass, then what netem delivers | `scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"`; `scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50"`; `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 75 |
+| 4 | spot check: real a -> b runs under netem, against compute + link model | `FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"` | 40 |
+| 5 | fit the GSM8K profile on the pass's even items; commit; sync | `DEST=results/final_raw scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl --bw results/final_raw/a/bw.jsonl --out profiles/qwen3-1.7b_t4_final.json` | 5 |
+| 6 | the controller live on held-out odd items | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json STEPS=controller scripts/midterm_pass.sh` | 20 |
+| 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/midterm_pass.sh` | 20 |
+| 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/midterm_pass.sh` | 130 |
 
-Steps 8 and 9 each use both GPUs, so run them one after the other; step 8 and most of step 9 need no shaped link, so
-you can analyze 4-7 meanwhile (step 9's last ~20 min sends a -> b on the unshaped link).
+**Day 2: documents** (synchronous over ssh: keep the laptop awake, `caffeinate -i` on macOS)
 
-A second model (e.g. Qwen3-4B: ~8 GB of fp16 weights fit a T4, though not next to a second copy, so skip
-its `load` step) repeats step 4 with `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links"` and is analyzed
-on its own: `LQ_TAG=lqfull4b OUT=results/final_4b scripts/analyze_final.sh` (analyze refuses to mix models).
+| # | what | command | ~min |
+|---|---|---|---|
+| 9 | MultiFieldQA, all 149 documents: every format unshaped, text vs cache at 6/4/2 Gbps (or the links step 3a showed netem holds), loaded at 4 Gbps | `STEPS="all links load" scripts/longqa_full.sh` | 145 |
+| 10 | fit the long-document profile on its fit half; commit; sync | `DEST=results/final_raw scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_final.json` | 5 |
+| 11 | the controller live on held-out documents, receiver alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
+| 12 | the controller live while link and load change | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_dynamic.sh` | 25 |
+| 13 | HotpotQA (multi-passage), 100 documents: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=100 STEPS="all links" scripts/longqa_full.sh "4000"` | 70 |
+| 14 | Qwen3-4B on MultiFieldQA, 100 documents, at 3 Gbps (near 4B's break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b N=100 STEPS="all links" scripts/longqa_full.sh "3000"` | 125 |
+| 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
+| 16 | pull; analyze; stop the hosts | `DEST=results/final_raw scripts/aws.sh pull`, `scripts/analyze_final.sh`, `scripts/aws.sh stop` | 10 |
+
+`midterm_pass.sh` waits for its detached jobs; stopping it (Ctrl-C) leaves them running on the hosts, and rerunning
+the same command waits again, so step 3a can run from another terminal. A dropped connection stops the synchronous
+document steps on purpose (no sender left running on a link the exit trap has reset): rerun the same command and
+finished documents are skipped. Under GPU load, a document the receiver cannot fit is recorded as `oom` and skipped
+(analyze lists them). Commit the pulled `results/final_raw/` with `git add -f` once the session is done.
 
 ---
 
 ## 5. Analysis
 
 ```bash
-scripts/analyze_final.sh      # every table and figure, from whatever has been pulled, into results/final/
+scripts/analyze_final.sh      # the final report: only results/final_raw/, into results/final/
+scripts/analyze_midterm.sh    # the midterm, from the committed results/aws/, into results/midterm_check/
 ```
 
-It prints the full `kvnet.analyze` command it runs. It passes each input only if its files exist, and a
-final run replaces the midterm run it repeats (bench `run2` → `final`, the long-document pilot → `lqfull`).
-On the committed data alone it reproduces [`results/midterm/summary.md`](../results/midterm/summary.md),
-plus the sections added since (for example the simulated changing-conditions run, fig13).
+Both print the `kvnet.analyze` command they run. `analyze_final.sh` needs the GSM8K pass and the bandwidth pass and
+lists any other input it did not find (those sections are left out). The GSM8K pass goes into both `--compute` and
+`--causal`: its causal variants share each item's generation with every other KV format. The HotpotQA and Qwen3-4B
+runs go into `--longqa_extra` (one section per dataset and model, plus whether the MultiFieldQA profile carries over).
+`analyze_midterm.sh` regenerates the midterm's sections; since the midterm, the Jev comparison was corrected (random
+routing now sends the same number of items) and sections were added.
 
-Rules the script follows, if you call `kvnet.analyze` by hand:
+Rules the scripts follow, if you call `kvnet.analyze` by hand:
 
-- **Never put `causal_*` files in `--compute`**: they would change the figures and every GSM8K section. They go in `--causal`.
+- The midterm's `causal_*` files never go in `--compute` (their `kv_full` rows would replace the compute pass's); the
+  final GSM8K pass is one pass, so it goes in both.
 - Bench rows labelled `load` (`handoff_bench --load`) feed only the receiver-under-load section.
-- `results/aws/a/bench_link.jsonl` (run 1) overstates KV encode (its sender did not sync after prefill); use run 2's `bench_link_run2.jsonl`.
-- In `--causal`, later files win for a format both have (so the controls go after the midterm's files).
-- One model per `--longqa` run; analyze refuses to mix them.
+- `results/aws/a/bench_link.jsonl` (midterm run 1) overstates KV encode (its sender did not sync after prefill); use run 2's.
+- One model and one dataset per `--longqa`; other sets go in `--longqa_extra`.
 
 Controller profiles (`profiles/`) are fit with `uv run python -m kvnet.controller fit` on one fold of the
 items (even item ids for GSM8K, alternating within length buckets for long documents); the other fold stays

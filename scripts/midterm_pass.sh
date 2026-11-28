@@ -12,6 +12,9 @@
 #   shares one sender generation; analyze --causal with the midterm's causal files first, these after):
 #     STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
 #   KV-of-text end to end (final runs, ~2.1 h): STEPS=kvtext scripts/midterm_pass.sh (step 5 below)
+#   the final GSM8K pass (every format + the causal variants, new items): STEPS=gsm8k scripts/midterm_pass.sh (step 6)
+#   env: ITEMS="101 301" (step 6) and KVTEXT_ITEMS="101 201" (step 5): GSM8K test items [first, end), split in two
+#        halves across a and b
 #        PROFILE, TRANSPORT, STRIPES: passed through to controller_check.sh
 # Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
 # (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
@@ -30,10 +33,19 @@
 #    Compute pass as in step 2 (codec: the link model's transport), items 0-50 on a and 51-100 on b
 #    -> results/chain_{a,b}.jsonl; then 10 real a -> b items on the unshaped link over the final transport
 #    (spot_check.sh, TRANSPORT=fast STRIPES=8)                          -> results/spot_bw0.jsonl on a
+# 6. gsm8k (final runs, not in the default STEPS): on GSM8K items the midterm never analyzed (ITEMS), every format of
+#    the midterm compute pass plus the causal variants and their size-matched controls, one compute pass per host
+#    (codec, as the midterm's): text (its own written reasoning), then every KV format in ONE comma group, so all ten
+#    hand off each item's same latent generation          -> results/gsm8k_{a,b}.jsonl (analyze: --compute and --causal)
 # Then: scripts/aws.sh pull, and scripts/analyze_final.sh (docs/experiments.md, "Analysis").
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
 STEPS=${STEPS:-"causal stress sustain"}
 CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts} CAUSAL_TAG=${CAUSAL_TAG:-causal}
+read -r I0 I2 <<<"${ITEMS:-101 301}"  # step gsm8k: items [I0, I1) on a, [I1, I2) on b
+I1=$(((I0 + I2) / 2))
+read -r K0 K2 <<<"${KVTEXT_ITEMS:-101 201}"  # step kvtext: the same split over fewer items (its own section)
+K1=$(((K0 + K2) / 2))
+KV_FMTS=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts,kv_drop_random,kv_drop_randspan
 RTT=2 POLL=${POLL:-60}
 B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
@@ -46,7 +58,8 @@ estimate() {  # minutes per step (causal: ~2 s sender + ~25 s judger per format 
   case $1 in
     controller) echo 20 ;;
     causal) echo $((51 * (2 + 25 * $(($(tr -cd , <<<"$CAUSAL_FMTS" | wc -c) + 1))) / 60)) ;;
-    kvtext) echo $(((51 + 11) * (50 + 25 * 3) / 60)) ;;  # ~50 s of writing + three ~25 s answers per item
+    kvtext) echo $(((K1 - K0 + 11) * (50 + 25 * 3) / 60)) ;;  # ~50 s of writing + three ~25 s answers per item
+    gsm8k) echo $(((I1 - I0) * (74 + 10 * 30) / 60)) ;;  # text (~74 s) + ten ~30 s Judger runs per item, per host
     stress) echo 12 ;;
     sustain) echo 6 ;;
     *) echo 0 ;;
@@ -123,12 +136,21 @@ step_causal() {
 
 step_kvtext() {
   local ok=0 fmts=chain_text,chain_kv,chain_kv_int8
-  ensure_job a chain_a "FIRST=0 scripts/compute_pass.sh results/chain_a.jsonl 51 $fmts" || ok=1
-  ensure_job b chain_b "FIRST=51 scripts/compute_pass.sh results/chain_b.jsonl 101 $fmts" || ok=1
+  ensure_job a chain_a "FIRST=$K0 scripts/compute_pass.sh results/chain_a.jsonl $K1 $fmts" || ok=1
+  ensure_job b chain_b "FIRST=$K1 scripts/compute_pass.sh results/chain_b.jsonl $K2 $fmts" || ok=1
   wait_job a chain_a || ok=1
   wait_job b chain_b || ok=1
   [[ $ok == 0 ]] || return 1
-  TRANSPORT=fast STRIPES=8 scripts/spot_check.sh 10 "0" "$fmts"  # resumable; real a -> b, unshaped
+  FIRST=$K0 TRANSPORT=fast STRIPES=8 scripts/spot_check.sh 10 "0" "$fmts"  # resumable; real a -> b, unshaped
+}
+
+step_gsm8k() {
+  local ok=0
+  ensure_job a gsm8k_a "FIRST=$I0 scripts/compute_pass.sh results/gsm8k_a.jsonl $I1 text $KV_FMTS" || ok=1
+  ensure_job b gsm8k_b "FIRST=$I1 scripts/compute_pass.sh results/gsm8k_b.jsonl $I2 text $KV_FMTS" || ok=1
+  wait_job a gsm8k_a || ok=1
+  wait_job b gsm8k_b || ok=1
+  return $ok
 }
 
 step_stress() {
@@ -198,7 +220,7 @@ done
 
 for s in $STEPS; do
   case $s in
-    controller | causal | stress | sustain | kvtext) ;;
+    controller | causal | stress | sustain | kvtext | gsm8k) ;;
     *) echo "unknown step: $s"; FAILED+=("$s"); continue ;;
   esac
   echo "== $s: start ($(now), ~$(estimate $s) min)"

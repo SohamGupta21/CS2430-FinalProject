@@ -10,13 +10,14 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 | script | what |
 |---|---|
 | `selftest.sh` | every self-check: quick by default (~1 min, CPU), `all` adds both agents end to end (~4 min) |
-| `analyze_final.sh` | every table and figure from the committed results plus whatever has been pulled |
+| `analyze_final.sh` | every table and figure of the final report, from the final session alone (`results/final_raw/`) |
+| `analyze_midterm.sh` | the midterm's tables and figures from the committed results (also the regression check for analysis changes) |
 
 **Machines**
 
 | script | where | what |
 |---|---|---|
-| `aws.sh` | laptop | `up` / `sync` / `ssh a\|b` / `pull` / `stop` / `down` for the two g4dn.xlarge machines |
+| `aws.sh` | laptop | `up` / `sync` / `fresh` / `ssh a\|b` / `pull` / `stop` / `down` for the two g4dn.xlarge machines (`fresh`: start a session with empty results) |
 | `netem.sh` | host | shape this machine's link: bandwidth cap + RTT (`off` to reset) |
 | `tcp_tune.sh` | host | raise the TCP buffer ceilings for long fat links (`off` restores) |
 | `wait_apt.sh` | host | wait out boot-time apt runs, install iperf3 (called by `bench_pass.sh`) |

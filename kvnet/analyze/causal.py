@@ -38,7 +38,7 @@ CAUSAL_NAMES = {"kv_full": "full cache", "kv_drop_critic": "drop Critic's\npromp
                 "kv_drop_randspan": "random\nspan*"}  # * size-matched to the Critic's prompt  # fmt: skip
 
 
-def causal_figure(out, fmts, box_share, share, acc, ci):
+def causal_figure(out, fmts, box_share, share, acc, ci, n):
     """fig11 (one ICML column): per shipped format, boxed share, Critic-template share and accuracy (95% Wilson CI)."""
     fig, ax = plt.subplots(figsize=(3.4 if len(fmts) <= 4 else 7.0, 2.5), dpi=300)  # one column, or two with the controls
     x, w = np.arange(len(fmts)), 0.26
@@ -51,7 +51,7 @@ def causal_figure(out, fmts, box_share, share, acc, ci):
         ax.bar(x + (j - 1) * w, ys, w, color=col, label=lab, **kw)
     ax.set_xticks(x, [CAUSAL_NAMES.get(f, f) for f in fmts])
     ax.set_ylim(0, 1.05)
-    style_axes(ax, "", "", "share of 100 questions")
+    style_axes(ax, "", "", f"share of {n} questions")
     ax.tick_params(labelsize=6)
     ax.xaxis.label.set_fontsize(6.5)
     ax.yaxis.label.set_fontsize(6.5)
@@ -63,13 +63,14 @@ def causal_figure(out, fmts, box_share, share, acc, ci):
 
 
 @section
-def causal_section(md, recs, by, out=None):
+def causal_section(md, recs, by, out=None, same_pass=False):
     """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
     host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.
     Main outcome: boxed share and accuracy among boxed answers; standard accuracy second; each paired against kv_full
     from the same run with an exact McNemar test (accuracy among boxed: on the items boxed under both formats).
     Every unboxed answer is classified (unboxed_kind), so copying another agent's format shows up even if it is not
-    the Critic's."""
+    the Critic's. same_pass: the causal formats ran inside the compute pass (the final GSM8K pass), so there is no
+    second kv_full run to check reproducibility against."""
     rb = {(r["fmt"], r["item_id"]): r for r in recs}
     fmts = [f for f in ("kv_full", *DROP) if any(k[0] == f for k in rb)]
     if "kv_full" not in fmts or len(fmts) < 2:
@@ -173,7 +174,10 @@ def causal_section(md, recs, by, out=None):
                      f"{moved('kv_drop_critic', share, p_tmpl)} vs {moved('kv_drop_planner', share, p_tmpl)}. At p < 0.05 on the "
                      f"boxed share: {verdict}.")  # fmt: skip
     mid = [i for i in items if ("kv_full", i) in by]
-    if mid and by[("kv_full", mid[0])]["model"] == model:
+    if same_pass:
+        notes.append("Reproducibility: these formats ran in the compute pass itself, on the same sender generations as every "
+                     "other format, so there is no second kv_full run to compare with.")  # fmt: skip
+    elif mid and by[("kv_full", mid[0])]["model"] == model:
         same = sum(rb[("kv_full", i)]["answer"] == by[("kv_full", i)]["answer"] for i in mid)
         pred = sum(rb[("kv_full", i)]["pred"] == by[("kv_full", i)]["pred"] for i in mid)
         notes.append(f"Reproducibility: this run's kv_full vs the compute pass's kv_full on the same {len(mid)} items: identical "
@@ -182,4 +186,4 @@ def causal_section(md, recs, by, out=None):
         notes.append("Reproducibility vs the compute pass: skipped (no shared items, or a different model).")
     md.extend(f"\n{n}" for n in notes)
     if out is not None:
-        causal_figure(out, fmts, box_share, share, acc, ci)
+        causal_figure(out, fmts, box_share, share, acc, ci, len(items))

@@ -64,7 +64,7 @@ fi
 echo "step 2: hand-offs a -> b ($(date +%H:%M:%S))"
 # pkill in its own command: the sink command below contains "handoff_bench", so one shell would match and kill itself
 $BB "pkill -f '[h]andoff_bench'; pkill -x iperf3; true"
-$BB "cd kvnet && (setsid nohup $BENCH --role sink --bind 0.0.0.0 > results/bench_sink_${TAG}.log 2>&1 < /dev/null &) && sleep 30"
+$BB "cd kvnet && (setsid nohup $BENCH --role sink --bind 0.0.0.0 >> results/bench_sink_${TAG}.log 2>&1 < /dev/null &) && sleep 30"
 IPERF=0
 if $A "command -v iperf3 >/dev/null" && $BB "command -v iperf3 >/dev/null"; then
   $BB "(setsid nohup iperf3 -s >/dev/null 2>&1 < /dev/null &); sleep 2" && IPERF=1

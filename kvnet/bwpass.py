@@ -29,6 +29,7 @@ def main():
         srv = transport.listen(args.port, args.bind)
         while True:
             conn, _ = srv.accept()
+            transport.keepalive(conn)
             with conn:
                 try:
                     while True:

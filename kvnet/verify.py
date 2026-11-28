@@ -5,8 +5,10 @@ is negative or missing, and the session recorded every step as done.
   uv run python -m kvnet.verify results/final_raw [results/final_raw_l4 results/final_raw_l40s]
 
 The directory names the pair: results/final_raw -> t4, results/final_raw_<pair> -> <pair> (scripts/session.sh plans).
-Exit 1 if a file is missing, a row does not parse or repeats, or a session step is not done; formats that finished
-fewer items and rows the receiver could not fit (oom) are warnings. scripts/analyze_final.sh runs it first.
+Exit 1 if a file is missing, a file's last row is cut off (a run that died and was not resumed), a row repeats, or a
+session step is not done; a cut-off row inside a file (a killed run that resumed after it), formats that finished fewer
+items and rows the receiver could not fit (oom) are warnings. Files a failed try left (<file>.partial-<time>) are
+listed, not checked. scripts/analyze_final.sh runs it first.
 """
 
 import argparse
@@ -27,23 +29,24 @@ EXPECT = {
               "spot_bw25.jsonl", "spot_bw1000.jsonl", "qwen3-1.7b_t4_final.json", "controller_live_bw10.jsonl",
               "controller_live_bw100.jsonl", "controller_live_bw1000.jsonl", "bench_load_a.jsonl", "stress_a.jsonl",
               "iperf_sustain_P8.json", "chain_a.jsonl", "spot_bw0.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
-              "lqfull_bw*_prefill-loop.jsonl", "qwen3-1.7b_t4_longqa_final.json", "lqctl_bw0_none.jsonl", "lqctl_bw*_prefill-loop.jsonl",
-              "lqdyn_fixed.jsonl", "lqdyn_cost.jsonl", "hotpot_bw0.jsonl", "hotpot_bw4000.jsonl", "lqfull4b_bw0.jsonl",
+              "lqfull_bw*_prefill-loop.jsonl", "qwen3-1.7b_t4_longqa_final.json", "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl",
+              "lqctl_bw*_prefill-loop.jsonl", "lqdyn_fixed.jsonl", "lqdyn_cost.jsonl", "hotpot_bw0.jsonl", "hotpot_bw4000.jsonl", "lqfull4b_bw0.jsonl",
               "lqfull4b_bw[1-9]*.jsonl", "lqfull06b_bw0.jsonl", "lqfull06b_bw6000.jsonl"],
-        "b": ["bench_final_b.jsonl", "gsm8k_b.jsonl", "bench_load_b.jsonl", "stress_b.jsonl", "chain_b.jsonl"],
+        "b": ["bench_final_b.jsonl", "gsm8k_b.jsonl", "bench_load_b.jsonl", "stress_b.jsonl", "chain_b.jsonl", "lqfull_stress.jsonl",
+              "lqctl_stress.jsonl"],
     },
     "l4": {
         "a": ["session_l4.log", "session_l4_manifest.jsonl", "linkcheck*_P*.json", "iperf_sustain_P8.json", "bench_final_a.jsonl",
               "bench_link_final.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl", "lqfull_bw*_prefill-loop.jsonl",
-              "lqctl_bw0_none.jsonl", "lqctl_bw*_prefill-loop.jsonl"],
-        "b": ["bench_final_b.jsonl"],
+              "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl"],
+        "b": ["bench_final_b.jsonl", "lqfull_stress.jsonl", "lqctl_stress.jsonl"],
     },
     "l40s": {
         "a": ["session_l40s.log", "session_l40s_manifest.jsonl", "linkcheck*_P*.json", "iperf_sustain_P8.json", "bench_final_a.jsonl",
               "bench_link_final.jsonl", "gsm8k8b_a.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
               "lqfull_bw*_prefill-loop.jsonl", "lqfull8b_bw0.jsonl", "lqfull8b_bw[1-9]*.jsonl", "lqctl_bw0_none.jsonl",
-              "lqctl_bw*_prefill-loop.jsonl"],
-        "b": ["bench_final_b.jsonl", "gsm8k8b_b.jsonl"],
+              "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl"],
+        "b": ["bench_final_b.jsonl", "gsm8k8b_b.jsonl", "lqfull_stress.jsonl", "lqctl_stress.jsonl"],
     },
 }
 TIMES = ("t_sender_gen", "t_encode", "t_xfer", "t_decode", "t_recv_gen", "t_e2e")  # every completed agent row has these
@@ -55,14 +58,20 @@ def plan_of(d):
 
 
 def session_steps(plan):  # the plan's step ids, from scripts/session.sh itself
-    out = subprocess.run(["bash", "scripts/session.sh", "plan", plan], capture_output=True, text=True)
+    script = Path(__file__).resolve().parent.parent / "scripts" / "session.sh"
+    out = subprocess.run(["bash", str(script), "plan", plan], capture_output=True, text=True)
+    if out.returncode:
+        raise RuntimeError(f"{script} plan {plan} failed: {out.stderr.strip() or out.stdout.strip()}")
     return [line.split(":", 1)[0] for line in out.stdout.splitlines() if line.strip()]
 
 
 def check_jsonl(p, errors, warnings):
     rows, bad = records.scan(p)
-    if bad:
-        errors.append(f"{p}: {len(bad)} unparseable line(s) {bad[:5]}")
+    last = max((k for k, line in enumerate(open(p), 1) if line.strip()), default=0)
+    if last in bad:
+        errors.append(f"{p}: the last row is cut off (line {last}): its run died mid-write and was not resumed")
+    if inner := [k for k in bad if k != last]:
+        warnings.append(f"{p}: {len(inner)} cut-off row(s) inside the file {inner[:5]} (a killed run that resumed; readers skip them)")
     agent = [r for r in rows if "fmt" in r and "item_id" in r]
     note = f"{len(rows)} rows"
     if agent:
@@ -101,7 +110,9 @@ def check_dir(d, errors, warnings):
             if not hits:
                 errors.append(f"{d}/{host}: no file matches {g}")
     for p in sorted(Path(d).glob("*/*.json*")):
-        if p.suffix == ".json":
+        if ".partial-" in p.name:
+            print(f"   {p.relative_to(d)}: set aside after a failed try (not analyzed)")
+        elif p.suffix == ".json":
             try:
                 json.load(open(p))
             except json.JSONDecodeError as e:

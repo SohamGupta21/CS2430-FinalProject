@@ -27,6 +27,7 @@ from kvnet.controller import (
     part_times,
     predict,
     record_folds,
+    register_docs,
 )  # fmt: skip
 
 DATASETS = {  # LongBench-E set -> (name in titles, what the sender reads)
@@ -382,7 +383,7 @@ def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20)
 
 
 @section
-def longqa_load_section(md, base, loaded):
+def longqa_load_section(md, base, loaded, label=None):
     """Receiver load on long documents, measured: rows next to kvnet.gpu_load (--load_label) paired with unloaded rows
     of the same link, format and document. Per part, the median loaded / unloaded ratio: re-prefill (doc_text), answer
     (per answer token when both replies count them), decode, and the sender's read as a check (its host is not loaded).
@@ -401,7 +402,7 @@ def longqa_load_section(md, base, loaded):
         t = r["t_recv_gen"] - r.get("t_recv_prefill", 0.0)
         return t / r["n_answer_tokens"] if r.get("n_answer_tokens") else t
 
-    md.append("\n## Receiver load on long documents (measured)\n\n"
+    md.append(f"\n## Receiver load on long documents (measured{', ' + label if label else ''})\n\n"
               "Rows next to kvnet.gpu_load paired with unloaded rows of the same link, format and document; median loaded / "
               "unloaded ratio per part (answer: per answer token when the replies count them). The sender's read runs on the "
               "other host, so its ratio is a check (~1x).\n\n"
@@ -534,14 +535,15 @@ def longqa_dynamic_live_section(md, out, rows, rtt_s=0.002):
 def longqa_live_section(md, live, fixed):
     """The controller live on long documents (scripts/longqa_controller.sh): per link and receiver load, its picks,
     end-to-end time and F1, against every format it could pick measured on the same documents in a fixed-format run
-    (--longqa) at the same link and load, when there is one: the best fixed format and the per-document oracle. Also
-    what it believed (link estimate, load factor: median over its decisions, and at the last one) and what deciding
-    cost (decision time, re-probes). Item 0 is warmup."""
-    rows = [r for r in live if r.get("controller") and r.get("task") == "longqa" and r["item_id"] > 0]
+    (--longqa, same GPU, model and dataset) at the same link and load, when there is one: the best fixed format and the
+    per-document oracle, on the documents both measured (n paired; the live e2e and F1 there too). Also what it believed
+    (link estimate, load factor: median over its decisions, and at the last one) and what deciding cost (decision
+    time, re-probes). Item 0 is warmup."""
+    rows = [r for r in live if r.get("controller") and r.get("task") == "longqa" and r["item_id"] > 0 and not r.get("oom")]
     if not rows:
         return
-    key = lambda r: (gpu_short(r.get("gpu")), r["bw_mbps"], r["rtt_ms"], r.get("load") or "none")  # noqa: E731  (fixed run: same GPU)
-    look = {(*key(r), r["fmt"], r["item_id"]): r for r in fixed}
+    key = lambda r: (gpu_short(r.get("gpu")), r["model"], subset_of(r), r["bw_mbps"], r["rtt_ms"], r.get("load") or "none")  # noqa: E731
+    look = {(*key(r), r["fmt"], r["item_id"]): r for r in fixed if not r.get("controller") and not r.get("oom")}
     groups = {}
     for r in rows:
         groups.setdefault(key(r), []).append(r)
@@ -551,26 +553,31 @@ def longqa_live_section(md, live, fixed):
               "formats it could pick, measured on the same documents in a fixed-format run at the same link and load (- when "
               "there is none); link and load = its own estimates (median over decisions, last decision); decision = median "
               "per message, re-probes included.\n\n"
-              "| link | receiver | n | picks | live: e2e, F1 | best fixed: e2e | oracle: e2e | link estimate | load factor (median, last) | decision | re-probes |\n"
-              "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    several = len({k[0] for k in groups}) > 1
-    for (gpu, bw, rtt, load), rs in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][2] or 0, kv[0][1] or 0, kv[0][3])):
+              "| link | receiver | n | picks | live: e2e, F1 | paired n: live e2e, F1 | best fixed: e2e | oracle: e2e | link estimate | load factor (median, last) | decision | re-probes |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    several = len({k[:3] for k in groups}) > 1
+    for k, rs in sorted(groups.items(), key=lambda kv: (kv[0][:3], kv[0][4] or 0, kv[0][3] or 0, kv[0][5])):
+        gpu, model, subset, bw, rtt, load = k
         rs = sorted(rs, key=lambda r: r["item_id"])
         choices = rs[0]["controller"].get("choices") or sorted({r["fmt"] for r in rs})
         picks = {f: sum(r["fmt"] == f for r in rs) for f in choices if any(r["fmt"] == f for r in rs)}
-        ids = [r["item_id"] for r in rs]
-        best = oracle = "-"
-        if all((gpu, bw, rtt, load, f, i) in look for f in choices for i in ids):
-            e2e = {f: st.mean(look[(gpu, bw, rtt, load, f, i)]["t_e2e"] for i in ids) for f in choices}
+        paired = [r for r in rs if all((*k, f, r["item_id"]) in look for f in choices)]  # documents the fixed run measured too
+        best = oracle = both = "-"
+        if paired:
+            ids = [r["item_id"] for r in paired]
+            e2e = {f: st.mean(look[(*k, f, i)]["t_e2e"] for i in ids) for f in choices}
             f = min(e2e, key=e2e.get)
+            both = f"{len(paired)}: {st.mean(r['t_e2e'] for r in paired):.2f} s, {st.mean(r['f1'] for r in paired):.2f}"
             best = f"{f} {e2e[f]:.2f} s"
-            oracle = f"{st.mean(min(look[(gpu, bw, rtt, load, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
+            oracle = f"{st.mean(min(look[(*k, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
         g = med([r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")])
         lf = [r["controller"]["load"]["factor"] for r in rs if r["controller"].get("load")]
         reprobes = [r["controller"]["t_reprobe"] for r in rs if r["controller"].get("t_reprobe") is not None]
-        name = ("unlabeled" if bw is None or rtt is None else link_name(bw, rtt)) if not several else f"{gpu}: {link_name(bw, rtt)}"
+        name = "unlabeled" if bw is None or rtt is None else link_name(bw, rtt)
+        if several:
+            name = f"{gpu}, {short(model)}, {DATASETS.get(subset, (subset,))[0].split(',')[0]}: {name}"
         md.append(f"| {name} | {load} | {len(rs)} | {picks} | {st.mean(r['t_e2e'] for r in rs):.2f} s, {st.mean(r['f1'] for r in rs):.2f} | "
-                  f"{best} | {oracle} | {'-' if g is None else f'{g / 1e3:.2f} Gbps'} | "
+                  f"{both} | {best} | {oracle} | {'-' if g is None else f'{g / 1e3:.2f} Gbps'} | "
                   f"{f'{st.median(lf):.2f}, {lf[-1]:.2f}' if lf else '-'} | {st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | "
                   f"{f'{len(reprobes)}, {sum(reprobes) * 1e3:.0f} ms total' if reprobes else '0'} |")  # fmt: skip
 
@@ -580,19 +587,24 @@ def sections(md, out, args):
     """Every long-document section, from --longqa, --longqa_live and --longqa_dynamic (see __main__)."""
     oom = {}  # rows the receiver could not process (out of GPU memory): counted, then left out of every section
 
-    def rows(paths):
-        rs = [r for r in load_jsonl(*paths) if r["item_id"] > 0]
+    def rows(paths):  # every input is read first: its documents set the folds (register_docs) before any section runs
+        raw = load_jsonl(*paths)
+        register_docs(raw)
+        rs = [r for r in raw if r["item_id"] > 0]
         for r in rs:
             if r.get("oom"):
-                key = (r["fmt"], r.get("bw_mbps"), r.get("load") or "none")
+                key = (gpu_short(r.get("gpu")), short(r["model"]), subset_of(r), r["fmt"], r.get("bw_mbps"), r.get("load") or "none")
                 oom.setdefault(key, []).append(r.get("doc_tokens"))
         return [r for r in rs if not r.get("oom")]
 
     lq_all = rows(args.longqa)
+    extra_all = rows(getattr(args, "longqa_extra", []))
+    live = rows(args.longqa_live) if args.longqa_live else []
+    dyn = rows(args.longqa_dynamic) if args.longqa_dynamic else []
     if len(models := sorted({r["model"] for r in lq_all})) > 1:
-        raise SystemExit(f"--longqa mixes models {models}: analyze one model per run (its own --out)")
+        raise ValueError(f"--longqa mixes models {models}: other models go in --longqa_extra")
     if len(gpus := sorted({gpu_short(r.get("gpu")) for r in lq_all})) > 1:
-        raise SystemExit(f"--longqa mixes GPUs {gpus}: other machine pairs go in --longqa_extra")
+        raise ValueError(f"--longqa mixes GPUs {gpus}: other machine pairs go in --longqa_extra")
     lq = [r for r in lq_all if not r.get("load")]  # rows next to kvnet.gpu_load get their own section
     if lq:
         longqa_section(md, out, lq, args.f1_tol)
@@ -601,7 +613,6 @@ def sections(md, out, args):
         longqa_dynamic_section(md, out, lq, args.lq_schedule, args.lq_tokenizer)
     if any(r.get("load") for r in lq_all):
         longqa_load_section(md, lq, [r for r in lq_all if r.get("load")])
-    extra_all = rows(getattr(args, "longqa_extra", []))
     extra = [r for r in extra_all if not r.get("load")]
     if extra:
         primary = None  # the primary set's fit half: the profile the other sets are replayed with too
@@ -616,16 +627,21 @@ def sections(md, out, args):
             longqa_section(md, out, rs, args.f1_tol, label)
             longqa_controller_section(md, rs, args.lq_gbps, args.lq_loads, label=label, foreign=primary)
             escalation_docs_section(md, out, rs, label)
-    if args.longqa_live:
-        longqa_live_section(md, rows(args.longqa_live), lq_all + extra_all)
-    if args.longqa_dynamic:
-        longqa_dynamic_live_section(md, out, rows(args.longqa_dynamic))
+            loaded = [r for r in extra_all if r.get("load") and (gpu_short(r.get("gpu")), r["model"], subset_of(r)) == (gpu, model, subset)]
+            if loaded:  # the other pairs' loaded passes, against their own unloaded rows
+                longqa_load_section(md, rs, loaded, label)
+    if live:
+        longqa_live_section(md, live, lq_all + extra_all)
+    if dyn:
+        longqa_dynamic_live_section(md, out, dyn)
     if oom:
         md.append("\n## Long documents the receiver could not process (out of GPU memory)\n\nLeft out of every long-document "
-                  "section above.\n\n| format | link | receiver load | documents | their lengths (tokens) |\n|---|---|---|---|---|")  # fmt: skip
-        for (f, bw, load), ns in sorted(oom.items(), key=lambda kv: (str(kv[0][1]), kv[0][2], kv[0][0])):
+                  "section above.\n\n| GPU | model | dataset | format | link | receiver load | documents | their lengths (tokens) |\n"
+                  "|---|---|---|---|---|---|---|---|")  # fmt: skip
+        for (gpu, model, subset, f, bw, load), ns in sorted(oom.items(), key=lambda kv: tuple(map(str, kv[0]))):
             name = "unlabeled" if bw is None else ("unshaped" if bw == 0 else f"{bw:g} Mbps")
-            md.append(f"| {f} | {name} | {load} | {len(ns)} | {', '.join(str(n) for n in sorted(x for x in ns if x))} |")
+            md.append(f"| {gpu} | {model} | {DATASETS.get(subset, (subset,))[0]} | {f} | {name} | {load} | {len(ns)} | "
+                      f"{', '.join(str(n) for n in sorted(x for x in ns if x))} |")  # fmt: skip
 
 
 SIGNALS = {"answer_min_prob": "least likely answer token", "answer_logprob": "mean log-probability of the answer"}

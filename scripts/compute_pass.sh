@@ -14,7 +14,7 @@ WARM=""
 if [[ ${FIRST:-0} -gt 0 ]]; then WARM=--warmup; fi
 cd ~/kvnet && mkdir -p results
 MODEL=${MODEL:-Qwen/Qwen3-1.7B} DT=${DTYPE:+--dtype $DTYPE}
-$UV run python -m kvnet.agent --role receiver --port 5600 --model_name "$MODEL" $DT > results/compute_receiver.log 2>&1 &
+$UV run python -m kvnet.agent --role receiver --port 5600 --model_name "$MODEL" $DT >> results/compute_receiver.log 2>&1 &
 trap 'kill $!' EXIT
 for f in "$@"; do
   $UV run python -m kvnet.agent --role sender --port 5600 --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --out "$OUT" 2>&1 | tee -a "${OUT%.jsonl}.sender.log" | { grep --line-buffered "^item" || true; }

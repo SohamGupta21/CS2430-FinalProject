@@ -18,7 +18,7 @@ echo "plan: $N items x $NBW links, ~$((N * 27 * NBW / 60 + 3)) min ($(date +%H:%
 
 # pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
 $BB "pkill -f '[k]vnet.agent'; true"
-$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port 5556 > results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
+$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port 5556 >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
   $A "kvnet/scripts/netem.sh off" >/dev/null
   $BB "kvnet/scripts/netem.sh off" >/dev/null

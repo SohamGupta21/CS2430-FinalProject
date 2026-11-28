@@ -130,6 +130,35 @@ def test_sender_oom_row():
     json.dumps(rec)
 
 
+def test_resume_rewarm():
+    """A restart (item 0 already in --out): item 0 runs again first, as the warmup, and only its formats not recorded
+    before get rows; the other items skip what is done."""
+    sent = []
+    real = agent.sender_message, agent.send_one, agent.sync
+
+    class W:
+        rope_theta = None
+
+    agent.sender_message = lambda model, args, q, fmt, item=None: "msg"
+    agent.sync = lambda d: None
+    agent.send_one = lambda model, args, wire, i, item, fmt, *a: sent.append((i, fmt)) or {"item_id": i, "fmt": fmt}
+    real_wire, agent.Wire = agent.Wire, W
+    try:
+        model = Namespace(model=Namespace(config=Namespace(rope_theta=1e6)), device="cpu")
+        args = Namespace(fmt=["text", "kv_full"], seed=0)
+        items = [(i, {"question": "q"}) for i in range(3)]
+        done = {("text", 0), ("text", 1)}
+        rows = [(r["item_id"], r["fmt"]) for r in agent.run_sender(model, args, W(), items, done, rewarm=True)]
+        assert sent == [(0, "text"), (0, "kv_full"), (1, "kv_full"), (2, "text"), (2, "kv_full")], sent
+        assert rows == [(0, "kv_full"), (1, "kv_full"), (2, "text"), (2, "kv_full")], rows
+        sent.clear()
+        rows = [(r["item_id"], r["fmt"]) for r in agent.run_sender(model, args, W(), items, done)]
+        assert sent == rows == [(0, "kv_full"), (1, "kv_full"), (2, "text"), (2, "kv_full")], sent
+    finally:
+        agent.sender_message, agent.send_one, agent.sync = real
+        agent.Wire = real_wire
+
+
 class RecordingTokenizer:  # what sender_ids tokenizes, segment by segment
     def __init__(self):
         self.texts = []

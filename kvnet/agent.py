@@ -299,6 +299,7 @@ def serve(model, args, srv):
     frames exactly as transport.recv does and kv_fast frames into a reusable buffer (striped ones over the sender's
     data connections, accepted from srv on first use). Control frames (--schedule) change the receiver's load."""
     conn, _ = srv.accept()
+    transport.keepalive(conn)
     pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
     stressor = Stressor(args)
     with conn:
@@ -314,6 +315,7 @@ def serve(model, args, srv):
                     transport.send(conn, stressor.set(header.get("load", "none")), b"")
                     continue
                 pipelined = isinstance(payload, fastkv.Upload)
+                oom = None
                 try:
                     if header["fmt"] == "kv_fast":
                         msg, t_decode = fastkv.unpack(header, payload, model.device)
@@ -336,10 +338,15 @@ def serve(model, args, srv):
                              "pipelined": pipelined,
                              "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids),
                              **({"answer_logprob": conf["mean_logprob"], "answer_min_prob": conf["min_prob"]} if conf else {})}  # fmt: skip
-                except torch.cuda.OutOfMemoryError as e:  # e.g. a 16k-token document next to kvnet.gpu_load on a T4:
-                    msg = payload = None  # the message is lost, not the run; the sender records it and moves on
+                except (torch.cuda.OutOfMemoryError, RuntimeError) as e:  # e.g. a 16k-token document next to kvnet.gpu_load
+                    text = str(e)
+                    if not isinstance(e, torch.cuda.OutOfMemoryError) and "out of memory" not in text.lower() and "ALLOC_FAILED" not in text:
+                        raise  # a real error, not memory: let it surface
+                    oom = text.split("\n")[0][:200]  # the message is lost, not the run; the sender records it and moves on
+                if oom is not None:  # out of the except block, so its traceback no longer holds the failed tensors
+                    msg = payload = None
                     torch.cuda.empty_cache()
-                    reply = {"oom": True, "error": str(e).split("\n")[0][:200], "pipelined": pipelined}
+                    reply = {"oom": True, "error": oom, "pipelined": pipelined}
                 transport.send(conn, reply, b"")
         finally:
             stripes.close()
@@ -386,21 +393,23 @@ class Conditions:
         return {"bw_mbps": bw, "segment": k, "schedule": self.spec, **({"load": load} if load != "none" else {})}
 
 
-def run_sender(model, args, sock, items, done=frozenset(), controller=None, conditions=None):
+def run_sender(model, args, sock, items, done=frozenset(), controller=None, conditions=None, rewarm=False):
     """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
     Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
     the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate (every
     reply but the run's first, a warmup, its load estimate). With --reprobe_s, a stale link estimate is re-probed before
     the choice, and the probe counts in that message's t_decide. conditions(i) (--schedule): set the link and load for
-    item i before anything of it runs; returns fields for its rows.
+    item i before anything of it runs; returns fields for its rows. rewarm (a restart: item 0 is in `done`): item 0 runs
+    again, as the warmup, and only its rows not in `done` are yielded.
     sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
     wire = sock if isinstance(sock, Wire) else Wire(sock, args)
     wire.rope_theta = model.model.config.rope_theta
     first = True
     for i, item in items:
         decision = None
+        again = rewarm and i == 0  # after a restart the warmup runs again (main does not record it twice)
         if controller is not None:
-            if ("cost", i) in done:
+            if ("cost", i) in done and not again:
                 continue
             cond = conditions(i) if conditions else {}
             t0 = time.perf_counter()
@@ -413,7 +422,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
         else:
             groups = {}
             for f in args.fmt:
-                if (f, i) not in done:
+                if (f, i) not in done or again:
                     groups.setdefault(sender_mode(f), []).append(f)
             if not groups:
                 continue
@@ -432,6 +441,9 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
                 if controller is not None:
                     controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first or rec.get("oom") else rec)
                 first = False
+                if again and ("cost" if controller is not None else fmt, i) in done:
+                    print(f"item 0 {fmt}: warmup again after a restart (recorded before, not again)")
+                    continue
                 yield rec
 
 
@@ -565,9 +577,11 @@ def main():
         while True:  # one sender connection at a time; Ctrl-C to stop
             serve(model, args, srv)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    done = set()  # resume: skip (fmt, item) pairs already in --out; ("cost", item) for controller runs
+    done, prior = set(), []  # resume: skip (fmt, item) pairs already in --out; ("cost", item) for controller runs
     if Path(args.out).exists():
-        done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in records.read(args.out)}
+        prior = records.read(args.out)
+        done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in prior}
+    rewarm = any(i == 0 for _, i in done)  # a restart: item 0 runs again as the warmup, not recorded twice
     controller = None
     if args.policy == "cost":
         profile, link_model, meta = ctl.load_profile(args.profile)
@@ -585,6 +599,11 @@ def main():
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
         controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices)
     data = longqa.load(model.tokenizer, *args.doc_tokens, subset=args.lq_subset) if args.task == "longqa" else load_gsm8k(split="test")
+    if args.task == "longqa" and prior:  # resuming: item ids must still name the same documents (--doc_tokens, --lq_subset)
+        moved = [r["item_id"] for r in prior if r.get("lb_id") and (r["item_id"] >= len(data) or data[r["item_id"]]["lb_id"] != r["lb_id"])]
+        if moved:
+            raise SystemExit(f"{args.out}: items {moved[:5]} name other documents now (was --doc_tokens or --lq_subset changed?); "
+                             "use a new --out, or the settings that wrote it")  # fmt: skip
     if args.task == "longqa":  # a list; GSM8K's loader is a generator, and its folds are item parity
         fold = ctl.folds([(i, it["doc_tokens"]) for i, it in enumerate(data)]).__getitem__
     else:
@@ -612,7 +631,7 @@ def main():
         if controller is not None and args.link == "online":
             controller.t_probe = ctl.probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
-        for rec in run_sender(model, args, wire, items, done, controller, (lambda i: cond.at(pos.get(i, -1))) if cond else None):
+        for rec in run_sender(model, args, wire, items, done, controller, (lambda i: cond.at(pos.get(i, -1))) if cond else None, rewarm):
             f.write(json.dumps(rec) + "\n")
             f.flush()
             picked = f" (cost, n_ctx pred {rec['controller']['n_ctx_pred']})" if rec["controller"] else ""

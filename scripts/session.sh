@@ -8,32 +8,37 @@
 # start detaches (setsid nohup): closing the laptop does not stop it. Steps run in order, logged to
 # results/session_<plan>.log; a finished step is recorded in results/session_<plan>.done and skipped on the next start;
 # the first failing step stops the session (look at the log, fix, start again: it resumes at that step). Each step is a
-# script that is resumable itself. The controller profiles are fit here (kept in results/ too, so `aws.sh pull` brings
-# them back). Env overrides: T4_LINKS="6000 4000 2000"  L4_LINKS="8000 4000 2000"  L40S_LINKS="16000 8000 4000"
-# (document links: pick them from the link check; set before start). The benchmark steps (bench*) are the exception to
-# resuming: handoff_bench appends, so after a failure there move its partial bench_*final* files aside before starting
-# again (or finish by hand with LOCAL=0 APPEND=1).
+# script that is resumable itself, except the ones whose outputs only append (bw, bench*): those first move a failed
+# try's partial files aside (<file>.partial-<time>, kept and pulled, never analyzed) and start them over. The controller
+# profiles are fit here and kept in results/ too: `aws.sh pull` brings them back, and a start restores them from there
+# if a sync removed them. Env overrides: T4_LINKS="6000 4000 2000"  L4_LINKS="8000 4000 2000"  L40S_LINKS="16000 8000 4000"
+# (document links: pick them from the link check; set before start).
 set -uo pipefail
 cd "$(dirname "$0")/.."
-UV=~/.local/bin/uv
+SELF=$PWD/scripts/session.sh UV=~/.local/bin/uv
 T4_LINKS=${T4_LINKS:-"6000 4000 2000"} L4_LINKS=${L4_LINKS:-"8000 4000 2000"} L40S_LINKS=${L40S_LINKS:-"16000 8000 4000"}
 GSM_PROFILE=profiles/qwen3-1.7b_t4_final.json DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json
+# the live GSM8K controller's formats: every profiled one but the size-matched random drops (controls; the replay agrees)
+GSM_CHOICES="text kv_full kv_int8 kv_int4 kv_topk kv_latent_only kv_drop_critic kv_drop_planner kv_drop_prompts"
 B=$(awk '$1=="b"{print $3}' .aws_hosts 2>/dev/null)
-PEER="ssh -i $HOME/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new"
 
-# a plan: one "id|command" per line, run in order; a command may use the helpers below
+# a plan: one "id|command" per line, run in order; a command may use the helpers below. The document runs' loaded
+# passes (LOAD_BWS) are at the links the document controller runs at under load, so each live run has a fixed baseline
+BENCH_FILES="bench_final_a.jsonl bench_final_b.jsonl bench_link_final.jsonl"
 plan_t4() {
   cat <<EOF
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
-bench|TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
-bench50|RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"
-gsm8k+links|together "STEPS=gsm8k POLL=120 scripts/midterm_pass.sh" "scripts/bw_pass.sh '2 50' '10 25 50 100 250 500 1000 2500 0' && scripts/link_check.sh '6000:2 4000:2 3000:2 2000:2 0:50 1000:50' && TUNE=1 scripts/link_check.sh '0:50 1000:50'"
+bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
+bench50|aside bench_link_final_rtt50.jsonl && RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"
+bw|aside bw.jsonl && scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
+links|scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50" && TUNE=1 scripts/link_check.sh "0:50 1000:50"
+gsm8k|STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
 spot|FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 fit_gsm8k|fit_gsm8k
-controller|FIRST=101 PROFILE=$GSM_PROFILE STEPS=controller scripts/midterm_pass.sh
+controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" STEPS=controller scripts/midterm_pass.sh
 stress|STEPS="stress sustain" scripts/midterm_pass.sh
 kvtext|STEPS=kvtext POLL=120 scripts/midterm_pass.sh
-docs|STEPS="all links load" scripts/longqa_full.sh "$T4_LINKS"
+docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$T4_LINKS"
 fit_docs|fit_docs
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 docs_dynamic|PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh
@@ -48,8 +53,8 @@ profile_check|need_profile $DOC_PROFILE
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
 sustain|STEPS=sustain scripts/midterm_pass.sh
-bench|TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
-docs|STEPS="all links load" scripts/longqa_full.sh "$L4_LINKS"
+bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
+docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$L4_LINKS"
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 EOF
 }
@@ -59,20 +64,21 @@ profile_check|need_profile $DOC_PROFILE
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
 links|scripts/link_check.sh "16000:2 8000:2 4000:2"
 sustain|STEPS=sustain scripts/midterm_pass.sh
-bench|TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
+bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
 gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
-docs|STEPS="all links load" scripts/longqa_full.sh "$L40S_LINKS"
+docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$L40S_LINKS"
 docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
 EOF
 }
 
 # helpers the plans call
-together() {  # together CMD1 CMD2: both at once (the GSM8K pass runs over loopback; the link steps shape only the NIC)
-  bash -c "$1" & local p1=$!
-  bash -c "$2"; local r2=$?
-  wait $p1; local r1=$?
-  return $((r1 || r2))
+aside() {  # aside FILE...: a step running again (it failed before) moves its partial outputs aside on both hosts first
+  local stamp h
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  for h in a b; do
+    scripts/aws.sh ssh $h "cd kvnet/results && for f in $*; do if [ -e \$f ]; then mv \$f \$f.partial-$stamp && echo \"$h: \$f -> \$f.partial-$stamp (a failed try's)\"; fi; done" || return 1
+  done
 }
 fit_gsm8k() {  # the GSM8K profile on the pass's even items (both halves: b's comes over the private network)
   mkdir -p ~/peer && scp -i ~/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new "ubuntu@$B:kvnet/results/gsm8k_b.jsonl" ~/peer/ \
@@ -84,6 +90,18 @@ fit_docs() {  # the long-document profile on the full run's fit half
 }
 need_profile() {  # the other pairs run the controller with the T4 pair's profile: it must have come with `aws.sh sync`
   [[ -f $1 ]] || { echo "missing $1: after the T4 session, on the laptop: cp results/final_raw/a/$(basename "$1") profiles/ && scripts/aws.sh sync"; return 1; }
+}
+restore_profiles() {  # profiles fit here earlier in the session, if something removed them (fit steps are not rerun)
+  local f
+  for f in results/qwen3-*_final.json; do
+    [[ -f $f && ! -f profiles/${f#results/} ]] && cp "$f" profiles/ && echo "restored profiles/${f#results/} from results/"
+  done
+  return 0
+}
+alive() {  # the session recorded in results/session.pid is running (a pid reused after a reboot is not it)
+  local pid
+  pid=$(cat results/session.pid 2>/dev/null) && [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null \
+    && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'session.sh run'
 }
 
 steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4 or l40s)" >&2; return 1; }; }
@@ -112,6 +130,7 @@ run() {  # run PLAN: every step not yet done, in order; stop at the first failur
   local plan=$1 done_file=results/session_$1.done id cmd
   touch "$done_file"
   manifest "$plan" || echo "warning: could not write the session manifest"
+  restore_profiles
   while IFS='|' read -r id cmd; do
     [[ -z $id ]] && continue
     if grep -qx "$id" "$done_file"; then echo "== $id: done before, skipped"; continue; fi
@@ -131,12 +150,10 @@ case ${1:-} in
 start)
   plan=${2:?plan: t4, l4 or l40s}
   steps "$plan" >/dev/null || exit 1
-  [[ -f ~/.kvnet_role ]] || { echo "run this on host a (scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start $plan')"; exit 1; }
-  if [[ -f results/session.pid ]] && kill -0 "$(cat results/session.pid)" 2>/dev/null; then
-    echo "a session is already running (pid $(cat results/session.pid)): scripts/session.sh status"; exit 1
-  fi
+  [[ $(cat ~/.kvnet_role 2>/dev/null) == a ]] || { echo "run this on host a (scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start $plan')"; exit 1; }
+  if alive; then echo "a session is already running (pid $(cat results/session.pid)): scripts/session.sh status"; exit 1; fi
   mkdir -p results
-  setsid nohup "$0" run "$plan" >> "results/session_$plan.log" 2>&1 < /dev/null &
+  setsid nohup "$SELF" run "$plan" >> "results/session_$plan.log" 2>&1 < /dev/null &
   echo $! > results/session.pid
   echo "session $plan started (pid $!); log: results/session_$plan.log; check: scripts/session.sh status"
   ;;
@@ -148,14 +165,15 @@ status)
     echo "plan $p: done: $(tr '\n' ' ' < "$f")"
     grep '^== ' "results/session_$p.log" 2>/dev/null | tail -1
   done
-  if [[ -f results/session.pid ]] && kill -0 "$(cat results/session.pid)" 2>/dev/null; then echo "running (pid $(cat results/session.pid))"; else echo "not running"; fi
+  if alive; then echo "running (pid $(cat results/session.pid))"; else echo "not running"; fi
   log=$(ls -t results/session_*.log 2>/dev/null | head -1)
   [[ -n $log ]] && { echo "--- $log (last 15 lines)"; tail -15 "$log"; }
   ;;
 stop)
-  if [[ -f results/session.pid ]] && kill -0 "$(cat results/session.pid)" 2>/dev/null; then
+  if alive; then
     kill -- -"$(cat results/session.pid)" 2>/dev/null || kill "$(cat results/session.pid)"
-    echo "stopped; the step it was in resumes (or restarts) on the next start"
+    echo "stopped; the step it was in resumes (or restarts) on the next start. Jobs midterm_pass.sh detached on a and b"
+    echo "(GSM8K compute passes: pgrep -af compute_pass, here and via scripts/aws.sh ssh b) keep running; a start waits for them"
   else
     echo "not running"
   fi

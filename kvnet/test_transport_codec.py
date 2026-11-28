@@ -225,6 +225,49 @@ def test_fastkv_pipelined():
     print(f"  pipelined kv_fast {header['nbytes'] / 1e6:.1f} MB, 1 stream and 5 stripes: exact, every layer uploaded on arrival")
 
 
+def test_upload_oom_falls_back():
+    """No room on the GPU for a pipelined frame's cache (Upload's allocation fails): the frame is still read whole into
+    the host buffer, so the connection stays in step and the next frame arrives intact; the receiver's own copy to the
+    GPU then fails inside its out-of-memory handling (agent.serve), which records the row instead of dying."""
+    from kvnet import fastkv
+
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    layers = tuple((torch.randn(1, 8, 300, 128), torch.randn(1, 8, 300, 128)) for _ in range(3))
+    want = torch.stack([torch.stack(layer) for layer in layers])
+    got, real_init, calls = [], fastkv.Upload.__init__, []
+
+    def no_room(self, *a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory. Tried to allocate 1.80 GiB")
+        real_init(self, *a, **k)
+
+    def serve():
+        conn, _ = srv.accept()
+        pool = fastkv.HostPool()
+        with conn:
+            for _ in range(2):
+                header, payload = fastkv.recv_frame(conn, pool, None, device="cpu")
+                cache = fastkv.unpack(header, payload, "cpu")[0]
+                got.append((isinstance(payload, fastkv.Upload), torch.stack([torch.stack(layer) for layer in cache.to_legacy_cache()])))
+
+    fastkv.Upload.__init__ = no_room
+    try:
+        th = threading.Thread(target=serve)
+        th.start()
+        ctrl = transport.connect("127.0.0.1", port)
+        header, buf, _ = fastkv.pack(DynamicCache.from_legacy_cache(layers), fastkv.HostPool())
+        for _ in range(2):
+            fastkv.send(ctrl, [], header, buf)
+        th.join(10)
+        ctrl.close()
+    finally:
+        fastkv.Upload.__init__ = real_init
+    assert [up for up, _ in got] == [False, True], got  # the first fell back to the host buffer, the second pipelined
+    assert all(torch.equal(kv, want) for _, kv in got)
+
+
 def test_fastkv_cuda(n_layers=28, tokens=4096, device=None):
     # the CUDA path for real (skipped without CUDA): pack_pipelined's events, Upload's async copies to the GPU, over 1
     # stream and 4 stripes on loopback, against the unpipelined path on the same cache; exact bytes either way. Run it
@@ -327,7 +370,7 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 
 if __name__ == "__main__":
-    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_fastkv_cuda, test_upload_order,
-              test_real_cache):
+    for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_upload_oom_falls_back,
+              test_fastkv_cuda, test_upload_order, test_real_cache):
         t()
         print(f"ok {t.__name__}")

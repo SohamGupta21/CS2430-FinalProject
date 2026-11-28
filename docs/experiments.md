@@ -145,6 +145,33 @@ looked at. Results come back to `results/final_raw/{a,b}/` (T4) and `results/fin
 `g6e.xlarge` in the teammates' IAM policy (Soham), and one pair at a time fits the 8-vCPU quota: stop one before the
 next.
 
+**How to run it: one session per machine pair, run by host a.** `scripts/session.sh` holds the steps in the tables
+below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS
+permissions). Once started, the laptop can sleep or shut down; it only starts each pair's session, checks on it, pulls
+the results and stops the pair:
+
+```bash
+scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh          # the T4 pair (default)
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'           # days 1-2, ~27 h, unattended
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'             # any time: steps done, the current one, the log
+DEST=results/final_raw scripts/aws.sh pull && scripts/aws.sh stop        # when status says every step is done
+cp results/final_raw/a/qwen3-1.7b_t4_*final.json profiles/                # the other pairs run the controller with these
+
+PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l4'           # day 3, ~5 h
+DEST=results/final_raw_l4 scripts/aws.sh pull && scripts/aws.sh stop
+PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up && scripts/aws.sh sync && scripts/aws.sh fresh
+scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l40s'         # day 4, ~12 h
+DEST=results/final_raw_l40s scripts/aws.sh pull && scripts/aws.sh stop
+uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
+scripts/analyze_final.sh
+```
+
+A step that fails stops the session (the log says which); fix it and `start` again: finished steps are skipped and the
+failed one resumes. `scripts/session.sh plan t4` lists the steps without running anything. The tables say what each
+step does; the commands in them also work by hand from the laptop (then it must stay awake and online for the
+synchronous ones).
+
 **Day 1: transport and GSM8K**
 
 | # | what | command | ~min |
@@ -161,7 +188,7 @@ next.
 | 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/midterm_pass.sh` | 20 |
 | 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/midterm_pass.sh` | 130 |
 
-**Day 2: documents** (synchronous over ssh: keep the laptop awake, `caffeinate -i` on macOS)
+**Day 2: documents** (by hand from the laptop these are synchronous over ssh: keep it awake, `caffeinate -i` on macOS)
 
 | # | what | command | ~min |
 |---|---|---|---|

@@ -12,6 +12,9 @@ set -euo pipefail
 RAW=${RAW:-results/final_raw} OUT=${OUT:-results/final} EXTRA=${EXTRA:-results/final_raw_l4 results/final_raw_l40s}
 A=$RAW/a B=$RAW/b
 shopt -s nullglob
+for f in "$A"/qwen3-*_final.json; do  # profiles session.sh fit on host a: the rows name them under profiles/
+  [[ -f profiles/$(basename "$f") ]] || { cp "$f" profiles/ && echo "restored profiles/$(basename "$f") (commit it with the results)"; }
+done
 for f in "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl" "$A/bw.jsonl"; do
   [[ -f $f ]] || { echo "missing $f: the GSM8K pass (midterm_pass.sh STEPS=gsm8k) and bw_pass.sh come first"; exit 1; }
 done

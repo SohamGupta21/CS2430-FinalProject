@@ -84,15 +84,15 @@ def codec_breakdown(cache, dev):
     rec = {}
     layers = cache.to_legacy_cache()
     kv, rec["bd_stack"] = timed(lambda: torch.stack([torch.stack(layer) for layer in layers]), dev)
-    host, rec["bd_d2h"] = timed(lambda: kv.cpu(), dev)  # GPU -> pageable host
+    host, rec["bd_d2h"] = timed(lambda: kv.cpu(), dev)  # noqa: F821  GPU -> pageable host
     del kv
-    payload, rec["bd_tobytes"] = timed(lambda: codec._bytes(host), dev)  # tensor -> bytes
+    payload, rec["bd_tobytes"] = timed(lambda: codec._bytes(host), dev)  # noqa: F821  tensor -> bytes
     shape, dtype = host.shape, host.dtype
     del host
-    buf, rec["bd_bytearray"] = timed(lambda: bytearray(payload), dev)  # decode: bytes -> writable buffer
+    buf, rec["bd_bytearray"] = timed(lambda: bytearray(payload), dev)  # noqa: F821  decode: bytes -> writable buffer
     del payload
     back = torch.frombuffer(buf, dtype=torch.uint8).view(dtype).reshape(shape)
-    gpu, rec["bd_h2d"] = timed(lambda: back.to(dev), dev)  # pageable host -> GPU
+    gpu, rec["bd_h2d"] = timed(lambda: back.to(dev), dev)  # noqa: F821  pageable host -> GPU
     del back, buf
     _, rec["bd_build"] = timed(lambda: DynamicCache.from_legacy_cache(tuple((g[0], g[1]) for g in gpu)), dev)
     return rec
@@ -121,13 +121,13 @@ def run_local(model, args, gen, meta, f):
                 if dev.type == "cuda":
                     try:  # GBs of page-locked memory can be refused; then this size has no PCIe row
                         host = torch.empty(kv.shape, dtype=kv.dtype, pin_memory=True)
-                        _, rec["t_d2h"] = timed(lambda: host.copy_(kv, non_blocking=True), dev)
-                        _, rec["t_h2d"] = timed(lambda: kv.copy_(host, non_blocking=True), dev)
+                        _, rec["t_d2h"] = timed(lambda: host.copy_(kv, non_blocking=True), dev)  # noqa: F821
+                        _, rec["t_h2d"] = timed(lambda: kv.copy_(host, non_blocking=True), dev)  # noqa: F821
                         del host
                     except RuntimeError as e:
                         print(f"n={n}: pinned copy skipped ({e})")
-                payload, rec["t_q8_encode"] = timed(lambda: q8_encode(kv), dev)
-                kv8, rec["t_q8_decode"] = timed(lambda: q8_decode(payload, kv.shape, kv.dtype, dev), dev)
+                payload, rec["t_q8_encode"] = timed(lambda: q8_encode(kv), dev)  # noqa: F821
+                kv8, rec["t_q8_decode"] = timed(lambda: q8_decode(payload, kv.shape, kv.dtype, dev), dev)  # noqa: F821
                 rec["q8_bytes"], rec["q8_rel_err"] = len(payload), rel_err(kv8, kv)
                 del kv, kv8, payload
                 if rep:

@@ -100,6 +100,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `controller.py` | cost-model controller: profile fit (`python -m kvnet.controller fit`), link and receiver-load estimates, the per-message choice |
 | `longqa.py` | long-document QA workload (LongBench-E multifieldqa_en): loader, prompts, F1/EM |
 | `lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
+| `constants.py` | names shared by the torch modules and the torch-free ones (drop formats, document-length buckets) |
 
 **Measurement and analysis** (`kvnet/`)
 
@@ -110,7 +111,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `gpu_load.py` | GPU stressor for receiver-load runs (another Judger request in a loop) |
 | `jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `dynsim.py` | the controller under changing link and receiver load, simulated on measured long-document hand-offs |
-| `analyze.py` | results → `summary.md` + figures |
+| `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, long documents) |
 | `test_*.py` | self-checks; `scripts/selftest.sh` runs them all |
 
 **Everything else**
@@ -170,7 +171,7 @@ runs still to do (in order), and the analysis.
 - **New format:** add a name to `BASE` in `kvnet/codec.py` and a branch in `encode`/`decode`; add a
   round-trip assertion to `kvnet/test_transport_codec.py`. Any KV format gets `+zstd` for free.
 - **New controller policy:** add a function next to `choose_cost` in `kvnet/controller.py` and a
-  `policies[...]` entry in the replay section of `kvnet/analyze.py`.
+  `policies[...]` entry in `controller_replay` in `kvnet/analyze/gsm8k.py`.
 - **Different model:** `--model_name` (Qwen family; LatentMAS prompts assume Qwen). On a T4 keep fp16.
 
 ## Known limitations

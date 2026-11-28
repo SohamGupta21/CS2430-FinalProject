@@ -53,7 +53,8 @@ DEFAULT_JUMP, DEFAULT_REPROBE_S = 2.0, 30.0  # kvnet.agent's flags in scripts/lo
 
 
 def parse_schedule(s):
-    """'n:gbps:load,...' -> [(n_messages, goodput Gbps, receiver load), ...]"""
+    """'n:gbps:load,...' -> [(n_messages, goodput Gbps, receiver load factor), ...]. Not kvnet.agent's --schedule, which
+    sets real conditions: n:bw_mbps:stressor (bandwidth cap in Mbps, a kvnet.gpu_load stressor name or none)."""
     segs = []
     for part in s.split(","):
         n, g, load = part.split(":")
@@ -297,7 +298,7 @@ def sweep(recs, schedules, rtt_s=0.002, noise=0.1, seed=0, jumps=(None, 1.5, 2.0
 def main():
     p = argparse.ArgumentParser(description="the controller under a schedule of link and receiver-load changes (simulated)")
     p.add_argument("--longqa", nargs="+", required=True, help="kvnet.agent --task longqa outputs with doc_text and doc_kv")
-    p.add_argument("--schedule", default=DEFAULT_SCHEDULE, help="n:gbps:load,... (messages, goodput, receiver load)")
+    p.add_argument("--schedule", default=DEFAULT_SCHEDULE, help="n:gbps:load,... (messages, goodput in Gbps, receiver load factor; e.g. 30:3:1.9)")
     p.add_argument("--rtt_ms", type=float, default=2.0)
     p.add_argument("--noise", type=float, default=0.1, help="lognormal sigma of each transfer's time (0 = exact)")
     p.add_argument("--seed", type=int, default=0)

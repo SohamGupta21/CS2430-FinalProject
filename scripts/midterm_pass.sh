@@ -193,6 +193,12 @@ if [[ ${#FAILED[@]} -gt 0 ]]; then
   exit 1
 fi
 echo "all steps done ($(now)); next: scripts/aws.sh pull"
+if [[ $CAUSAL_TAG != causal ]]; then  # the size-matched controls (final runs): nothing to refit, no phase 2
+  pre=""
+  if [[ $CAUSAL_TAG != causal_ctl ]]; then pre="CAUSAL_TAG=$CAUSAL_TAG "; fi  # analyze_final.sh's default
+  echo "then: ${pre}scripts/analyze_final.sh (reads ${CAUSAL_TAG}_{a,b}.jsonl after the midterm's causal files)"
+  exit 0
+fi
 case " $STEPS " in
   *" controller "*) ;;
   *) cat <<'EOF'

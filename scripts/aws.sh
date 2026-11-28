@@ -16,7 +16,18 @@
 # Security group "kvnet": ssh from the IPs that ran `up` + all traffic between members.
 # SSH = EC2 Instance Connect: your personal key (~/.ssh/kvnet_ed25519, made on first use) is pushed
 # with your own AWS credentials for 60 s before each connection. No shared key files.
+# On host a (after sync): `scripts/aws.sh ssh a CMD` runs CMD there and `ssh b CMD` reaches b over the private network
+# with a key sync made on a and authorized on b, so every experiment script also runs on a (scripts/session.sh), with
+# no laptop and no AWS credentials on the machines.
 set -euo pipefail
+if [[ -f ~/.kvnet_role ]]; then  # running on a GPU host (sync writes the marker)
+  case ${1:-}:${2:-} in
+    ssh:a) shift 2; cd ~ && exec bash -c "$*" ;;
+    ssh:b) shift 2; exec ssh -i ~/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 \
+      "ubuntu@$(awk '$1=="b"{print $3}' ~/kvnet/.aws_hosts)" "$@" ;;
+    *) echo "on a GPU host only 'ssh a|b' works; run '${1:-}' from the laptop"; exit 1 ;;
+  esac
+fi
 R=us-east-1
 AMI=ami-012ba162b9cd2729c       # Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.7 (Ubuntu 22.04)
 AZS="us-east-1b us-east-1c us-east-1d us-east-1f us-east-1a"  # first with capacity wins; both hosts in one AZ
@@ -90,6 +101,18 @@ sync)
     $SSH "ubuntu@$h" 'command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; cd kvnet && ~/.local/bin/uv sync -q' &
   done
   wait
+  # host a drives b on its own (scripts/session.sh): the hosts file, a role marker on each, a key made on a, allowed on b
+  for role in a b; do
+    push_key "$role"
+    $SSH "ubuntu@$(host "$role")" "echo $role > ~/.kvnet_role && cat > kvnet/.aws_hosts" < .aws_hosts
+  done
+  push_key a
+  peer=$($SSH "ubuntu@$(host a)" '[ -f ~/.ssh/kvnet_peer ] || ssh-keygen -q -t ed25519 -N "" -C kvnet-peer -f ~/.ssh/kvnet_peer; cat ~/.ssh/kvnet_peer.pub')
+  push_key b
+  $SSH "ubuntu@$(host b)" "mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && (grep -qxF '$peer' ~/.ssh/authorized_keys || echo '$peer' >> ~/.ssh/authorized_keys)"
+  push_key a
+  $SSH "ubuntu@$(host a)" "ssh -i ~/.ssh/kvnet_peer -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 ubuntu@$(awk '$1=="b"{print $3}' .aws_hosts) true" \
+    && echo "host a reaches b: scripts/session.sh can run there" || echo "warning: host a cannot reach b over ssh (session.sh would fail)"
   ;;
 ssh) push_key "$2" && exec $SSH "ubuntu@$(host "$2")" "${@:3}" ;;
 fresh)

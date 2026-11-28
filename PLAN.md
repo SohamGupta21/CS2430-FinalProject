@@ -53,7 +53,9 @@ Everything below is built and tested off AWS (PRs #9–#14) and waits on the fin
    whose goodput puts the break-even inside the 1k–16k range (roughly 3–6 Gbps), so the length decides the winner.
    `scripts/longqa_full.sh`: every format unshaped (the parts that do not depend on the link), then doc_text +
    doc_kv at 6 / 4 / 2 Gbps; an optional loaded pass checks the replay's assumption that answers slow like
-   re-prefill. netem has not been checked above 2.5 Gbps, so `scripts/link_check.sh` runs first.
+   re-prefill. netem has not been checked above 2.5 Gbps, so `scripts/link_check.sh` runs first. analyze reports the
+   latency / F1 trade-off with 95% bootstrap intervals over documents (paired against doc_text, overall and per
+   length bucket), the confidence intervals the midterm report promised.
 2. **Controller on long documents** (Yash). A by-length profile (each time part a function of document tokens), a
    receiver-load factor (given or estimated from replies), link-change detection and re-probing, a
    bucket-balanced held-out split, the replay in `analyze --longqa`, and `scripts/longqa_controller.sh` for the

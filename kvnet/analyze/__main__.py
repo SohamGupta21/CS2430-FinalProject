@@ -16,6 +16,8 @@ e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) 
   --causal          causal test of Critic-template copying (causal.py, fig11); never put these files in --compute
   --longqa          long-document QA (longqa.py): by length bucket and link (fig10), the controller replayed on it, and
                     simulated under changing link and load (kvnet.dynsim, fig13); loaded rows get their own section
+  --longqa_extra    other long-document runs (HotpotQA, another model): per set, the length table and its replay, plus
+                    the replay with the --longqa set's profile (does a profile carry over?)
   --longqa_live     the controller live on long documents;  --longqa_dynamic: live under changing conditions (fig14)
 """
 
@@ -43,6 +45,8 @@ def main():
     p.add_argument("--sustain", default=None, help="iperf3 -P 8 -t 300 -i 10 -J output: does the multi-stream rate hold?")
     p.add_argument("--longqa", nargs="*", default=[], help="kvnet.agent --task longqa outputs (long-document workload)")
     p.add_argument("--f1_tol", type=float, default=0.05, help="longqa per-message choice: formats within this F1 of the best")
+    p.add_argument("--longqa_extra", nargs="*", default=[],
+                   help="more kvnet.agent --task longqa outputs: other datasets (--lq_subset) or models, one section each")
     p.add_argument("--longqa_live", nargs="*", default=[], help="scripts/longqa_controller.sh outputs (controller live, long documents)")
     p.add_argument("--longqa_dynamic", nargs="*", default=[],
                    help="scripts/longqa_dynamic.sh outputs (fixed + cost passes under one --schedule)")

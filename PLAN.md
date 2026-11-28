@@ -26,7 +26,7 @@ Answers so far: README "Headline results" and [`results/midterm/summary.md`](res
 | Latent-only keeps 4 "sink" tokens | Without the first tokens the model loses its attention anchor (StreamingLLM). |
 | Compute pass + bandwidth pass, composed | Compute doesn't depend on the link; measuring it once per format instead of per bandwidth cut GPU time ~5×. Spot check confirms ±2%. |
 | Controller replay: fit on even items, evaluate on odd | No in-sample numbers. |
-| Jev compared against random routing at the same fraction | Jev only gets credit if it beats chance. |
+| Jev compared against random routing of the same number of items (2,000 draws) | Jev only gets credit if it beats chance. |
 | Security | Receiver has no auth: binds loopback by default; on AWS the `kvnet` SG allows only intra-group traffic + SSH from the owner's IP. Frames are size-capped; decode validates dtype, shape and zstd frame size. |
 
 ## What changed from the proposal
@@ -35,7 +35,9 @@ Answers so far: README "Headline results" and [`results/midterm/summary.md`](res
   reasoning (~50 s), not the receiver re-reading it. Full KV beats text above ~10 Mbps.
 - **Text vs KV is written vs latent reasoning**, not one message in two encodings. Hence the
   KV-of-text format below.
-- **Jev is a hardness signal, not a fidelity signal** (equal AUC on text).
+- **Jev is a hardness signal, not a fidelity signal** (equal AUC on text). At the same number of routed items, random
+  routing is at least as fast in ≥96% of 2,000 draws and Jev is never significantly more accurate, so the controller
+  keeps the simple cost rule (the midterm report's open "final call").
 - For the midterm, the controller and evaluation ended up built by Soham (originally Yash's and Dhruv's tasks).
   After the midterm, Yash built the items below, including the ones assigned to Dhruv and Soham (PRs #9–#14).
 

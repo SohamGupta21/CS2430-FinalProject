@@ -50,10 +50,11 @@ from pathlib import Path
 
 import numpy as np
 
+from kvnet.constants import LONGQA_BUCKETS
+
 # a by-length profile's time parts (seconds). sender_gen apart from encode: formats that share one sender generation
 # (doc_text, doc_kv) then get identical sender_gen fits, so fit noise in it cannot tip the choice between them
 PARTS = ("sender_gen", "encode", "decode", "recv_prefill", "recv_answer")
-LONGQA_BUCKETS = ((1000, 2000), (2000, 4000), (4000, 8000), (8000, 16001))  # kvnet.longqa.BUCKETS (torch-free copy)
 
 
 def folds(items):

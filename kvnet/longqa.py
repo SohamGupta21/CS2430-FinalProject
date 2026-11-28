@@ -24,8 +24,10 @@ from collections import Counter
 import torch
 from huggingface_hub import hf_hub_download
 
+from kvnet.constants import LONGQA_BUCKETS
+
 SUBSET = "multifieldqa_en_e"
-BUCKETS = ((1000, 2000), (2000, 4000), (4000, 8000), (8000, 16001))  # document tokens, [lo, hi)
+BUCKETS = LONGQA_BUCKETS  # document tokens, [lo, hi)
 SYSTEM = "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
 NO_THINK = "<|im_start|>assistant\n<think>\n\n</think>\n\n"  # what Qwen3's template emits with enable_thinking=False
 READER = "You are a Reader agent. Read the document below; a Solver agent will answer the question from what you hand off."

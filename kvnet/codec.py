@@ -39,10 +39,9 @@ import torch
 import zstandard
 from transformers import DynamicCache
 
+from kvnet.constants import DROP, RANDOM_DROP
 from kvnet.transport import MAX_PAYLOAD
 
-DROP = ("kv_drop_critic", "kv_drop_planner", "kv_drop_prompts", "kv_drop_random", "kv_drop_randspan")
-RANDOM_DROP = ("kv_drop_random", "kv_drop_randspan")  # size-matched controls: positions depend on the seed
 DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr")
 TEXT, IDS = ("text", "notes"), ("chain_text", "doc_text")  # utf-8 strings; token ids the receiver re-prefills
 BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP, *DOC)

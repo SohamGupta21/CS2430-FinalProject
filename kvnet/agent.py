@@ -515,7 +515,7 @@ def parse_args(argv=None):
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")
     p.add_argument("--load_label", default=None, help="label only: what loads the receiver (e.g. prefill-loop for kvnet.gpu_load); rows get it as load")
     p.add_argument("--schedule", default=None,
-                   help="sender: n:bw_mbps:load,... changing link and receiver load by message (module doc; needs --rtt_ms)")
+                   help="sender: n:bw_mbps:load,... changing link and receiver load by message, e.g. 14:3000:prefill-loop (load: none or a stressor; module doc; needs --rtt_ms). kvnet.dynsim's simulated schedules use Gbps and load factors instead")
     p.add_argument("--netem", default="scripts/netem.sh", help="sender, --schedule: the script that shapes this host's link")
     p.add_argument("--allow_load_control", action="store_true",
                    help="receiver: accept --schedule's control frames (start/stop kvnet.gpu_load next to this receiver)")

@@ -109,7 +109,7 @@ def test_rope_rotate():
     rope = Qwen3RotaryEmbedding(cfg)
     x = torch.randn(1, 8, 6, cfg.head_dim)
     old, new = torch.tensor([3, 50, 51, 200, 400, 401]), torch.arange(6)
-    at = lambda pos: apply_rotary_pos_emb(x, x, *rope(x, pos[None]))[1]
+    at = lambda pos: apply_rotary_pos_emb(x, x, *rope(x, pos[None]))[1]  # noqa: E731
     assert torch.allclose(codec.rope_rotate(at(old), new - old, cfg.rope_theta), at(new), atol=1e-4)
 
 

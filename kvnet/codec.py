@@ -84,7 +84,11 @@ def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_l
     serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead."""
     name = _base(fmt)
     layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
-    kv = torch.stack([torch.stack(layer) for layer in layers]).cpu()  # (L, 2, B, H, T, D)
+    k0 = layers[0][0]
+    kv = torch.empty((len(layers), 2, *k0.shape), dtype=k0.dtype)  # (L, 2, B, H, T, D) on the host
+    for i, (k, v) in enumerate(layers):  # layer by layer: no stacked copy of the whole cache on the GPU first
+        kv[i, 0].copy_(k)
+        kv[i, 1].copy_(v)
     T = kv.shape[-2]
     if name == "kv_latent_only" and N_SINK + latent_steps < T:
         kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)

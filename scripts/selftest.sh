@@ -13,6 +13,7 @@ case $MODE in quick | all) ;; *) echo "usage: scripts/selftest.sh [quick|all]"; 
 UV=$(command -v uv || echo "$HOME/.local/bin/uv")  # the hosts' non-interactive ssh has no uv on PATH
 run() { echo "== $*"; "$UV" run python -m "$@"; }
 
+run kvnet.test_grading
 run kvnet.test_transport_codec
 run kvnet.test_controller
 run kvnet.test_dynsim

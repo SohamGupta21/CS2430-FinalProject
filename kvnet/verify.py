@@ -14,6 +14,7 @@ listed, not checked. scripts/analyze_final.sh runs it first.
 import argparse
 import json
 import math
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -30,15 +31,16 @@ EXPECT = {
               "controller_live_bw100.jsonl", "controller_live_bw1000.jsonl", "bench_load_a.jsonl", "stress_a.jsonl",
               "iperf_sustain_P8.json", "chain_a.jsonl", "spot_bw0.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
               "lqfull_bw*_prefill-loop.jsonl", "qwen3-1.7b_t4_longqa_final.json", "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl",
-              "lqctl_bw*_prefill-loop.jsonl", "lqdyn_fixed.jsonl", "lqdyn_cost.jsonl", "hotpot_bw0.jsonl", "hotpot_bw4000.jsonl", "lqfull4b_bw0.jsonl",
-              "lqfull4b_bw[1-9]*.jsonl", "lqfull06b_bw0.jsonl", "lqfull06b_bw6000.jsonl"],
+              "lqctl_bw*_prefill-loop.jsonl", "lqdyn_fixed.jsonl", "lqdyn_cost.jsonl", "lqdyn2_fixed.jsonl", "lqdyn2_cost.jsonl", "lqdrift_bw4000.jsonl",
+              "hotpot_bw0.jsonl", "hotpot_bw[1-9]*.jsonl", "lqfull4b_bw0.jsonl", "lqfull4b_bw[1-9]*.jsonl", "lqfull06b_bw0.jsonl",
+              "lqfull06b_bw[1-9]*.jsonl"],  # shaped links: the ones doc_links kept (session.sh)
         "b": ["bench_final_b.jsonl", "gsm8k_b.jsonl", "bench_load_b.jsonl", "stress_b.jsonl", "chain_b.jsonl", "lqfull_stress.jsonl",
               "lqctl_stress.jsonl"],
     },
     "l4": {
         "a": ["session_l4.log", "session_l4_manifest.jsonl", "linkcheck*_P*.json", "iperf_sustain_P8.json", "bench_final_a.jsonl",
               "bench_link_final.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl", "lqfull_bw*_prefill-loop.jsonl",
-              "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl"],
+              "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl", "lqdrift_bw4000.jsonl"],
         "b": ["bench_final_b.jsonl", "lqfull_stress.jsonl", "lqctl_stress.jsonl"],
     },
     "l40s": {
@@ -46,12 +48,18 @@ EXPECT = {
               "bench_link_final.jsonl", "gsm8k8b_a.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
               "lqfull_bw*_prefill-loop.jsonl", "lqfull8b_bw0.jsonl", "lqfull8b_bw[1-9]*.jsonl", "lqctl_bw0_none.jsonl",
               "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl", "gsm8k8b_s43_a.jsonl", "gsm8k8b_s44_a.jsonl",
-              "gsm8k_s43_a.jsonl", "gsm8k_s44_a.jsonl"],  # the 1.7B model's extra draws run here too (session.sh)
+              "gsm8k_s43_a.jsonl", "gsm8k_s44_a.jsonl", "lqdrift_bw8000.jsonl"],  # the 1.7B model's extra draws run here too (session.sh)
         "b": ["bench_final_b.jsonl", "gsm8k8b_b.jsonl", "lqfull_stress.jsonl", "lqctl_stress.jsonl", "gsm8k8b_s43_b.jsonl",
               "gsm8k8b_s44_b.jsonl", "gsm8k_s43_b.jsonl", "gsm8k_s44_b.jsonl"],
     },
 }
 TIMES = ("t_sender_gen", "t_encode", "t_xfer", "t_decode", "t_recv_gen", "t_e2e")  # every completed agent row has these
+# items each fixed-format run should finish (item 0, the warmup, not counted): fewer is a warning (oom rows, or a run cut
+# short whose formats all stopped at the same item, which the per-format check cannot see). First match wins.
+PLANNED = [("gsm8k8b*_[ab].jsonl", 50), ("gsm8k*_[ab].jsonl", 100), ("chain_[ab].jsonl", 50), ("hotpot_bw*.jsonl", 250),
+           ("lqdrift_bw*.jsonl", 19), ("lqfull*_bw*.jsonl", 148)]
+MODEL_OF = [("gsm8k8b", "Qwen/Qwen3-8B"), ("lqfull8b", "Qwen/Qwen3-8B"), ("lqfull4b", "Qwen/Qwen3-4B"),
+            ("lqfull06b", "Qwen/Qwen3-0.6B")]  # file name prefix -> model (everything else: Qwen/Qwen3-1.7B)
 
 
 def plan_of(d):
@@ -97,6 +105,15 @@ def check_jsonl(p, errors, warnings):
             if short:
                 warnings.append(f"{p}: formats missing items others finished: {short}")
         note += f"; {len(per)} formats x up to {max(map(len, per.values()), default=0)} items"
+        planned = next((n for g, n in PLANNED if p.match(g)), None)
+        if planned and per and not any(r.get("controller") for r in done) and min(map(len, per.values())) < planned:
+            warnings.append(f"{p}: {min(map(len, per.values()))} items for some format, {planned} planned")
+        seed = int(m.group(1)) if (m := re.search(r"_s(\d+)_[ab]\.jsonl$", p.name)) else 42  # the file name's draw
+        if p.name.startswith(("gsm8k", "chain")) and (bad := {r.get("seed", 42) for r in agent} - {seed}):
+            errors.append(f"{p}: rows with seed {sorted(bad)}, but the file name says {seed}")
+        model = next((mdl for pre, mdl in MODEL_OF if p.name.startswith(pre)), "Qwen/Qwen3-1.7B")
+        if p.name.startswith(("gsm8k", "chain", "lq", "hotpot", "spot", "controller")) and (bad := {r["model"] for r in agent} - {model}):
+            errors.append(f"{p}: rows from {sorted(bad)}, but the file name says {model}")
     return note
 
 
@@ -121,6 +138,13 @@ def check_dir(d, errors, warnings):
                 errors.append(f"{p}: does not parse ({e})")
         else:
             print(f"   {p.relative_to(d)}: {check_jsonl(p, errors, warnings)}")
+    man = Path(d) / "a" / f"session_{plan}_manifest.jsonl"
+    if man.exists():  # one commit per pair, committed: else rows of one pair may come from different code
+        starts, _ = records.scan(man)
+        if len(commits := {s.get("commit") for s in starts}) > 1:
+            errors.append(f"{man}: the session ran {len(commits)} commits ({', '.join(sorted(c[:8] for c in commits if c))})")
+        if any(s.get("uncommitted_changes") for s in starts):
+            warnings.append(f"{man}: a start ran with uncommitted changes to tracked files")
     done_file = Path(d) / "a" / f"session_{plan}.done"
     if done_file.exists():
         done = set(done_file.read_text().split())

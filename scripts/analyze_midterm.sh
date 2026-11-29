@@ -4,7 +4,8 @@
 # analysis changes: on these files the midterm's sections come out as committed, except where the analysis has since
 # been corrected: random routing in the Jev comparison draws as many items as Jev routes (not q of them), and the
 # long-document pilot's held-out half counts item 0 when alternating within a length bucket, as the agent's --parity
-# and `controller fit` always did (its replay and simulation numbers moved by a few percent).
+# and `controller fit` always did (its replay and simulation numbers moved by a few percent); and GSM8K answers are
+# graded by number (kvnet.grading: \boxed{26.00} is right for 26), which moves the KV formats' accuracy up 1-3 points.
 #   scripts/analyze_midterm.sh            env: OUT=results/midterm_check
 set -euo pipefail
 A=results/aws/a B=results/aws/b OUT=${OUT:-results/midterm_check}

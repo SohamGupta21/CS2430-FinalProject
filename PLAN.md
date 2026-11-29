@@ -48,7 +48,7 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
 Everything below is built and tested off AWS and waits on the final session, a fresh one in which every result of the
 final report is measured again (none comes from the midterm's files): [`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order)
-lists it in order (~62.5 h, one pair after another: T4, then an L4 and an L40S pair, the professor's advice to evaluate across machines and
+lists it in order (~64 h, one pair after another: T4, then an L4 and an L40S pair, the professor's advice to evaluate across machines and
 models; Qwen3-0.6B to 8B). Beyond the items below it covers: GSM8K on 200 new items (101-300) with
 every format and the causal controls in one pass; KV-of-text end to end (the midterm timed synthetic tokens);
 multi-passage QA (HotpotQA, the report's "pulling evidence from several sources") and a second model (Qwen3-4B) on

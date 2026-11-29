@@ -31,7 +31,7 @@ def run(model, args, items):
 
 
 def main():
-    args = agent.parse_args(["--role", "sender", "--fmt", *FMTS, "--max_new_tokens", "48", *sys.argv[1:]])
+    args = agent.parse_args(["--role", "sender", "--fmt", *FMTS, "--max_new_tokens", "48", "--judge_tokens", "48", *sys.argv[1:]])
     model = agent.load_model(args)
     items = list(islice(load_gsm8k(split="test"), 2))
     args.transport, args.stripes = "codec", 1

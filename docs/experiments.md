@@ -155,12 +155,14 @@ not every accuracy measurement. The Judger samples its GSM8K answers, so one pas
 GSM8K pass runs three times (seeds 42, 43, 44) and accuracy is averaged over the draws. Timing stays with seed 42, so
 the extra draws can run anywhere: 1.7B's run on the L40S pair next to 8B's (~2.7x a T4's memory bandwidth, which bounds
 decoding one question at a time; the analysis names each draw's GPU). Each step is resumable and prints its plan first.
-GSM8K uses test items 101-300, which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/`
+GSM8K uses test items 101-300, which no midterm analysis looked at. The GSM8K Judger's answers may run to 4,096 tokens (`kvnet.agent
+--judge_tokens`; LatentMAS's 2,048 left 2-10% of the midterm's answers unfinished, more for some formats); each sender
+agent keeps LatentMAS's 2,048. Results come back to `results/final_raw/{a,b}/`
 (T4) and `results/final_raw_<pair>/{a,b}/` (never `results/aws/`, which holds the committed midterm files).
 
-**One pair at a time, chained: ~62.5 h** (cost is not a constraint, ~$150). The account's GPU quota fits one
+**One pair at a time, chained: ~64 h** (cost is not a constraint, ~$150). The account's GPU quota fits one
 `*.xlarge` pair (section 1), so the pairs run one after another:
-T4 (~29.5 h), L4 (~5.5 h), L40S (~26 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
+T4 (~30 h), L4 (~5.5 h), L40S (~27 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
 (not ~21 h on the T4), both at once. And `scripts/run_pairs.sh` (laptop) chains the pairs: it brings each one up,
 starts its session, checks on it every 10 min, and when every step is done pulls, stops it and starts the next, so no
 hours go by between pairs. The L4 and L40S plans end with the controller on the T4 pair's document profile;
@@ -197,12 +199,23 @@ rebooting once if an update broke CUDA.
 
 ```bash
 export AWS_PROFILE=kvnet                                     # the project's account (section 1)
-scripts/aws.sh check                                         # login, quotas, launch permissions (dry runs)
-caffeinate -is scripts/run_pairs.sh                          # T4, L4, L40S, one after another (~62.5 h); PAIRS= to pick
+scripts/aws.sh check                                         # login, quota, launch permission, machine image (dry runs)
+SMOKE=1 caffeinate -is scripts/run_pairs.sh                  # first: the smoke run, T4 then L40S (~2.5 h with setup)
+uv run python -m kvnet.smoke results/smoke_raw*              # READY, or what to fix (then smoke again)
+caffeinate -is scripts/run_pairs.sh                          # the real run: T4, L4, L40S, one after another (~64 h)
 PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'   # any time: the running pair's steps and log
 uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
 scripts/analyze_final.sh
 ```
+
+**The smoke run first.** `SMOKE=1` runs each pair's smoke plan (`scripts/session.sh plan smoke_t4`, `smoke_l40s`;
+`smoke_l4` with `PAIRS="t4 l4 l40s"`): the real plan on a few GSM8K items, three or four documents and fewer links,
+through the same scripts, file names, health gates and handoffs. What only real hardware shows turns up in about an
+hour per pair instead of hours into the real run: netem at multi-Gbps settings, first-boot driver updates, disk space,
+8B in bfloat16, two 1.7B passes on one L40S, the health gates on real numbers. `kvnet.smoke` lists each step's
+duration and outcome, the gates' warnings, accuracy, F1, out-of-memory messages and delivered links per file, and says
+READY or what to fix. The smoke results stay in `results/smoke_raw*/`; on the hosts, the real run's `fresh` moves them
+aside, and the smoke-fit profiles are moved out of `profiles/` so they never reach the real run.
 
 By hand instead, per pair (`p` = t4, l4, l40s; TYPE g4dn.xlarge, g6.xlarge, g6e.xlarge): `PAIR=p TYPE=... scripts/aws.sh up`,
 then `sync`, `fresh` and, for l4 and l40s, `profiles` (each with `PAIR=p`); `PAIR=p scripts/aws.sh ssh a 'cd kvnet &&
@@ -252,7 +265,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimates, one for re-prefill and one for the answer (`kvnet.controller.OnlineLoad`), absorb the faster GPU, and every 20 messages without a re-prefill it tries one if it is predicted within 25%; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 22 | pull; stop | `PAIR=l4 scripts/aws.sh pull`, `PAIR=l4 scripts/aws.sh stop` | 10 |
 
-**The L40S pair (third)** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~26 h)
+**The L40S pair (third)** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~27 h)
 
 | # | what | command | ~min |
 |---|---|---|---|

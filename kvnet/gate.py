@@ -23,6 +23,7 @@ OOM_MAX, OOM_MAX_LOADED = 0.15, 0.40  # share of messages the receiver could not
 ITEMS_MIN = 0.95  # every format finished at least this share of the items the most complete format finished
 GOODPUT_FATAL, GOODPUT_WARN = 0.5, 0.7  # a shaped link's median cache transfer rate against its setting
 DRIFT_RANGE, SAME_ANSWERS_MIN = (0.75, 1.33), 0.8  # drift check: median e2e ratio; share of identical answers
+MIN_N = 10  # accuracy, F1 and out-of-memory shares are judged from this many messages up (the smoke run has a few)
 
 
 def agent_rows(path):
@@ -30,6 +31,8 @@ def agent_rows(path):
 
 
 def oom_check(path, rows, problems):
+    if len(rows) < MIN_N:
+        return
     loaded = any(r.get("load") for r in rows)
     share = st.mean(bool(r.get("oom")) for r in rows) if rows else 0.0
     limit = OOM_MAX_LOADED if loaded else OOM_MAX
@@ -57,13 +60,13 @@ def check_gsm8k(path, problems, warnings):
     items_check(path, rows, problems)
     done = [r for r in rows if not r.get("oom")]
     if any(r.get("controller") for r in done):
-        acc = st.mean(r["correct"] for r in done)
-        if acc < CONTROLLER_FLOOR:
+        acc = st.mean(r["correct"] for r in done) if done else 0.0
+        if len(done) >= MIN_N and acc < CONTROLLER_FLOOR:
             problems.append(f"{path}: the live controller's answers are {acc:.0%} correct (floor {CONTROLLER_FLOOR:.0%})")
         return
     for f, floor in GSM8K_FLOOR.items():
         rs = [r for r in done if r["fmt"] == f]
-        if rs and (acc := st.mean(r["correct"] for r in rs)) < floor:
+        if len(rs) >= MIN_N and (acc := st.mean(r["correct"] for r in rs)) < floor:
             problems.append(f"{path}: {f} is {acc:.0%} correct (floor {floor:.0%}): a broken model, prompt or grader?")
 
 
@@ -76,7 +79,8 @@ def check_docs(path, problems, warnings):
     items_check(path, rows, problems)
     done = [r for r in rows if not r.get("oom")]
     f = "doc_text" if any(r["fmt"] == "doc_text" for r in done) else next((r["fmt"] for r in done), None)
-    if f and (f1 := st.mean(r["f1"] for r in done if r["fmt"] == f)) < F1_FLOOR:
+    fs = [r["f1"] for r in done if r["fmt"] == f]
+    if len(fs) >= MIN_N and (f1 := st.mean(fs)) < F1_FLOOR:
         problems.append(f"{path}: {f}'s mean F1 is {f1:.2f} (floor {F1_FLOOR}): a broken model, prompt or scorer?")
     for bw in sorted({r["bw_mbps"] for r in done if r.get("bw_mbps")}):  # shaped links (dynamic runs: one per segment)
         got = [r["payload_bytes"] * 8 / r["t_xfer"] / 1e6 for r in done

@@ -9,7 +9,7 @@ header lists its arguments, environment variables and outputs. How the experimen
 
 | script | where | what |
 |---|---|---|
-| `run_pairs.sh` | laptop | the session's machine pairs one after another, unattended: up, sync, fresh, the T4 profiles, start, wait, pull, stop, next (resumable: `results/run_pairs.state`) |
+| `run_pairs.sh` | laptop | the session's machine pairs one after another, unattended: up, sync, readiness, fresh, the T4 profiles, start, wait, pull, stop, next (resumable: `results/run_pairs.state`); `SMOKE=1`: the smoke run first (`kvnet.smoke` reads it) |
 | `session.sh` | host a | one pair's plan (`t4`, `l4`, `l40s`), run detached so the laptop can be off: `start`, `status`, `stop`, `plan`; retries a failed step (after host b comes back, if it went away) |
 | `aws.sh` | laptop | `up` / `use` / `sync` / `fresh` / `ssh a\|b` / `pull` / `profiles` / `check` / `stop` / `down` for a pair of GPU machines: the T4 pair (`PAIR=t4`, the default) or another (`PAIR=l4 TYPE=g6.xlarge`, `PAIR=l40s TYPE=g6e.xlarge`); each command acts on `PAIR` (else the active pair) |
 | `analyze_final.sh` | laptop | every table and figure of the final report, from the final session alone (`results/final_raw*/`), after `kvnet.verify` |

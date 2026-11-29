@@ -15,13 +15,13 @@ from methods.latent_mas import LatentMASMethod
 
 
 def main():
-    args = agent.parse_args(["--role", "sender", "--fmt", "kv_full", "--max_new_tokens", "256", *sys.argv[1:]])
+    args = agent.parse_args(["--role", "sender", "--fmt", "kv_full", "--max_new_tokens", "256", "--judge_tokens", "256", *sys.argv[1:]])
     model = agent.load_model(args)
     items = list(islice(load_gsm8k(split="test"), 2))
 
     # upstream reference, in-process
     args.device2, args.latent_only, args.sequential_info_only, args.method = args.device, False, False, "latent_mas"
-    upstream = LatentMASMethod(model, latent_steps=args.latent_steps, judger_max_new_tokens=args.max_new_tokens,
+    upstream = LatentMASMethod(model, latent_steps=args.latent_steps, judger_max_new_tokens=args.judge_tokens,
                                temperature=args.temperature, top_p=args.top_p, generate_bs=1, args=args)  # fmt: skip
     ref = []
     for item in items:

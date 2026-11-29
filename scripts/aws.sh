@@ -162,9 +162,9 @@ profiles)
   if [[ -f $T4H ]] && push_key a "$T4H" 2>/dev/null \
     && rsync -az -e "$SSH -o ConnectTimeout=15" "ubuntu@$(host a "$T4H"):kvnet/results/qwen3-*_final.json" profiles/; then
     echo "fetched the T4 pair's fitted profiles into profiles/"
-  elif ls results/final_raw/a/qwen3-*_t4_*final.json >/dev/null 2>&1; then
-    cp results/final_raw/a/qwen3-*_t4_*final.json profiles/
-    echo "the T4 pair's host a did not answer (stopped?): took its profiles from the pulled results/final_raw/a/"
+  elif ls "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*final.json >/dev/null 2>&1; then  # run_pairs.sh SMOKE=1: smoke_raw
+    cp "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*final.json profiles/
+    echo "the T4 pair's host a did not answer (stopped?): took its profiles from the pulled ${T4_RESULTS:-results/final_raw}/a/"
   else
     echo "could not fetch from the T4 pair's host a (stopped, or nothing fit yet): using profiles/ as it is"
   fi

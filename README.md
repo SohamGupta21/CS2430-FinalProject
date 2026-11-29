@@ -115,6 +115,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `dynsim.py` | the controller under changing link and receiver load, simulated on measured long-document hand-offs |
 | `verify.py`, `records.py` | check pulled results before analysis; JSONL reading and appending that survive a run killed mid-write |
 | `gate.py` | health gates on each step's results during the run (accuracy and F1 floors, out of memory, delivered link, drift): a major problem stops the session |
+| `prefetch.py`, `smoke.py` | every download and the free disk checked at a session's start; the smoke run's report (READY or what to fix) |
 | `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, draws, long documents) |
 | `tests/` | self-checks; `scripts/selftest.sh` runs them all |
 

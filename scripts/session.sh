@@ -51,7 +51,7 @@ gsm8k|STEPS=gsm8k POLL=120 scripts/measure.sh
 spot|FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 fit_gsm8k|fit_gsm8k
 controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec STEPS=controller scripts/measure.sh
-stress|STEPS="stress sustain" scripts/measure.sh
+stress|STEPS=stress scripts/measure.sh
 kvtext|STEPS=kvtext POLL=120 scripts/measure.sh
 docs|links=\$(doc_links "$T4_LINKS" 4000) && LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
 fit_docs|fit_docs
@@ -62,6 +62,7 @@ docs_dynamic2|TAG=lqdyn2 PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh "$DYN2"
 hotpot|links=\$(doc_links 4000) && SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "\$links"
 docs_4b|links=\$(doc_links "4000 2000 1000") && MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "\$links"
 docs_06b|links=\$(doc_links 6000) && MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "\$links"
+sustain|STEPS=sustain scripts/measure.sh
 EOF
 }
 plan_l4() {
@@ -69,11 +70,11 @@ plan_l4() {
 prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
-sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
 docs|links=\$(doc_links "$L4_LINKS" 4000) && LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
 drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
+sustain|STEPS=sustain scripts/measure.sh
 EOF
 }
 plan_l40s() {
@@ -81,7 +82,6 @@ plan_l40s() {
 prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
 links|scripts/link_check.sh "16000:2 8000:2 4000:2"
-sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
 gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
 docs|links=\$(doc_links "$L40S_LINKS" 8000) && LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$links"
@@ -91,6 +91,7 @@ gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="10
 gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/measure.sh
 drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000" && gate a drift results/lqdrift_bw8000.jsonl results/lqfull_bw8000.jsonl
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
+sustain|STEPS=sustain scripts/measure.sh
 EOF
 }
 
@@ -102,15 +103,16 @@ plan_smoke_t4() {
   cat <<EOF
 prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+bw|aside bw.jsonl && scripts/bw_pass.sh "2" "1000 0"
 links|scripts/link_check.sh "6000:2 4000:2 0:50" && UNTUNED=1 scripts/link_check.sh "0:50"
 gsm8k|STEPS=gsm8k ITEMS="101 103" POLL=30 scripts/measure.sh
 spot|FIRST=101 scripts/spot_check.sh 2 "1000" "text kv_full"
 fit_gsm8k|fit_gsm8k
 controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec scripts/controller_check.sh 1 "100" && gate a gsm8k results/controller_live_bw100.jsonl
-docs|links=\$(doc_links "6000 4000" 4000) && N=4 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs|links=\$(doc_links "6000 4000" 4000) && N=8 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
 fit_docs|fit_docs
 drift|TAG=lqdrift N=3 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
-docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "4000"
+docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 8 "4000"
 docs_dynamic|PROFILE=$DOC_PROFILE N=8 scripts/longqa_dynamic.sh "2:0:none,2:2000:prefill-loop"
 docs_4b|links=\$(doc_links 4000) && MODEL=Qwen/Qwen3-4B TAG=lqfull4b N=3 STEPS="all links" scripts/longqa_full.sh "\$links"
 EOF
@@ -120,8 +122,8 @@ plan_smoke_l4() {
 prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2"
-docs|links=\$(doc_links "8000 4000" 4000) && N=4 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
-docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "4000"
+docs|links=\$(doc_links "8000 4000" 4000) && N=8 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 8 "4000"
 EOF
 }
 plan_smoke_l40s() {
@@ -131,9 +133,9 @@ selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
 links|scripts/link_check.sh "16000:2 8000:2"
 gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 105" POLL=30 scripts/measure.sh
 gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k ITEMS="101 103" POLL=30 scripts/measure.sh
-docs|links=\$(doc_links "16000 8000" 8000) && N=4 LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs|links=\$(doc_links "16000 8000" 8000) && N=8 LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$links"
 docs_8b|links=\$(doc_links 8000) && MODEL=Qwen/Qwen3-8B TAG=lqfull8b N=3 STEPS="all links" scripts/longqa_full.sh "\$links"
-docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "8000"
+docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 8 "8000"
 EOF
 }
 

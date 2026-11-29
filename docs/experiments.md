@@ -31,10 +31,16 @@ The machines live in Soham's AWS account (course credits). Each teammate gets th
 nobody shares keys.
 
 - **Soham (once per teammate):** add them as a GitHub collaborator; create an IAM user with the
-  `kvnet-gpu-only` inline policy (copy it from user `yash`); send the access key privately. The policy allows
+  managed policy `kvnet-gpu-only` attached (plus `kvnet-coordinator-launch` if they launch the coordinator);
+  send the access key privately. `kvnet-gpu-only` allows
   only: describe/quotas/budget reads; launch `g4dn.xlarge`, `g6.xlarge` or `g6e.xlarge` tagged `Project=kvnet`; start/stop/terminate
   `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group;
-  reading the Jev key from SSM (`/kvnet/jev_key`).
+  reading the Jev key from SSM (`/kvnet/jev_key`). `kvnet-coordinator-launch` adds: launch a `t3.micro`
+  tagged `Project=kvnet` and pass it the `kvnet-coordinator` role.
+- **Always-on coordinator (optional):** IAM role + instance profile `kvnet-coordinator` (EC2 trust) carries the same
+  `kvnet-gpu-only` policy, so a `t3.micro` launched with `--iam-instance-profile Name=kvnet-coordinator`,
+  `--security-group-ids <kvnet SG>` and tag `Project=kvnet` can run `scripts/run_pairs.sh` without a laptop. It gets
+  AWS credentials from the role (no keys on the box); Instance Connect and the SG's intra-group rule cover SSH to the pairs.
   Revoke anytime: IAM → Users → delete their access key. A $50/month budget alert emails Soham.
 - **Teammate:**
 

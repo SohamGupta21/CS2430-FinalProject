@@ -7,6 +7,7 @@
 # TRANSPORT=codec (default here, as in every midterm pass; the agent's own default is fast) or fast.
 # MODEL=Qwen/Qwen3-1.7B (receiver and sender alike); DTYPE (empty: the agents' fp16 on CUDA; bfloat16 if a model overflows).
 # SEED=42: the sender's generation and the Judger's sampling (sent with each message); another seed = another draw.
+# PORT=5600: the local receiver's port; passes running at the same time on one host need different ports.
 # Resumable: rerun the same command after a crash. Full sender output: <out>.sender.log (the terminal shows item lines).
 set -euo pipefail
 OUT=$1 N=$2; shift 2
@@ -14,9 +15,11 @@ UV=~/.local/bin/uv
 WARM=""
 if [[ ${FIRST:-0} -gt 0 ]]; then WARM=--warmup; fi
 cd ~/kvnet && mkdir -p results
-MODEL=${MODEL:-Qwen/Qwen3-1.7B} DT=${DTYPE:+--dtype $DTYPE}
-$UV run python -m kvnet.agent --role receiver --port 5600 --model_name "$MODEL" $DT >> results/compute_receiver.log 2>&1 &
+MODEL=${MODEL:-Qwen/Qwen3-1.7B} DT=${DTYPE:+--dtype $DTYPE} PORT=${PORT:-5600}
+RLOG=results/compute_receiver.log
+if [[ $PORT != 5600 ]]; then RLOG=results/compute_receiver_$PORT.log; fi
+$UV run python -m kvnet.agent --role receiver --port "$PORT" --model_name "$MODEL" $DT >> "$RLOG" 2>&1 &
 trap 'kill $!' EXIT
 for f in "$@"; do
-  $UV run python -m kvnet.agent --role sender --port 5600 --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --seed "${SEED:-42}" --out "$OUT" 2>&1 | tee -a "${OUT%.jsonl}.sender.log" | { grep --line-buffered "^item" || true; }
+  $UV run python -m kvnet.agent --role sender --port "$PORT" --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --seed "${SEED:-42}" --out "$OUT" 2>&1 | tee -a "${OUT%.jsonl}.sender.log" | { grep --line-buffered "^item" || true; }
 done

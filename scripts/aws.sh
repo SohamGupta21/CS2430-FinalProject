@@ -20,8 +20,9 @@
 # Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
 # the T4 pair, PAIR=t4 or unset, is kvnet-a/b). Every command acts on PAIR if it is set (each pair keeps its own
 # .aws_hosts.<pair>), else on the active pair: with two pairs up, set PAIR on every command. PAIR=all stop|down acts on
-# every kvnet machine. Quotas are per account in vCPUs, any mix of g4dn/g6/g6e: 8 on demand and, separately, 8 spot,
-# so one xlarge pair on demand and one SPOT=1 pair run at once (docs/experiments.md, section 4).
+# every kvnet machine. Quotas are per account in vCPUs, any mix of g4dn/g6/g6e: 8 on demand (one xlarge pair at a time:
+# scripts/run_pairs.sh runs the pairs in order) and, separately, 8 spot (a SPOT=1 pair could run alongside, but the
+# teammate IAM policy does not allow spot launches; docs/experiments.md, sections 1 and 4).
 # SPOT=1: persistent spot requests that stop (not terminate) the machines when AWS reclaims them, so their disks and
 # results stay; AWS starts them again when it has capacity and the session on host a resumes (scripts/session.sh).
 # Security group "kvnet": ssh from the IPs that ran `up` + all traffic between members.
@@ -184,6 +185,9 @@ profiles)
   if [[ -f $T4H ]] && push_key a "$T4H" 2>/dev/null \
     && rsync -az -e "$SSH -o ConnectTimeout=15" "ubuntu@$(host a "$T4H"):kvnet/results/qwen3-*_final.json" profiles/; then
     echo "fetched the T4 pair's fitted profiles into profiles/"
+  elif ls results/final_raw/a/qwen3-*_t4_*final.json >/dev/null 2>&1; then
+    cp results/final_raw/a/qwen3-*_t4_*final.json profiles/
+    echo "the T4 pair's host a did not answer (stopped?): took its profiles from the pulled results/final_raw/a/"
   else
     echo "could not fetch from the T4 pair's host a (stopped, or nothing fit yet): using profiles/ as it is"
   fi
@@ -216,7 +220,10 @@ check)
     --spot-instance-request-ids sir-00000000 2>&1)")"
   echo "(dry runs check the IAM policy only, not the quota or whether AWS has machines free)"
   ;;
-stop) aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text ;;
+stop)  # and wait until they are stopped: the next pair's up needs their quota back
+  aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text
+  aws ec2 wait instance-stopped --instance-ids $(ids)
+  ;;
 down)
   gone=$(ids)
   [[ -n $gone ]] || { echo "no machines to terminate"; exit 0; }

@@ -10,6 +10,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 | script | what |
 |---|---|
 | `selftest.sh` | every self-check: quick by default (~1 min, CPU), `all` adds both agents end to end (~4 min) |
+| `run_pairs.sh` | laptop: the final session's pairs one after another, unattended: up, sync, fresh, the T4 profiles, start, wait, pull, stop, next (resumable: `results/run_pairs.state`) |
 | `session.sh` | the final session for one machine pair (`t4`, `l4`, `l40s`), run on host a so the laptop can be off: `start`, `status`, `stop`, `plan`; retries a step after host b went away, and on a spot machine starts again by itself after a restart |
 | `analyze_final.sh` | every table and figure of the final report, from the final session alone (`results/final_raw/`) |
 | `analyze_midterm.sh` | the midterm's tables and figures from the committed results (also the regression check for analysis changes) |

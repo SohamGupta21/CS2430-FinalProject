@@ -15,8 +15,8 @@ Contents: [access](#1-access-and-machines) · [experiments](#2-the-experiments) 
 
 Needs an AWS account with GPU quota in us-east-1: **"Running On-Demand G and VT instances"** (new accounts start
 at 0; request it in Service Quotas, it can take days). The project's account has 8 vCPUs of it and, separately, 8 of
-**"All G and VT Spot Instance Requests"**: one pair of `*.xlarge` machines each (any of g4dn, g6, g6e), so two pairs run
-at once, one on demand and one as spot (section 4). A T4 pair costs ~$1.05/hr; stopped machines ~$0.02/hr (disks). The
+**"All G and VT Spot Instance Requests"**: one pair of `*.xlarge` machines each (any of g4dn, g6, g6e). The teammate
+policy does not allow spot launches, so the final runs use one on-demand pair at a time (section 4). A T4 pair costs ~$1.05/hr; stopped machines ~$0.02/hr (disks). The
 midterm cost ~$10 in total. `scripts/aws.sh check` shows your login, both quotas, and whether the IAM policy lets you
 launch a type on demand and as spot and cancel a spot request (dry runs: it launches nothing).
 
@@ -155,65 +155,38 @@ decoding one question at a time; the analysis names each draw's GPU). Each step 
 GSM8K uses test items 101-300, which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/`
 (T4) and `results/final_raw_<pair>/{a,b}/` (never `results/aws/`, which holds the committed midterm files).
 
-**Two pairs at once: ~34 h, instead of ~64 h one pair after another** (machine time ~64 h either way; cost is not a
-constraint, ~$150 at on-demand prices, less with spot). The quotas fit one `*.xlarge` pair on demand and one as spot
-(section 1). On demand: the T4 pair (~28 h), then the L4 pair (~5.5 h). As spot, at the same time: the L40S pair
-(~30 h). The T4 pair is on demand because everything else is compared with it; the L40S plan has slack to absorb a
-reclaim. A spot pair (`SPOT=1`) can be reclaimed by AWS with two minutes' notice: that stops its machines (disks and
-results stay), AWS starts them again when it has capacity, and the session carries on by itself (a boot hook on host
-a; a step that failed because b went away waits for b and runs again). If `scripts/aws.sh check` says spot launches are
-denied, or AWS has no spot capacity, run the L40S pair on demand after the L4 pair (~64 h in all). The L4 and L40S plans
-end with the controller on the T4 pair's document profile; that step waits until `aws.sh profiles` brings it.
-An increase of the on-demand quota to 56 vCPUs is requested (case 179591409900353); until it is approved, at most
-one pair runs on demand (stop it before launching the next) and one as spot.
+**One pair at a time, chained: ~61 h** (cost is not a constraint, ~$150). The account's on-demand quota fits one
+`*.xlarge` pair (section 1), and the teammate policy does not allow spot launches, so the pairs run one after another:
+T4 (~28 h), L4 (~5.5 h), L40S (~26 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
+(not ~21 h on the T4), both at once. And `scripts/run_pairs.sh` (laptop) chains the pairs: it brings each one up,
+starts its session, checks on it every 10 min, and when every step is done pulls, stops it and starts the next, so no
+hours go by between pairs. The L4 and L40S plans end with the controller on the T4 pair's document profile;
+`run_pairs.sh` hands it on (`aws.sh profiles`, from the pulled T4 results). An increase of the on-demand quota to 56
+vCPUs is requested (case 179591409900353): if it comes through, the L40S pair can run next to the T4 pair (launched as
+`PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up` while the T4 pair runs, then `aws.sh profiles` once the T4 session has
+done fit_docs: ~34 h in all); `SPOT=1` does the same as spot, if the policy ever allows it.
 
 **How to run it: one session per machine pair, run by host a.** `scripts/session.sh` holds the steps in the tables
 below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS
-permissions). Once started, the laptop can sleep or shut down; it only starts each pair's session, checks on it, hands
-the T4 profile on, pulls the results and stops the pair. With two pairs up, give every `aws.sh` command its `PAIR`
-(each pair keeps its own hosts file):
+permissions). `scripts/run_pairs.sh` runs the pairs in order from the laptop; keep the laptop awake and online
+(`caffeinate -is`, on power). If it sleeps or goes offline, the sessions carry on on the hosts: run it again and it
+picks up where it was (`results/run_pairs.state`). It stops with a notification if a session stops before its end
+(a failed step), leaving that pair running so its logs can be read: fix it, then run it again.
 
 ```bash
-export AWS_PROFILE=kvnet                                                  # the project's account (section 1)
-scripts/aws.sh check                                                      # login, quotas, launch permissions (dry runs)
-# on demand: the T4 pair
-PAIR=t4 scripts/aws.sh up && PAIR=t4 scripts/aws.sh sync && PAIR=t4 scripts/aws.sh fresh
-PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'        # ~28 h, unattended
-# at the same time, as spot: the L40S pair
-SPOT=1 PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up && PAIR=l40s scripts/aws.sh sync && PAIR=l40s scripts/aws.sh fresh
-PAIR=l40s scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l40s'    # ~30 h; its last step waits for the T4 profile
-# any time, either pair: steps done, the current one, the log
-PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'
-# once the T4 status lists fit_docs (~19.5 h in): its document profile, to the L40S pair
-PAIR=l40s scripts/aws.sh profiles
-# T4 session done: pull it, stop it, and start the L4 pair on the on-demand quota it frees
-PAIR=t4 scripts/aws.sh pull && PAIR=t4 scripts/aws.sh stop
-PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up && PAIR=l4 scripts/aws.sh sync && PAIR=l4 scripts/aws.sh fresh && PAIR=l4 scripts/aws.sh profiles
-PAIR=l4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start l4'        # ~5.5 h
-PAIR=l4 scripts/aws.sh pull && PAIR=l4 scripts/aws.sh stop
-PAIR=l40s scripts/aws.sh pull && PAIR=l40s scripts/aws.sh stop                # once its status says every step is done
+export AWS_PROFILE=kvnet                                     # the project's account (section 1)
+scripts/aws.sh check                                         # login, quotas, launch permissions (dry runs)
+caffeinate -is scripts/run_pairs.sh                          # T4, L4, L40S, one after another (~61 h); PAIRS= to pick
+PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'   # any time: the running pair's steps and log
 uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
 scripts/analyze_final.sh
 ```
 
-After AWS reclaims and restarts a spot pair, its machines have new public addresses: `PAIR=l40s scripts/aws.sh up`
-finds them again (it starts the existing machines, never new ones). Stopping a spot pair yourself keeps its request
-(disabled) until `PAIR=l40s scripts/aws.sh down`, which cancels it before terminating the machines; to keep a spot
-session from starting again after a restart, `session.sh stop` it first.
+By hand instead, per pair (`p` = t4, l4, l40s; TYPE g4dn.xlarge, g6.xlarge, g6e.xlarge): `PAIR=p TYPE=... scripts/aws.sh up`,
+then `sync`, `fresh` and, for l4 and l40s, `profiles` (each with `PAIR=p`); `PAIR=p scripts/aws.sh ssh a 'cd kvnet &&
+scripts/session.sh start p'`; when its status says every step is done, `PAIR=p scripts/aws.sh pull` and `stop`.
 
-A step that fails stops the session (the log says which); fix it and `start` again: finished steps are skipped and the
-failed one resumes (the steps whose outputs only append, `bw` and `bench*`, move a failed try's files aside as
-`<file>.partial-<time>` and start over; so does a loaded pass whose stressor died: its rows ran partly unloaded).
-Fixing code means `scripts/aws.sh sync` from the laptop, then `start`; sync leaves the hosts' results, set-aside
-sessions and fitted profiles alone, and a start restores a fitted profile from `results/` if it is missing. What to look at when something goes wrong: `results/session_<plan>.log` (every step's output),
-each script's own log next to its results (`*.sender.log` for the GSM8K pass, `spot_bw*.log`, `bw_pass.log`,
-`*_receiver.log`, `bench*_final*.log`, `lqfull.log` ...), and `results/session_<plan>_manifest.jsonl` (the commit,
-instance type, GPU, driver and library versions of every start). A run killed mid-write leaves at most a half-written
-last row: readers skip it with a warning and the resumed run starts on a fresh line. `scripts/session.sh plan t4` lists the steps without running anything. The tables say what each
-step does; the commands in them also work by hand from the laptop (then it must stay awake and online for the
-synchronous ones).
-
-**The T4 pair, on demand: transport and GSM8K**
+**The T4 pair (first): transport and GSM8K**
 
 | # | what | command | ~min |
 |---|---|---|---|
@@ -243,7 +216,7 @@ synchronous ones).
 | 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
 | 16 | pull; stop the T4 pair (the L4 pair takes its on-demand quota) | `PAIR=t4 scripts/aws.sh pull`, `PAIR=t4 scripts/aws.sh stop` | 10 |
 
-**The L4 pair, on demand after the T4 pair** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5.5 h)
+**The L4 pair (second)** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5.5 h)
 
 | # | what | command | ~min |
 |---|---|---|---|
@@ -254,18 +227,18 @@ synchronous ones).
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 22 | pull; stop | `PAIR=l4 scripts/aws.sh pull`, `PAIR=l4 scripts/aws.sh stop` | 10 |
 
-**The L40S pair, as spot alongside the T4 pair** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~30 h)
+**The L40S pair (third)** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~26 h)
 
 | # | what | command | ~min |
 |---|---|---|---|
-| 23 | L40S pair up (spot), synced, empty results; self-checks, including on Qwen3-8B | `SPOT=1 PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up`, then `sync` and `fresh` (each with `PAIR=l40s`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
+| 23 | L40S pair up, synced, empty results, the T4 profiles; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l40s`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
 | 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
 | 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
 | 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` (if 8B's answers look broken in fp16, rerun with `DTYPE=bfloat16`) | 240 |
 | 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "16000 8000 4000"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"` | 320 |
 | 28b | the 8B GSM8K pass twice more, seeds 43 and 44 | `SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh`, then `SEED=44 ...` | 480 |
-| 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44: every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED=43 STEPS=gsm8k scripts/midterm_pass.sh`, then `SEED=44 ...` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~600 (est.; 1250 on the T4) |
-| 28 | the controller live with the **T4** profile (last: it waits until `PAIR=l40s scripts/aws.sh profiles` has brought it) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
+| 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44, both at once (two passes per GPU, each on its own receiver port; accuracy only, so their timing is not used): every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED="43 44" STEPS=gsm8k scripts/midterm_pass.sh` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~360 (est.; 1250 on the T4, one after the other) |
+| 28 | the controller live with the **T4** profile (last; it waits for the profile if step 23's `profiles` had none to bring) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
 | 29 | pull; stop; analyze everything | `PAIR=l40s scripts/aws.sh pull`, `PAIR=l40s scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
 `midterm_pass.sh` waits for its detached jobs; stopping it (Ctrl-C, or `session.sh stop`) leaves them running on the

@@ -11,7 +11,7 @@ import statistics as st
 import numpy as np
 
 from kvnet.analyze.causal import CRITIC
-from kvnet.analyze.common import STYLE, cut_off, section, short
+from kvnet.analyze.common import STYLE, cut_off, gpu_short, section, short
 from kvnet.constants import DROP
 from kvnet.controller import choose_cost
 
@@ -88,7 +88,12 @@ def seeds_section(md, recs, by=None, prof=None, link=None, bws=(), rtt=2.0, acc_
             continue
         per_model[model] = d
         seeds = ", ".join(map(str, d.seeds))
-        md.append(f"\n### {short(model)}: {len(d.seeds)} draws (seeds {seeds}), {len(d.items)} questions\n\n"
+        gpus = {s: sorted({gpu_short(r.get("gpu")) for r in by_seed[s].values()}) for s in d.seeds}
+        on = ""  # where the draws ran, when not all on one GPU (session.sh runs 1.7B's extra seeds on the L40S pair)
+        if len({g for gs in gpus.values() for g in gs}) > 1:
+            on = (" (GPU by draw: " + ", ".join(f"{s} {'+'.join(gpus[s])}" for s in d.seeds)
+                  + "; the same fp16 weights, so draws differ by sampling and the GPUs' rounding)")
+        md.append(f"\n### {short(model)}: {len(d.seeds)} draws (seeds {seeds}), {len(d.items)} questions{on}\n\n"
                   "| format | accuracy (95% CI) | per draw | questions whose grade changes between draws | boxed | "
                   "Critic template | at the token cap |\n|---|---|---|---|---|---|---|")  # fmt: skip
         spread = {}

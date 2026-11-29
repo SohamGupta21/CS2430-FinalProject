@@ -31,9 +31,9 @@ EXPECT = {
               "iperf_sustain_P8.json", "chain_a.jsonl", "spot_bw0.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
               "lqfull_bw*_prefill-loop.jsonl", "qwen3-1.7b_t4_longqa_final.json", "lqctl_bw0_none.jsonl", "lqctl_bw[1-9]*_none.jsonl",
               "lqctl_bw*_prefill-loop.jsonl", "lqdyn_fixed.jsonl", "lqdyn_cost.jsonl", "hotpot_bw0.jsonl", "hotpot_bw4000.jsonl", "lqfull4b_bw0.jsonl",
-              "lqfull4b_bw[1-9]*.jsonl", "lqfull06b_bw0.jsonl", "lqfull06b_bw6000.jsonl", "gsm8k_s43_a.jsonl", "gsm8k_s44_a.jsonl"],
+              "lqfull4b_bw[1-9]*.jsonl", "lqfull06b_bw0.jsonl", "lqfull06b_bw6000.jsonl"],
         "b": ["bench_final_b.jsonl", "gsm8k_b.jsonl", "bench_load_b.jsonl", "stress_b.jsonl", "chain_b.jsonl", "lqfull_stress.jsonl",
-              "lqctl_stress.jsonl", "gsm8k_s43_b.jsonl", "gsm8k_s44_b.jsonl"],
+              "lqctl_stress.jsonl"],
     },
     "l4": {
         "a": ["session_l4.log", "session_l4_manifest.jsonl", "linkcheck*_P*.json", "iperf_sustain_P8.json", "bench_final_a.jsonl",
@@ -45,9 +45,10 @@ EXPECT = {
         "a": ["session_l40s.log", "session_l40s_manifest.jsonl", "linkcheck*_P*.json", "iperf_sustain_P8.json", "bench_final_a.jsonl",
               "bench_link_final.jsonl", "gsm8k8b_a.jsonl", "lqfull_bw0.jsonl", "lqfull_bw[1-9]*[0-9].jsonl",
               "lqfull_bw*_prefill-loop.jsonl", "lqfull8b_bw0.jsonl", "lqfull8b_bw[1-9]*.jsonl", "lqctl_bw0_none.jsonl",
-              "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl", "gsm8k8b_s43_a.jsonl", "gsm8k8b_s44_a.jsonl"],
+              "lqctl_bw[1-9]*_none.jsonl", "lqctl_bw*_prefill-loop.jsonl", "gsm8k8b_s43_a.jsonl", "gsm8k8b_s44_a.jsonl",
+              "gsm8k_s43_a.jsonl", "gsm8k_s44_a.jsonl"],  # the 1.7B model's extra draws run here too (session.sh)
         "b": ["bench_final_b.jsonl", "gsm8k8b_b.jsonl", "lqfull_stress.jsonl", "lqctl_stress.jsonl", "gsm8k8b_s43_b.jsonl",
-              "gsm8k8b_s44_b.jsonl"],
+              "gsm8k8b_s44_b.jsonl", "gsm8k_s43_b.jsonl", "gsm8k_s44_b.jsonl"],
     },
 }
 TIMES = ("t_sender_gen", "t_encode", "t_xfer", "t_decode", "t_recv_gen", "t_e2e")  # every completed agent row has these

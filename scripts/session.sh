@@ -94,6 +94,49 @@ docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa
 EOF
 }
 
+# smoke plans: each pair's plan on a few items, documents and links, through the same scripts, file names, health gates
+# and handoffs, so a problem that only real hardware shows (netem at multi-Gbps, a first boot, disk, 8B in bfloat16,
+# two 1.7B passes on one GPU) turns up in ~1 h instead of hours into the real run; the session log's timestamps give
+# each step's real duration. scripts/run_pairs.sh SMOKE=1 runs them; the real run's fresh moves their results aside.
+plan_smoke_t4() {
+  cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+links|scripts/link_check.sh "6000:2 4000:2 0:50" && UNTUNED=1 scripts/link_check.sh "0:50"
+gsm8k|STEPS=gsm8k ITEMS="101 103" POLL=30 scripts/measure.sh
+spot|FIRST=101 scripts/spot_check.sh 2 "1000" "text kv_full"
+fit_gsm8k|fit_gsm8k
+controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec scripts/controller_check.sh 1 "100" && gate a gsm8k results/controller_live_bw100.jsonl
+docs|links=\$(doc_links "6000 4000" 4000) && N=4 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+fit_docs|fit_docs
+drift|TAG=lqdrift N=3 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
+docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "4000"
+docs_dynamic|PROFILE=$DOC_PROFILE N=8 scripts/longqa_dynamic.sh "2:0:none,2:2000:prefill-loop"
+docs_4b|links=\$(doc_links 4000) && MODEL=Qwen/Qwen3-4B TAG=lqfull4b N=3 STEPS="all links" scripts/longqa_full.sh "\$links"
+EOF
+}
+plan_smoke_l4() {
+  cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+links|scripts/link_check.sh "8000:2 4000:2"
+docs|links=\$(doc_links "8000 4000" 4000) && N=4 LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "4000"
+EOF
+}
+plan_smoke_l40s() {
+  cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
+links|scripts/link_check.sh "16000:2 8000:2"
+gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 105" POLL=30 scripts/measure.sh
+gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k ITEMS="101 103" POLL=30 scripts/measure.sh
+docs|links=\$(doc_links "16000 8000" 8000) && N=4 LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs_8b|links=\$(doc_links 8000) && MODEL=Qwen/Qwen3-8B TAG=lqfull8b N=3 STEPS="all links" scripts/longqa_full.sh "\$links"
+docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 4 "8000"
+EOF
+}
+
 # helpers the plans call
 aside() {  # aside FILE...: a step running again (it failed before) moves its partial outputs aside on both hosts first
   local stamp h
@@ -203,7 +246,7 @@ alive() {  # the session recorded in results/session.pid is running (a pid reuse
     && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'session.sh run'
 }
 
-steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4 or l40s)" >&2; return 1; }; }
+steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4, l40s, or smoke_t4, smoke_l4, smoke_l40s)" >&2; return 1; }; }
 
 manifest() {  # manifest PLAN EVENT: what this start (or end) ran on, one JSON line in results/session_<plan>_manifest.jsonl
   # (pulled with the rest; kvnet.verify checks one commit per pair). models: the Hugging Face snapshot of each cached

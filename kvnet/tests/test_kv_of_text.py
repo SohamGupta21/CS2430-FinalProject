@@ -16,7 +16,7 @@ from data import load_gsm8k
 
 def main():
     fmts = ["chain_text", "chain_kv", "chain_kv_int8"]
-    args = agent.parse_args(["--role", "sender", "--fmt", *fmts, "--max_new_tokens", "64", *sys.argv[1:]])
+    args = agent.parse_args(["--role", "sender", "--fmt", *fmts, "--max_new_tokens", "64", "--judge_tokens", "64", *sys.argv[1:]])
     model = agent.load_model(args)
     items = list(islice(load_gsm8k(split="test"), 2))
 

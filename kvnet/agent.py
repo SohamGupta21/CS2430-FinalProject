@@ -230,7 +230,7 @@ def judge(model, args, question, msg, seed=None):
         past = msg
     torch.manual_seed(args.seed if seed is None else seed)  # judger samples (upstream hardcodes do_sample=True)
     out, _ = model.generate_text_batch(
-        ids, mask, max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p, past_key_values=past
+        ids, mask, max_new_tokens=args.judge_tokens, temperature=args.temperature, top_p=args.top_p, past_key_values=past
     )
     return out[0].strip()
 
@@ -332,7 +332,7 @@ def serve(model, args, srv):
                         answer = judge(model, args, header["question"], msg, header.get("seed", args.seed))
                     sync(model.device)
                     t_recv_gen = time.perf_counter() - t0
-                    cap = header.get("max_new_tokens", 64) if header.get("task") == "longqa" else args.max_new_tokens
+                    cap = header.get("max_new_tokens", 64) if header.get("task") == "longqa" else args.judge_tokens
                     reply = {"answer": answer, "t_decode": t_decode, "t_recv_prefill": t_prefill, "t_recv_gen": t_recv_gen,
                              "pipelined": pipelined, "answer_cap": cap,
                              "n_answer_tokens": len(model.tokenizer(answer, add_special_tokens=False).input_ids),
@@ -546,7 +546,10 @@ def parse_args(argv=None):
     p.add_argument("--max_samples", type=int, default=5, help="run GSM8K test items [--first, --max_samples)")
     p.add_argument("--first", type=int, default=0, help="first item id; splits one pass across machines")
     p.add_argument("--warmup", action="store_true", help="with --first > 0: run item 0 first (analysis drops it as warmup)")
-    p.add_argument("--max_new_tokens", type=int, default=2048, help="LatentMAS gsm8k setting; 512 truncates judger thinking")
+    p.add_argument("--max_new_tokens", type=int, default=2048, help="each sender agent's writing cap (LatentMAS's GSM8K setting)")
+    p.add_argument("--judge_tokens", type=int, default=4096,
+                   help="the GSM8K Judger's answer cap: above LatentMAS's 2048, at which the midterm's Judger left 2-10%% of "
+                        "answers unfinished, more for some formats than others (512 truncates its thinking)")
     p.add_argument("--latent_steps", type=int, default=10)
     p.add_argument("--keep_ratio", type=float, default=0.25, help="kv_topk: fraction of positions kept")
     p.add_argument("--temperature", type=float, default=0.6)

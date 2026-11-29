@@ -13,9 +13,19 @@
 # A session that stops before its end ends this script with a notification saying why and leaves the pair running, so
 # its logs can be read: a failed step after its retries, or at once (FATAL) when a health gate (kvnet.gate) found a
 # major problem in a step's results or a GPU stopped answering. Fix it (docs/experiments.md, section 4), run this again.
+#   SMOKE=1 scripts/run_pairs.sh    the smoke run first (PAIRS="t4 l40s" by default; add l4 to try it too): each pair's
+#                                   smoke plan (scripts/session.sh smoke_*, ~1 h each), results in results/smoke_raw*/,
+#                                   its own state (results/run_pairs_smoke.state); then python -m kvnet.smoke reads it.
+#                                   The real run's fresh moves the hosts' smoke results aside.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-PAIRS=${PAIRS:-"t4 l4 l40s"} POLL=${POLL:-600} STATE=results/run_pairs.state
+if [[ ${SMOKE:-0} == 1 ]]; then
+  PAIRS=${PAIRS:-"t4 l40s"} STATE=results/run_pairs_smoke.state RAW=results/smoke_raw PLAN_PREFIX=smoke_
+else
+  PAIRS=${PAIRS:-"t4 l4 l40s"} STATE=results/run_pairs.state RAW=results/final_raw PLAN_PREFIX=
+fi
+export T4_RESULTS=$RAW  # where aws.sh profiles finds the T4 pair's pulled profiles once that pair is stopped
+POLL=${POLL:-600}
 mkdir -p results && touch "$STATE"
 
 say() { echo "$(date '+%F %T') $*"; }
@@ -26,7 +36,8 @@ notify() {  # a line here, and a macOS notification where there is one
   fi
 }
 type_of() { case $1 in t4) echo g4dn.xlarge ;; l4) echo g6.xlarge ;; l40s) echo g6e.xlarge ;; *) return 1 ;; esac; }
-dest_of() { if [[ $1 == t4 ]]; then echo results/final_raw; else echo "results/final_raw_$1"; fi; }
+dest_of() { if [[ $1 == t4 ]]; then echo "$RAW"; else echo "${RAW}_$1"; fi; }
+plan() { echo "$PLAN_PREFIX$1"; }  # the pair's session plan (scripts/session.sh)
 aw() { local p=$1; shift; PAIR=$p TYPE=$(type_of "$p") scripts/aws.sh "$@"; }  # aws.sh on pair p
 on_a() { aw "$1" ssh a "cd kvnet && $2" < /dev/null; }                        # a command on pair p's host a
 has() { grep -qx "$1 $2" "$STATE"; }                                           # has PAIR started|done
@@ -52,7 +63,7 @@ ready() {  # ready PAIR: a fresh pair's boot-time updates done and both GPUs ans
 status() {  # status PAIR: the session's state as one word (done, running, stopped), or nothing if a can't be reached
   local st
   st=$(on_a "$1" "scripts/session.sh status" 2>/dev/null) || return 0
-  if grep -q "== session $1: every step done" <<<"$st"; then echo done
+  if grep -q "== session $(plan "$1"): every step done" <<<"$st"; then echo done
   elif grep -q "^running" <<<"$st"; then echo running
   elif grep -q "^not running" <<<"$st"; then echo stopped; fi
 }
@@ -68,14 +79,14 @@ for p in $PAIRS; do
     committed || exit 1
     aw "$p" sync && ready "$p" && aw "$p" fresh || { notify "$p: sync, readiness or fresh failed; run this again"; exit 1; }
     if [[ $p != t4 ]]; then aw "$p" profiles || { notify "$p: no T4 profiles to hand on (is the T4 pair done?)"; exit 1; }; fi
-    on_a "$p" "scripts/session.sh start $p" || { notify "$p: its session did not start"; exit 1; }
+    on_a "$p" "scripts/session.sh start $(plan "$p")" || { notify "$p: its session did not start"; exit 1; }
     echo "$p started" >> "$STATE"
   else
     until st=$(status "$p") && [[ -n $st ]]; do say "$p: host a does not answer yet"; sleep 60; done
     if [[ $st == stopped ]]; then  # e.g. a fix after a failed step: the code again, then resume
       say "$p: its session stopped before the end: syncing and starting it again (it resumes)"
       committed || exit 1
-      aw "$p" sync && on_a "$p" "scripts/session.sh start $p" || { notify "$p: its session did not start"; exit 1; }
+      aw "$p" sync && on_a "$p" "scripts/session.sh start $(plan "$p")" || { notify "$p: its session did not start"; exit 1; }
     fi
   fi
   away=0
@@ -85,9 +96,9 @@ for p in $PAIRS; do
     if [[ -n $st ]]; then away=0; else away=$((away + 1)); fi
     case $st in
       done) break ;;
-      running) say "$p: $(on_a "$p" "grep '^== ' results/session_$p.log | tail -1" 2>/dev/null)" ;;
+      running) say "$p: $(on_a "$p" "grep '^== ' results/session_$(plan "$p").log | tail -1" 2>/dev/null)" ;;
       stopped)  # a failed step (after its retries) or a major problem (FATAL, no retry): nothing more is collected
-        why=$(on_a "$p" "grep -E '^== .*(FATAL|FAILED)' results/session_$p.log | tail -1" 2>/dev/null)
+        why=$(on_a "$p" "grep -E '^== .*(FATAL|FAILED)' results/session_$(plan "$p").log | tail -1" 2>/dev/null)
         notify "$p: the session stopped: ${why:-see its log}. The pair is left running; look: PAIR=$p scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'"
         exit 1 ;;
       *)
@@ -99,9 +110,15 @@ for p in $PAIRS; do
         fi ;;
     esac
   done
-  aw "$p" pull || { notify "$p: pull failed; run this again"; exit 1; }
+  DEST=$(dest_of "$p") aw "$p" pull || { notify "$p: pull failed; run this again"; exit 1; }
   aw "$p" stop >/dev/null || { notify "$p: stop failed: stop it by hand (PAIR=$p scripts/aws.sh stop), then run this again"; exit 1; }
   echo "$p done" >> "$STATE"
   notify "$p: every step done, results in $(dest_of "$p"), pair stopped"
 done
-notify "every pair done. On the laptop: uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl (needs the Jev key), then scripts/analyze_final.sh"
+if [[ ${SMOKE:-0} == 1 ]]; then  # the smoke-fit profiles must not reach the real run's hosts (sync copies profiles/)
+  mkdir -p "$RAW/laptop_profiles"
+  for f in profiles/qwen3-*_t4_*final.json; do [[ -f $f ]] && mv "$f" "$RAW/laptop_profiles/"; done
+  notify "smoke run done. Read it: uv run python -m kvnet.smoke $RAW*; then the real run: scripts/run_pairs.sh"
+else
+  notify "every pair done. On the laptop: uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl (needs the Jev key), then scripts/analyze_final.sh"
+fi

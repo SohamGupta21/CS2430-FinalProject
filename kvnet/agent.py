@@ -1,6 +1,6 @@
 """LatentMAS split across a TCP link: two agents, two machines.
 
-sender  : Planner/Critic/Refiner -> message (latent KV or text) -> codec -> TCP;
+sender  : Planner/Critic/Refiner -> message (latent KV, text, or KV of text) -> codec -> TCP;
           gets the Judger's reply, writes one JSONL record per item.
 receiver: TCP -> codec -> Judger answers -> reply (answer + timings).
 
@@ -41,7 +41,9 @@ def tokenize(model, args, messages, think):
 
 
 def sender_message(model, args, question, fmt):
-    """Planner/Critic/Refiner. Returns context str (text) or DynamicCache (kv_*), same as upstream methods."""
+    """Planner/Critic/Refiner. Returns context str (text), TextKV (kv_text), or DynamicCache (other kv_*)."""
+    if fmt.removesuffix("+zstd") == "kv_text":
+        return prefill_judger(model, args, question, sender_message(model, args, question, "text"))
     if fmt == "text":
         context = ""
         for agent in SENDERS:
@@ -58,9 +60,25 @@ def sender_message(model, args, question, fmt):
     return past
 
 
+def judger_text_inputs(model, args, question, context):
+    return tokenize(model, args, text_prompt("judger", question, context, "text_mas", args), think=False)
+
+
+@torch.no_grad()
+def prefill_judger(model, args, question, context, n_tail=1):
+    """kv_text: prefill the exact prompt the text-mode Judger would see, all but the last n_tail tokens.
+    The Judger feeds those tokens on top of the shipped cache, so its first logits match text mode."""
+    ids, mask = judger_text_inputs(model, args, question, context)
+    past = model.model(input_ids=ids[:, :-n_tail], attention_mask=mask[:, :-n_tail], use_cache=True).past_key_values
+    return codec.TextKV(past, ids[0, -n_tail:].tolist())
+
+
 def judge(model, args, question, msg):
-    if isinstance(msg, str):
-        ids, mask = tokenize(model, args, text_prompt("judger", question, msg, "text_mas", args), think=False)
+    if isinstance(msg, codec.TextKV):
+        ids = torch.tensor([msg.tail_ids], device=model.device)
+        mask, past = torch.ones_like(ids), msg.cache
+    elif isinstance(msg, str):
+        ids, mask = judger_text_inputs(model, args, question, msg)
         past = None
     else:
         ids, mask = tokenize(model, args, latent_prompt("judger", question, "", "latent_mas", args), think=True)
@@ -96,7 +114,10 @@ def run_sender(model, args, sock, items):
         msg = sender_message(model, args, item["question"], args.fmt)
         sync(model.device)
         t_sender_gen = time.perf_counter() - t0
-        n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
+        if isinstance(msg, str):
+            n_ctx = len(model.tokenizer(msg).input_ids)
+        else:
+            n_ctx = (msg.cache if isinstance(msg, codec.TextKV) else msg).get_seq_length()
         header, payload, t_encode = codec.encode(msg, args.fmt, args.latent_steps, args.keep_ratio, model.model.config.rope_theta)
         t_xfer = transport.send(sock, {**header, "question": item["question"]}, payload)
         reply = transport.recv(sock)[0]

@@ -28,6 +28,7 @@ STYLE = {
     "kv_int4": ("#eda100", "v", "KV int4"),
     "kv_topk": ("#e87ba4", "D", "KV top-k 25%"),
     "kv_latent_only": ("#008300", "P", "KV latent-only"),
+    "kv_text": ("#7a5c3e", "X", "KV of text"),
     "cost": ("#4a3aa7", "*", "cost-model controller"),
 }
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e6e5e0"

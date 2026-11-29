@@ -49,7 +49,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 > (written chain of thought vs LatentMAS latent steps), so the accuracy gap is about latent vs written
 > reasoning on a 1.7B model, not information lost in transit. `kv_full` transfer is bit-exact
 > (see the parity test). A *KV-of-text* format that isolates the pure network trade-off is the
-> top next step.
+> top next step: implemented as `kv_text` (not yet measured on AWS).
 
 ---
 
@@ -71,7 +71,9 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
   inside one process; we serialize it, ship it over TCP, and rebuild it on the other machine. LatentMAS
   itself is an unmodified git submodule.
 - **Formats** (`kvnet/codec.py`): text; full KV in native dtype; int8/int4 quantization; top-k
-  attention-based eviction; latent-only. Formats that drop positions **re-rotate kept keys (RoPE)**
+  attention-based eviction; latent-only; **KV-of-text** (`kv_text`: sender writes text as in `text`, then
+  prefills the Judger's text prompt and ships that cache, so the Judger skips prefill and answers as `text`
+  would). Formats that drop positions **re-rotate kept keys (RoPE)**
   to contiguous positions; without that, output is gibberish (0% accuracy).
 - **Timing never compares clocks across machines:** the receiver acks after the last byte, and
   replies with its own timings.
@@ -93,7 +95,7 @@ with Qwen3-1.7B on 99 GSM8K questions. Full tables: [`results/midterm/summary.md
 | `kvnet/bwpass.py` | transfer-time probe over the shaped link |
 | `kvnet/analyze.py` | results → `summary.md` + figures |
 | `kvnet/lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream |
+| `kvnet/test_*.py` | self-checks: codec round-trips, RoPE vs HF, KV parity vs upstream, kv_text vs text |
 | `scripts/aws.sh` | create / start / sync / ssh / stop / terminate the 2 GPU machines |
 | `scripts/netem.sh` | shape a machine's link: bandwidth + RTT |
 | `scripts/compute_pass.sh`, `bw_pass.sh`, `spot_check.sh` | the three experiment passes |
@@ -122,6 +124,9 @@ uv run python -m kvnet.agent --role sender --port 5555 --device mps --model_name
 
 # KV parity: networked kv_full answer == upstream in-process LatentMAS (~2 min)
 uv run python -m kvnet.test_agent_parity --device mps --model_name Qwen/Qwen3-0.6B
+
+# KV-of-text parity: networked kv_text answer == networked text answer (~5 min)
+uv run python -m kvnet.test_kv_text --device mps --model_name Qwen/Qwen3-0.6B
 ```
 
 Already cloned without submodules? `git submodule update --init`.

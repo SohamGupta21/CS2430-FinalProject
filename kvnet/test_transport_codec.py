@@ -18,11 +18,16 @@ def test_codec():
         layers = tuple((torch.randn(1, 8, 64, 128, dtype=dtype), torch.randn(1, 8, 64, 128, dtype=dtype)) for _ in range(3))
         full = torch.stack([torch.stack(layer) for layer in layers]).float()
         for fmt in codec.FORMATS[1:]:
-            header, payload, _ = codec.encode(DynamicCache.from_legacy_cache(layers), fmt, latent_steps=10, keep_ratio=0.25)
-            out = codec.decode(header, payload)[0].to_legacy_cache()
-            got = torch.stack([torch.stack(layer) for layer in out]).float()
             base = fmt.removesuffix("+zstd")
-            if base == "kv_full":
+            msg = DynamicCache.from_legacy_cache(layers)
+            msg = codec.TextKV(msg, [151644, 7]) if base == "kv_text" else msg
+            header, payload, _ = codec.encode(msg, fmt, latent_steps=10, keep_ratio=0.25)
+            out = codec.decode(header, payload)[0]
+            if base == "kv_text":
+                assert isinstance(out, codec.TextKV) and out.tail_ids == [151644, 7], fmt
+                out = out.cache
+            got = torch.stack([torch.stack(layer) for layer in out.to_legacy_cache()]).float()
+            if base in ("kv_full", "kv_text"):
                 assert torch.equal(got, full), fmt
             elif base in codec.QUANT:  # relative error of the reconstruction
                 err = ((got - full).norm() / full.norm()).item()
@@ -32,8 +37,9 @@ def test_codec():
             elif base == "kv_topk":
                 assert got.shape[-2] == 16 and torch.equal(got[..., :4, :], full[..., :4, :]) and torch.equal(got[..., -8:, :], full[..., -8:, :]), fmt
             if dtype == torch.bfloat16 and "+zstd" not in fmt:
-                print(f"  {fmt:15s} {len(payload) / 1e3:7.1f} KB  zstd {len(codec.encode(layers, fmt + '+zstd')[1]) / len(payload):.2f}x")
-    for bad in ({"fmt": "kv_full", "dtype": "int64", "shape": [1] * 6}, {"fmt": "kv_int4", "dtype": "float32", "shape": [1] * 6}):
+                print(f"  {fmt:15s} {len(payload) / 1e3:7.1f} KB  zstd {len(codec.encode(msg, fmt + '+zstd')[1]) / len(payload):.2f}x")
+    for bad in ({"fmt": "kv_full", "dtype": "int64", "shape": [1] * 6}, {"fmt": "kv_int4", "dtype": "float32", "shape": [1] * 6},
+                {"fmt": "kv_text", "dtype": "float32", "shape": [1] * 5 + [2]}, {"fmt": "kv_text", "dtype": "float32", "shape": [1] * 5 + [2], "tail_ids": [-1]}):  # fmt: skip
         try:
             codec.decode(bad, b"\0" * 8)
             raise AssertionError(f"accepted {bad}")

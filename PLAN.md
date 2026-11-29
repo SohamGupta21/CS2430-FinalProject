@@ -40,7 +40,7 @@ Answers so far: README "Headline results" and [`results/midterm/summary.md`](res
 
 ## Next steps (ranked)
 
-1. **KV-of-text format** (~2 h): sender writes text as now, ships the KV cache of that text; Judger
+1. **KV-of-text format** — *implemented as `kv_text` (T12); needs a compute pass on AWS*: sender writes text as now, ships the KV cache of that text; Judger
    skips prefill. Same answers as text by construction → isolates the pure send-state vs recompute
    trade-off (the CacheGen/Mooncake question in an agent setting).
 2. **`--latent_space_realign`** (LatentMAS option): may close the text vs KV accuracy gap on small models.

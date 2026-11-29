@@ -119,6 +119,27 @@
     "T10"
    ],
    "status": "done"
+  },
+  {
+   "id": "T12",
+   "title": "kv_text: ship KV of the Judger text prompt (sender prefills); parity test vs text",
+   "owner": "Soham",
+   "est_h": 2,
+   "deps": [
+    "T5",
+    "T11"
+   ],
+   "status": "done"
+  },
+  {
+   "id": "T13",
+   "title": "kv_text compute pass on AWS + add to summary/figures",
+   "owner": "Soham",
+   "est_h": 3,
+   "deps": [
+    "T12"
+   ],
+   "status": "todo"
   }
  ],
  "dag": [
@@ -136,6 +157,9 @@
   "T8 -> T10",
   "T5 -> T11",
   "T9 -> T11",
-  "T10 -> T11"
+  "T10 -> T11",
+  "T5 -> T12",
+  "T11 -> T12",
+  "T12 -> T13"
  ]
 }

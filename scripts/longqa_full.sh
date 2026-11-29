@@ -64,6 +64,7 @@ run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
   $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
     || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
+  gate a docs "results/$out" || exit $?  # F1, out of memory, what the link delivered (kvnet.gate; 3 stops the session)
 }
 
 for s in $STEPS; do

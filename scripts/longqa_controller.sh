@@ -69,6 +69,7 @@ for load in $LOADS; do
       echo "aside to $out.partial-$stamp; rerun to measure it again"
       exit 1
     fi
+    gate a docs "results/${TAG}_bw${bw}_${load}.jsonl" || exit $?  # kvnet.gate; 3 stops the session
   done
   if [[ $load != none ]]; then
     $BB "pkill -f '[k]vnet.gpu_load'; true" >/dev/null

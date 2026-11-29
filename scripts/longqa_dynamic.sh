@@ -48,5 +48,6 @@ for pass in $PASSES; do
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
   $A "set -o pipefail; cd kvnet && $AGENT --role sender $COMMON $ARGS --out results/${TAG}_$pass.jsonl 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered -E '^(probe|item)' || true; }" \
     || { echo "pass $pass failed; see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
+  gate a docs "results/${TAG}_$pass.jsonl" || exit $?  # kvnet.gate (each segment's link); 3 stops the session
 done
 echo "done ($(date +%H:%M:%S)); next: scripts/aws.sh pull"

@@ -14,12 +14,15 @@
 # profiles are fit here and kept in results/ too: `aws.sh pull` brings them back, and a start restores them from there
 # if a sync removed them. The L4 and L40S plans end with the controller on the T4 pair's document profile: that step
 # waits until `PAIR=<p> scripts/aws.sh profiles` (laptop) has brought it, once the T4 session has done fit_docs.
-# A step that fails runs again: once host b answers, if b had gone away or restarted (up to 5 times), else twice more,
-# 10 min apart (every step resumes). Document links are the plan's (env T4_LINKS="6000 4000 2000" L4_LINKS="8000 4000
-# 2000" L40S_LINKS="16000 8000 4000"), less the ones the session's own link check showed netem cannot hold (doc_links).
+# A major problem stops the session at once, without retrying: a health gate (kvnet.gate) on a step's results, a GPU
+# that stops answering, or the controller's loaded link not holding (exit 3; docs/experiments.md, "What stops the run").
+# Any other failed step runs again: once host b answers, if b had gone away or restarted (up to 5 times), else twice
+# more, 10 min apart (every step resumes). Document links are the plan's (env T4_LINKS="6000 4000 2000" L4_LINKS="8000
+# 4000 2000" L40S_LINKS="16000 8000 4000"), less the ones the session's own link check showed netem cannot hold.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SELF=$PWD/scripts/session.sh UV=~/.local/bin/uv
+source scripts/lib.sh  # B (host b's private IP), gate (kvnet.gate: exit 3 stops the session)
 T4_LINKS=${T4_LINKS:-"6000 4000 2000"} L4_LINKS=${L4_LINKS:-"8000 4000 2000"} L40S_LINKS=${L40S_LINKS:-"16000 8000 4000"}
 GSM_PROFILE=profiles/qwen3-1.7b_t4_final.json DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json
 # the second live schedule (docs_dynamic2): the first's conditions in other orders and combinations (a low link under
@@ -27,7 +30,6 @@ GSM_PROFILE=profiles/qwen3-1.7b_t4_final.json DOC_PROFILE=profiles/qwen3-1.7b_t4
 DYN2="14:2000:prefill-loop,14:0:none,14:3000:none,14:0:prefill-loop,14:2000:none"
 # the live GSM8K controller's formats: every profiled one but the size-matched random drops (controls; the replay agrees)
 GSM_CHOICES="text kv_full kv_int8 kv_int4 kv_topk kv_latent_only kv_drop_critic kv_drop_planner kv_drop_prompts"
-B=$(awk '$1=="b"{print $3}' .aws_hosts 2>/dev/null)
 
 # a plan: one "id|command" per line, run in order; a command may use the helpers below. The document runs' loaded
 # passes (LOAD_BWS) are at the links the document controller runs at under load, so each live run has a fixed baseline.
@@ -50,15 +52,15 @@ fit_gsm8k|fit_gsm8k
 controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec STEPS=controller scripts/measure.sh
 stress|STEPS="stress sustain" scripts/measure.sh
 kvtext|STEPS=kvtext POLL=120 scripts/measure.sh
-docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$T4_LINKS")"
+docs|links=\$(doc_links "$T4_LINKS" 4000) && LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
 fit_docs|fit_docs
-drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 docs_dynamic|PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh
 docs_dynamic2|TAG=lqdyn2 PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh "$DYN2"
-hotpot|SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "\$(doc_links 4000)"
-docs_4b|MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "\$(doc_links "4000 2000 1000")"
-docs_06b|MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "\$(doc_links 6000)"
+hotpot|links=\$(doc_links 4000) && SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "\$links"
+docs_4b|links=\$(doc_links "4000 2000 1000") && MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "\$links"
+docs_06b|links=\$(doc_links 6000) && MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "\$links"
 EOF
 }
 plan_l4() {
@@ -67,8 +69,8 @@ selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
 sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
-docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L4_LINKS")"
-drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
+docs|links=\$(doc_links "$L4_LINKS" 4000) && LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 EOF
 }
@@ -79,12 +81,12 @@ links|scripts/link_check.sh "16000:2 8000:2 4000:2"
 sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
 gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
-docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L40S_LINKS")"
-docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "\$(doc_links "8000 4000 2000")"
+docs|links=\$(doc_links "$L40S_LINKS" 8000) && LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$links"
+docs_8b|links=\$(doc_links "8000 4000 2000") && MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "\$links"
 gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
 gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
 gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/measure.sh
-drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000" && gate a drift results/lqdrift_bw8000.jsonl results/lqfull_bw8000.jsonl
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
 EOF
 }
@@ -105,29 +107,42 @@ fit_gsm8k() {  # the GSM8K profile on the pass's even items (both halves: b's co
 fit_docs() {  # the long-document profile on the full run's fit half
   $UV run python -m kvnet.controller fit --compute results/lqfull_bw0.jsonl --out $DOC_PROFILE && cp $DOC_PROFILE results/
 }
-doc_links() {  # doc_links "<Mbps ...>": the document links netem held in this session's link check (>= 90% of the
-  # setting with 8 streams, the KV path's stripes); a setting it did not check is kept, and if none held all are kept
-  # (the analysis reports what each transfer got). Prints the links; each decision goes to the log and doc_links.log
-  python3 - "$1" <<'PY' || echo "$1"  # if this fails, the links as planned
-import glob, json, statistics, sys
-links, keep, log = sys.argv[1].split(), [], open("results/doc_links.log", "a")
+doc_links() {  # doc_links "<Mbps ...>" [REQUIRED_MBPS ...]: the document links netem held in this session's link check
+  # (>= 90% of the setting with 8 streams, the KV path's stripes); a setting it did not check is kept. If none of the
+  # planned links held: the highest checked setting below them that did (logged). Exit 3 (the session stops) when a
+  # required link (the live controller's loaded link) did not hold, or nothing at 2 ms did. Prints the links; every
+  # decision also goes to results/doc_links.log.
+  python3 - "$@" <<'PY'
+import glob, json, re, statistics, sys
+links, required, keep, log = sys.argv[1].split(), sys.argv[2:], [], open("results/doc_links.log", "a")
 def say(m):
     print(m, file=sys.stderr)
     print(m, file=log)
-for bw in links:
+def delivered(bw):  # Gbps netem delivered at bw Mbps, RTT 2 ms, 8 streams (as kvnet.analyze.handoff.iperf_gbps); None: not checked
     f = sorted(glob.glob(f"results/linkcheck_bw{bw}_rtt2_P8.json"))
     if not f:
-        keep.append(bw)
-        say(f"doc_links: {bw} Mbps was not in the link check: kept")
-        continue
-    r = [x["sum"]["bits_per_second"] / 1e9 for x in json.load(open(f[-1]))["intervals"]]
-    got = statistics.median(r[1:] if len(r) > 2 else r)  # as kvnet.analyze.handoff.iperf_gbps
-    ok = got >= 0.9 * int(bw) / 1000
-    keep += [bw] if ok else []
-    say(f"doc_links: {bw} Mbps delivered {got:.2f} Gbps: {'kept' if ok else 'left out, netem does not hold it'}")
+        return None
+    r = [x["sum"]["bits_per_second"] / 1e9 for x in json.load(open(f[-1])).get("intervals", [])]
+    return statistics.median(r[1:] if len(r) > 2 else r) if r else 0.0
+held = lambda bw: (g := delivered(bw)) is None or g >= 0.9 * int(bw) / 1000  # noqa: E731
+for bw in links:
+    g = delivered(bw)
+    keep += [bw] if held(bw) else []
+    say(f"doc_links: {bw} Mbps " + ("was not in the link check: kept" if g is None else
+        f"delivered {g:.2f} Gbps: {'kept' if held(bw) else 'left out, netem does not hold it'}"))
+if bad := [bw for bw in required if not held(bw)]:
+    say(f"doc_links: the required link {bad} did not hold: the live controller's loaded runs depend on it; stopping")
+    sys.exit(3)
 if not keep:
-    say(f"doc_links: no setting of {links} held: all kept (see the delivered-goodput tables)")
-print(" ".join(keep or links))
+    checked = sorted(int(m.group(1)) for f in glob.glob("results/linkcheck_bw*_rtt2_P8.json")
+                     if (m := re.search(r"_bw(\d+)_rtt2", f)) and int(m.group(1)) > 0)
+    below = [bw for bw in checked if bw <= max(map(int, links)) and held(bw)]
+    if not below:
+        say(f"doc_links: none of {links} held, nor any checked setting below them: netem is not shaping; stopping")
+        sys.exit(3)
+    keep = [str(below[-1])]
+    say(f"doc_links: none of {links} held: using {keep[0]} Mbps, the highest checked setting below them that did")
+print(" ".join(keep))
 PY
 }
 wait_profile() {  # wait_profile FILE: the other pairs run the controller on the T4 pair's profile; the pairs run at once,
@@ -144,6 +159,11 @@ wait_profile() {  # wait_profile FILE: the other pairs run the controller on the
 }
 boot_b() {  # host b's boot id (empty if b does not answer): it changes when b restarts. No stdin: inside run()'s plan loop
   timeout 90 scripts/aws.sh ssh b 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null
+}
+gpus_ok() {  # both GPUs answer (an NVIDIA driver problem would fail every later step: stop rather than fail each one)
+  if ! nvidia-smi -L >/dev/null 2>&1; then echo "   host a: nvidia-smi fails"; return 1; fi
+  scripts/aws.sh ssh b "nvidia-smi -L >/dev/null 2>&1" < /dev/null
+  case $? in 0 | 255) return 0 ;; *) echo "   host b: nvidia-smi fails"; return 1 ;; esac  # 255: b unreachable (retried)
 }
 wait_b() {  # until host b answers over ssh
   local n=0
@@ -197,10 +217,11 @@ print(json.dumps({"plan": sys.argv[1], "event": sys.argv[3], "at": time.strftime
 PY
 }
 
-run() {  # run PLAN: every step not yet done, in order. A step that fails runs again (every step resumes): after host b
-  # comes back, if b had gone away or restarted (up to 5 times); else twice more, 10 min apart (a passing failure: a
-  # download, a dropped connection). Then the session stops there.
-  local plan=$1 done_file=results/session_$1.done id cmd tries again boot now
+run() {  # run PLAN: every step not yet done, in order. Exit 3 from a step (a health gate, kvnet.gate, or doc_links found
+  # a major problem) or a GPU that stops answering stops the session at once: no retry, nothing more collected. Any
+  # other failure runs the step again (every step resumes): once host b answers, if b had gone away or restarted (up to
+  # 5 times); else twice more, 10 min apart (a passing failure: a download, a dropped connection). Then it stops.
+  local plan=$1 done_file=results/session_$1.done id cmd tries again boot now rc
   touch "$done_file"
   manifest "$plan" start || echo "warning: could not write the session manifest"
   restore_profiles
@@ -210,7 +231,18 @@ run() {  # run PLAN: every step not yet done, in order. A step that fails runs a
     echo "== $id: start $(date -u +%FT%TZ)"
     echo "   $cmd"
     tries=0 again=0 boot=$(boot_b)
-    until eval "$cmd" < /dev/null; do  # no stdin: an ssh inside a step would swallow the rest of the plan
+    while true; do
+      if ! gpus_ok; then
+        echo "== $id: FATAL $(date -u +%FT%TZ): a GPU does not answer; the session stops here (fix the host, then start again)"
+        return 1
+      fi
+      eval "$cmd" < /dev/null  # no stdin: an ssh inside a step would swallow the rest of the plan
+      rc=$?
+      if [[ $rc == 0 ]]; then break; fi
+      if [[ $rc == 3 ]]; then
+        echo "== $id: FATAL $(date -u +%FT%TZ): a major problem in its results (above); the session stops here, without retrying"
+        return 1
+      fi
       now=$(boot_b)
       if ((tries < 5)) && [[ -z $now || $now != "$boot" ]]; then
         tries=$((tries + 1))
@@ -269,5 +301,5 @@ stop)
   fi
   ;;
 plan) steps "${2:?plan}" | sed 's/|/: /' ;;
-*) sed -n 2,19p "$0"; exit 1 ;;
+*) sed -n 2,21p "$0"; exit 1 ;;
 esac

@@ -24,9 +24,10 @@
 #    two copies of 8B fit one GPU), SEED=42 (the Judger samples: another seed is another draw of every answer, written
 #    to ${GSM8K_TAG}_s<SEED>_{a,b}.jsonl; SEED="43 44" runs those draws at the same time, two passes per host on their
 #    own receiver ports: for accuracy-only draws on a GPU with room, their timing is never used)
-# Logs go to kvnet/results/<job>.log on the hosts; each step prints its start and end, and on failure says where to
-# look and goes on to the next step (the exit status is nonzero if any failed). Long jobs run detached on the hosts
-# (exit code in results/<job>.rc), so a dropped ssh or a sleeping laptop does not kill them: rerun to wait for them.
+# Logs go to kvnet/results/<job>.log on the hosts; each step prints its start and end. The first step that fails stops
+# the script (exit 1; exit 3 when a health gate, kvnet.gate, found a major problem in its outputs: wrong answers, out of
+# memory, missing items). Long jobs run detached on the hosts (exit code in results/<job>.rc), so a dropped ssh or a
+# sleeping laptop does not kill them: rerun to wait for them.
 # Named for the midterm, where it began; docs/experiments.md section 3 has the midterm's own invocations.
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
 STEPS=${STEPS:?name the steps, e.g. STEPS=gsm8k or STEPS="stress sustain" (scripts/measure.sh header)}
@@ -138,7 +139,8 @@ step_controller() {
   local n
   n=$($A "cd kvnet/results && for bw in 10 100 1000; do wc -l 2>/dev/null < controller_live_bw\$bw.jsonl || echo 0; done | sort -n | head -n 1")
   if [[ ${n:-0} -ge 11 ]]; then echo "controller: all three links done"; return 0; fi  # item 0 + 10 odd items each
-  scripts/controller_check.sh 10 "10 100 1000"  # resumable itself; logs to kvnet/results/controller_live.log on a
+  scripts/controller_check.sh 10 "10 100 1000" || return 1  # resumable itself; logs to kvnet/results/controller_live.log on a
+  gate a gsm8k results/controller_live_bw10.jsonl results/controller_live_bw100.jsonl results/controller_live_bw1000.jsonl
 }
 
 step_causal() {
@@ -157,6 +159,8 @@ step_kvtext() {
   wait_job a chain_a || ok=1
   wait_job b chain_b || ok=1
   [[ $ok == 0 ]] || return 1
+  gate a gsm8k results/chain_a.jsonl || return $?
+  gate b gsm8k results/chain_b.jsonl || return $?
   FIRST=$K0 TRANSPORT=fast STRIPES=8 scripts/spot_check.sh 10 "0" "$fmts"  # resumable; real a -> b, unshaped
 }
 
@@ -173,7 +177,12 @@ step_gsm8k() {  # one pass per host per seed in SEED, all at the same time (each
     wait_job a "${tag}_a" || ok=1
     wait_job b "${tag}_b" || ok=1
   done
-  return $ok
+  [[ $ok == 0 ]] || return 1
+  for s in $SEED; do  # every pass's answers checked before anything builds on them (kvnet.gate: exit 3 stops the session)
+    tag=$(tag_of "$s")
+    gate a gsm8k "results/${tag}_a.jsonl" || return $?
+    gate b gsm8k "results/${tag}_b.jsonl" || return $?
+  done
 }
 
 step_stress() {
@@ -255,11 +264,15 @@ for s in $STEPS; do
     *) echo "unknown step: $s"; FAILED+=("$s"); continue ;;
   esac
   echo "== $s: start ($(now), ~$(estimate $s) min)"
-  if step_$s; then echo "== $s: done ($(now))"; else echo "== $s: FAILED ($(now)); details above"; FAILED+=("$s"); fi
+  step_$s
+  rc=$?
+  if [[ $rc == 0 ]]; then echo "== $s: done ($(now))"; continue; fi
+  echo "== $s: FAILED ($(now)); details above. Later steps not run (rerun: STEPS=\"$s ...\" scripts/measure.sh)"
+  exit $((rc == 3 ? 3 : 1))  # 3: a health gate found a major problem (kvnet.gate): the session stops without retrying
 done
 
 if [[ ${#FAILED[@]} -gt 0 ]]; then
-  echo "failed steps: ${FAILED[*]} (rerun: STEPS=\"${FAILED[*]}\" scripts/measure.sh)"
+  echo "unknown steps: ${FAILED[*]}"
   exit 1
 fi
 echo "all steps done ($(now)); next: scripts/aws.sh pull"

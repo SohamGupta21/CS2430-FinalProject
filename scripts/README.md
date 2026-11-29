@@ -34,7 +34,7 @@ header lists its arguments, environment variables and outputs. How the experimen
 
 | script | what |
 |---|---|
-| `lib.sh` | sourced by the measurement scripts: the pair's hosts (`$B`, `$A`, `$BB`), `shape` / `unshape` both hosts |
+| `lib.sh` | sourced by the measurement scripts: the pair's hosts (`$B`, `$A`, `$BB`), `shape` / `unshape` both hosts, `gate` (`kvnet.gate` on a host's results: exit 3 stops the session) |
 | `host_setup.sh` | host: no package updates during a run, the run's TCP settings (`aws.sh sync` runs it on both hosts) |
 | `netem.sh` | host: shape this machine's link, bandwidth cap + RTT (`off` to reset) |
 | `tcp_tune.sh` | host: TCP buffer ceilings and slow start for long fat links (`persist`, `on`, `default`) |

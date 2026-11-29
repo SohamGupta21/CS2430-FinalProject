@@ -173,8 +173,22 @@ done fit_docs: ~34 h in all).
 below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS
 permissions). `scripts/run_pairs.sh` runs the pairs in order from the laptop; keep the laptop awake and online
 (`caffeinate -is`, on power). If it sleeps or goes offline, the sessions carry on on the hosts: run it again and it
-picks up where it was (`results/run_pairs.state`). It stops with a notification if a session stops before its end
-(a failed step), leaving that pair running so its logs can be read: fix it, then run it again.
+picks up where it was (`results/run_pairs.state`). It stops with a notification saying why if a session stops before
+its end, leaving that pair running so its logs can be read: fix it, then run it again.
+
+**What stops the run.** A major problem stops the session at once, without retrying, so the run never goes on
+collecting results that cannot be used (exit 3 from a step; the session log says FATAL and why):
+- a health gate (`kvnet.gate`, after every GSM8K pass, KV-of-text pass, live controller run and document pass): GSM8K
+  text or chain_text under 50% correct or kv_full under 30% (a broken model, prompt or grader; the midterm's 1.7B: 89%
+  and 81%); a document set's re-read F1 under 0.1; more than 5% of messages out of memory (30% next to the GPU
+  stressor); a format finishing under 95% of the items the others did; a shaped link's cache transfers getting under
+  half their setting (NIC credits gone, netem failing; under 70% is a warning); the drift check's same documents
+  taking under 0.75x or over 1.33x as long, or under 80% of their answers matching;
+- a GPU that stops answering (`nvidia-smi`, checked on both hosts before every step);
+- the live controller's loaded link (4 Gbps, 8 Gbps on the L40S) not holding in the link check (`doc_links`; an
+  optional step whose one link does not hold uses the highest checked setting below it that does, logged).
+Any other failure (a crash, a dropped connection, a download) runs the step again, resuming: twice, 10 minutes apart,
+or after host b comes back if it went away; then the session stops. `measure.sh` stops at its first failed step.
 
 ```bash
 export AWS_PROFILE=kvnet                                     # the project's account (section 1)

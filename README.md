@@ -114,6 +114,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `dynsim.py` | the controller under changing link and receiver load, simulated on measured long-document hand-offs |
 | `verify.py`, `records.py` | check pulled results before analysis; JSONL reading and appending that survive a run killed mid-write |
+| `gate.py` | health gates on each step's results during the run (accuracy and F1 floors, out of memory, delivered link, drift): a major problem stops the session |
 | `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, draws, long documents) |
 | `tests/` | self-checks; `scripts/selftest.sh` runs them all |
 

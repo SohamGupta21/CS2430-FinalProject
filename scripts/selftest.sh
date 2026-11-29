@@ -14,6 +14,7 @@ UV=$(command -v uv || echo "$HOME/.local/bin/uv")  # the hosts' non-interactive 
 run() { echo "== $*"; "$UV" run python -m "$@"; }
 
 run kvnet.tests.test_grading
+run kvnet.tests.test_gate
 run kvnet.tests.test_transport_codec
 run kvnet.tests.test_controller
 run kvnet.tests.test_dynsim

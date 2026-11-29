@@ -10,8 +10,9 @@
 # started", "<pair> done"): finished pairs are skipped, and a session it started is waited for (or, if it stopped,
 # synced and started again: it resumes), never moved aside. It starts every session itself: a pair started by hand is
 # not known here and would get fresh results (add "<pair> started" to the state file to keep them).
-# A session that stops before its end (a failed step) ends this script with a notification and leaves the pair
-# running, so its logs can be read: fix it (docs/experiments.md, section 4), then run this again.
+# A session that stops before its end ends this script with a notification saying why and leaves the pair running, so
+# its logs can be read: a failed step after its retries, or at once (FATAL) when a health gate (kvnet.gate) found a
+# major problem in a step's results or a GPU stopped answering. Fix it (docs/experiments.md, section 4), run this again.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PAIRS=${PAIRS:-"t4 l4 l40s"} POLL=${POLL:-600} STATE=results/run_pairs.state
@@ -71,8 +72,9 @@ for p in $PAIRS; do
     case $st in
       done) break ;;
       running) say "$p: $(on_a "$p" "grep '^== ' results/session_$p.log | tail -1" 2>/dev/null)" ;;
-      stopped)
-        notify "$p: its session stopped before the end; the pair is left running. Look: PAIR=$p scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'"
+      stopped)  # a failed step (after its retries) or a major problem (FATAL, no retry): nothing more is collected
+        why=$(on_a "$p" "grep -E '^== .*(FATAL|FAILED)' results/session_$p.log | tail -1" 2>/dev/null)
+        notify "$p: the session stopped: ${why:-see its log}. The pair is left running; look: PAIR=$p scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'"
         exit 1 ;;
       *)
         say "$p: could not reach host a (network?): trying again"

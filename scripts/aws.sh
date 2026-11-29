@@ -12,8 +12,9 @@
 #   scripts/aws.sh profiles  the T4 pair's fitted controller profiles (its host a's results/) into profiles/ here and
 #                          onto this pair's host a: the L4 and L40S sessions' last step (the controller with the T4
 #                          profile) waits for them
-#   scripts/aws.sh check   read-only: your login, the GPU quota, and a dry run (nothing launches) of launching TYPE
-#   scripts/aws.sh stop    stop both and wait until they are (keeps disks; ~$0.02/hr for 2x100 GB)
+#   scripts/aws.sh check   read-only: your login, the GPU quota, a dry run (nothing launches) of launching TYPE, and
+#                          whether the machine image (AMI) is still there
+#   scripts/aws.sh stop    stop both and wait until they are (keeps disks: ~$0.02-0.04/hr for 2x100-200 GB)
 #   scripts/aws.sh down    terminate both (deletes disks)
 # Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
 # the T4 pair, PAIR=t4 or unset, is kvnet-a/b). Every command acts on PAIR if it is set (each pair keeps its own
@@ -65,7 +66,7 @@ push_key() {  # push_key ROLE [HOSTS_FILE]: authorize our key on that host for t
 
 launch() {  # launch ROLE SUBNET [SG] [--dry-run]: one machine of this pair (tagged: the IAM policy keys on the Project tag)
   aws ec2 run-instances ${4:-} --image-id $AMI --instance-type "$TYPE" --subnet-id "$2" ${3:+--security-group-ids $3} \
-    --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=100,VolumeType=gp3}' \
+    --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=200,VolumeType=gp3}' \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$1},{Key=Name,Value=$NAME-$1}]" \
     --query 'Instances[0].InstanceId' --output text
 }
@@ -188,6 +189,7 @@ check)
     else echo "unclear: $(head -c 300 <<<"$1" | tr '\n' ' ')"; fi
   }
   echo "launch $TYPE as $NAME-a: $(verdict "$(launch a "$SUBNET" "$SG" --dry-run 2>&1)")"
+  echo "machine image $AMI: $(aws ec2 describe-images --image-ids $AMI --query 'Images[0].[State,Name]' --output text 2>&1 | head -c 200)"
   echo "(the dry run checks the IAM policy only, not the quota or whether AWS has machines free)"
   ;;
 stop)  # and wait until they are stopped: the next pair's up needs their quota back

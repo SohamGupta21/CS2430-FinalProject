@@ -185,10 +185,15 @@ collecting results that cannot be used (exit 3 from a step; the session log says
   half their setting (NIC credits gone, netem failing; under 70% is a warning); the drift check's same documents
   taking under 0.75x or over 1.33x as long, or under 80% of their answers matching;
 - a GPU that stops answering (`nvidia-smi`, checked on both hosts before every step);
+- too little disk: each plan starts with `prefetch`, which downloads every model and dataset it needs on both hosts
+  and stops the session unless 20 GB stay free (new pairs get 200 GB disks), so a download or space problem shows in
+  the first minutes, not hours in;
 - the live controller's loaded link (4 Gbps, 8 Gbps on the L40S) not holding in the link check (`doc_links`; an
   optional step whose one link does not hold uses the highest checked setting below it that does, logged).
 Any other failure (a crash, a dropped connection, a download) runs the step again, resuming: twice, 10 minutes apart,
 or after host b comes back if it went away; then the session stops. `measure.sh` stops at its first failed step.
+Before a fresh pair's session starts, `run_pairs.sh` waits out its boot-time updates and checks both GPUs answer,
+rebooting once if an update broke CUDA.
 
 ```bash
 export AWS_PROFILE=kvnet                                     # the project's account (section 1)

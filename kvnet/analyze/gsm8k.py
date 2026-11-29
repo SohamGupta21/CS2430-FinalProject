@@ -11,8 +11,8 @@ import matplotlib.ticker
 import numpy as np
 
 from kvnet.analyze.common import (
-    CHAIN_STYLE, CRITIC, ESCALATE_FROM, GRID, INK2, STYLE, auc, boxed, ci95, compute_s, cut_off, gpu_short, handoff_s, section, short,
-    style_axes,
+    CHAIN_STYLE, CRITIC, ESCALATE_FROM, GRID, INK2, STYLE, auc, boot95, boxed, compute_s, cut_off, gpu_short, handoff_s, link_name,
+    section, short, style_axes, wilson95,
 )  # fmt: skip
 from kvnet.constants import DROP, RANDOM_DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
@@ -25,7 +25,7 @@ def summary_table(md, by, fmts, items):
     for f in fmts:
         rs = [by[(f, i)] for i in items]
         k = sum(r["correct"] for r in rs)
-        lo, hi = ci95(k, len(rs))
+        lo, hi = wilson95(k, len(rs))
         m = lambda key: st.median(r[key] for r in rs)  # noqa: E731
         md.append(f"| {f} | {k / len(rs):.2f} ({lo:.2f}-{hi:.2f}) | {m('payload_bytes') / 1e6:.2f} MB | {m('t_sender_gen'):.1f} s | "
                   f"{m('t_encode') * 1e3:.0f} ms | {m('t_decode') * 1e3:.0f} ms | {m('t_recv_gen'):.1f} s | {st.median(map(compute_s, rs)):.1f} s |")  # fmt: skip
@@ -82,7 +82,7 @@ def accuracy_figure(out, by, fmts, items):
         col, mk, lab = STYLE[f]
         rs = [by[(f, i)] for i in items]
         k = sum(r["correct"] for r in rs)
-        lo, hi = ci95(k, len(rs))
+        lo, hi = wilson95(k, len(rs))
         x = st.median(r["payload_bytes"] for r in rs) / 1e6
         ax.errorbar([x], [k / len(rs)], yerr=[[k / len(rs) - lo], [hi - k / len(rs)]], color=col, marker=mk, markersize=8, capsize=3, linewidth=2, linestyle="none")
         ax.annotate(f"{lab}  {k / len(rs):.2f}", (x, k / len(rs)), xytext=(8, 4), textcoords="offset points", fontsize=8, color=INK2)
@@ -238,13 +238,6 @@ def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, s
 
 
 @section
-def boot95(stat, n, n_boot=2000, seed=0):
-    """95% percentile interval of stat(index array) over n_boot resamples of n items with replacement."""
-    idx = np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
-    vals = np.sort([stat(ix) for ix in idx])
-    return vals[int(0.025 * n_boot)], vals[int(0.975 * n_boot) - 1]
-
-
 def spot_section(md, by, link, spot_paths):
     """Spot check: measured e2e (real runs under netem) vs compute pass + link model for the same items; the error's
     95% interval resamples the items (about 10 per row: the composition check is coarse)."""
@@ -275,7 +268,7 @@ def spot_section(md, by, link, spot_paths):
 @section
 def kv_of_text(md, out, by, chain, link, rtts, spot_paths=()):
     """One sender generation handed off as token ids (Judger re-prefills) or as its KV cache: the pure
-    send-state vs recompute trade-off. Medians (robust to each machine's warmup item). With spot-check rows of the
+    send-state vs recompute trade-off. Medians over the items (warmup item 0 dropped). With spot-check rows of the
     chain formats (real a -> b runs), also the hand-offs measured across machines, on whatever transport they used."""
     items = sorted({i for (f, i) in by if f == "chain_text" and all((g, i) in by for g in chain)})
     rs = {f: [by[(f, i)] for i in items] for f in chain}
@@ -287,7 +280,7 @@ def kv_of_text(md, out, by, chain, link, rtts, spot_paths=()):
               "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
     for f in chain:
         k = sum(r["correct"] for r in rs[f])
-        lo, hi = ci95(k, len(items))
+        lo, hi = wilson95(k, len(items))
         same_out = st.mean(by[(f, i)]["answer"] == by[("chain_text", i)]["answer"] for i in items)
         same_pred = st.mean(by[(f, i)]["pred"] == by[("chain_text", i)]["pred"] for i in items)
         md.append(f"| {f} | {k / len(items):.2f} ({lo:.2f}-{hi:.2f}) | {same_out:.2f} | {same_pred:.2f} | {med(f, 'n_ctx_tokens'):.0f} | "
@@ -340,7 +333,7 @@ def kv_of_text(md, out, by, chain, link, rtts, spot_paths=()):
 
 
 def kv_of_text_measured(md, spot, chain):
-    """KV-of-text hand-offs measured across machines (scripts/midterm_pass.sh STEPS=kvtext: spot_check.sh on the
+    """KV-of-text hand-offs measured across machines (scripts/measure.sh STEPS=kvtext: spot_check.sh on the
     final transport): per link, each chain format's median encode, transfer, decode and receiver re-prefill on the same
     items and generations, their sum, and the speedup over chain_text (the receiver re-reads the reasoning)."""
     if not spot or "chain_text" not in {r["fmt"] for r in spot}:
@@ -357,7 +350,7 @@ def kv_of_text_measured(md, spot, chain):
             continue
         hand = {f: st.median(handoff_s(by[(f, i)], by[(f, i)]["t_xfer"]) for i in ids) for f in fs}
         each = {f: np.array([handoff_s(by[(f, i)], by[(f, i)]["t_xfer"]) for i in ids]) for f in fs}
-        name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+        name = link_name(bw, rtt)
         for f in fs:
             rs = [by[(f, i)] for i in ids]
             med = lambda key: st.median(r[key] for r in rs) * 1e3  # noqa: E731
@@ -449,12 +442,12 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
               "items per link, cannot compare formats.\n\n"
               "| link | n | link estimate | picks | live e2e | replay e2e | live acc (95% CI) | agreement | best fixed (replay) | "
               "vs best fixed (replay) | decision | probe |\n|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    acc_ci = lambda xs: f"{st.mean(xs):.2f} [{ci95(sum(xs), len(xs))[0]:.2f}-{ci95(sum(xs), len(xs))[1]:.2f}]"  # noqa: E731
+    acc_ci = lambda xs: f"{st.mean(xs):.2f} [{wilson95(sum(xs), len(xs))[0]:.2f}-{wilson95(sum(xs), len(xs))[1]:.2f}]"  # noqa: E731
     for (bw, rtt), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0)):
         if bw is None or rtt is None:
             name = "unlabeled"  # run without --bw_mbps/--rtt_ms: no replay to compare against
         else:
-            name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
+            name = link_name(bw, rtt)
         picks = {f: sum(r["fmt"] == f for r in rs) for f in order if any(r["fmt"] == f for r in rs)}
         est = [r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")]
         est_s = f"{st.median(est):.0f} Mbps" if est else "-"
@@ -526,7 +519,7 @@ def escalation_section(md, out, by, fmts, items, link, bws, rtt, prof=None, acc_
     for f in firsts:
         rs = [by[(f, i)] for i in items]
         b, u = [r["correct"] for r in rs if boxed(r)], [r["correct"] for r in rs if not boxed(r)]
-        cell = lambda xs: "-" if not xs else f"{st.mean(xs):.2f} ({max(0.0, ci95(sum(xs), len(xs))[0]):.2f}-{ci95(sum(xs), len(xs))[1]:.2f}), n={len(xs)}"  # noqa: E731
+        cell = lambda xs: "-" if not xs else f"{st.mean(xs):.2f} ({max(0.0, wilson95(sum(xs), len(xs))[0]):.2f}-{wilson95(sum(xs), len(xs))[1]:.2f}), n={len(xs)}"  # noqa: E731
         md.append(f"| {f} | {len(b) / len(rs):.2f} | {cell(b)} | {cell(u)} |")
     md.append(f"\nPer bandwidth (random = escalating as many items at random, {n_draws} draws: mean accuracy and 5-95% range; "
               "P = share of random draws at least as accurate):\n\n"
@@ -543,7 +536,7 @@ def escalation_section(md, out, by, fmts, items, link, bws, rtt, prof=None, acc_
             esc = esc or set()
             acc = [by[("text" if i in esc else first[i], i)]["correct"] for i in items]
             t = st.mean(e2e(first[i], i, bw) + (e2e("text", i, bw) if i in esc else 0) for i in items)
-            lo, hi = ci95(sum(acc), len(acc))
+            lo, hi = wilson95(sum(acc), len(acc))
             rand = p = "-"
             if esc:
                 f = first[items[0]]
@@ -574,7 +567,7 @@ def quality_latency_figure(out, by, fmts, items, link, bws, rtt, firsts, e2e, pr
         ts = [e2e(first[i], i, bw) + (e2e("text", i, bw) if i in esc else 0) for i in test]
         acc = [by[("text" if i in esc else first[i], i)]["correct"] for i in test]
         boots = sorted(st.mean(rng.choices(ts, k=len(ts))) for _ in range(n_boot))
-        lo, hi = ci95(sum(acc), len(acc))
+        lo, hi = wilson95(sum(acc), len(acc))
         a, t = st.mean(acc), st.mean(ts)
         base = name.split(" ")[0]
         col, mk = (STYLE[base][0], STYLE[base][1]) if base in STYLE else (STYLE["cost"][0], "*") if name.startswith("controller") else (INK2, "o")
@@ -623,7 +616,7 @@ def across_models_section(md, primary, extra):
             continue
         for f in fmts:
             k = sum(by[(f, i)]["correct"] for i in items)
-            lo, hi = ci95(k, len(items))
+            lo, hi = wilson95(k, len(items))
             md.append(f"| {short(model)} ({g}) | {f} | {len(items)} | {k / len(items):.2f} ({max(0.0, lo):.2f}-{hi:.2f}) | "
                       f"{st.median(by[(f, i)]['payload_bytes'] for i in items) / 1e6:.1f} MB | "
                       f"{st.mean(boxed(by[(f, i)]) for i in items):.2f} |")  # fmt: skip

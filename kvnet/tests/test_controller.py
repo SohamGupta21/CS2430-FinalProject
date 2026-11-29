@@ -1,4 +1,4 @@
-"""Self-check for kvnet.controller (numpy only, ~1 s). Run: uv run python -m kvnet.test_controller"""
+"""Self-check for kvnet.controller (numpy only, ~1 s). Run: uv run python -m kvnet.tests.test_controller"""
 
 import json
 import statistics as st

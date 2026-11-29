@@ -6,7 +6,7 @@
 # when no transfer has measured it for REPROBE_S) and the receiver's load (from its replies) itself. --bw_mbps and
 # --load_label only label the rows. Resumable (finished items are skipped); prints its plan first.
 #   scripts/longqa_controller.sh [n_items] ["<bws>"] ["<loads>"]     default 40 "0 1000" "none prefill-loop"
-#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqctl  PROFILE=profiles/qwen3-1.7b_t4_longqa.json (kvnet.controller fit on fold 0 of a --task longqa run)
+#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqctl  PROFILE (required: kvnet.controller fit on fold 0 of a --task longqa run)
 #        CHOICES="doc_text doc_kv" (the same state two ways: same answers, so ACC_TOL=1 admits both)
 #        TRANSPORT=fast STRIPES=8 (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
 #        factor, or none)
@@ -19,11 +19,10 @@
 #    then: scripts/aws.sh pull; analyze --longqa <fixed-format runs> --longqa_live results/aws/a/${TAG}_*.jsonl
 set -euo pipefail
 N=${1:-40} BWS=${2:-"0 1000"} LOADS=${3:-"none prefill-loop"} RTT=2 TAG=${TAG:-lqctl}
-PROFILE=${PROFILE:-profiles/qwen3-1.7b_t4_longqa.json} CHOICES=${CHOICES:-"doc_text doc_kv"} ACC_TOL=${ACC_TOL:-1}
+PROFILE=${PROFILE:?set PROFILE (kvnet.controller fit output; the final session: profiles/qwen3-1.7b_t4_longqa_final.json)} CHOICES=${CHOICES:-"doc_text doc_kv"} ACC_TOL=${ACC_TOL:-1}
 TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30} LINK_JUMP=${LINK_JUMP:-2}
 RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000}
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
 AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
@@ -37,8 +36,7 @@ $BB "pkill -f '[k]vnet.agent'; true"
 $BB "pkill -f '[k]vnet.gpu_load'; true"
 $BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port 5557 >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   $BB "pkill -f '[k]vnet.gpu_load'; true"
   $BB "pkill -f '[k]vnet.agent'; true"
 }
@@ -56,8 +54,7 @@ for load in $LOADS; do
   fi
   for bw in $BWS; do
     echo "load=$load bw=$bw Mbps ($(date +%H:%M:%S))"
-    $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
-    $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
+    shape $bw $RTT
     LABEL=""
     if [[ $load != none ]]; then LABEL="--load_label $load"; fi
     # grep may find nothing on a resumed, finished setting: the agent's own exit status decides failure (pipefail)

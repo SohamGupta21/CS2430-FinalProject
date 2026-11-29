@@ -13,16 +13,16 @@ case $MODE in quick | all) ;; *) echo "usage: scripts/selftest.sh [quick|all]"; 
 UV=$(command -v uv || echo "$HOME/.local/bin/uv")  # the hosts' non-interactive ssh has no uv on PATH
 run() { echo "== $*"; "$UV" run python -m "$@"; }
 
-run kvnet.test_grading
-run kvnet.test_transport_codec
-run kvnet.test_controller
-run kvnet.test_dynsim
-run kvnet.test_schedule
+run kvnet.tests.test_grading
+run kvnet.tests.test_transport_codec
+run kvnet.tests.test_controller
+run kvnet.tests.test_dynsim
+run kvnet.tests.test_schedule
 if [[ $MODE == all ]]; then
   agent_args=(--model_name "${MODEL:-Qwen/Qwen3-0.6B}")
   if [[ -n ${DEVICE:-} ]]; then agent_args+=(--device "$DEVICE"); fi
-  run kvnet.test_agent_parity "${agent_args[@]}"
-  run kvnet.test_agent_transport "${agent_args[@]}"
-  run kvnet.test_kv_of_text "${agent_args[@]}"
+  run kvnet.tests.test_agent_parity "${agent_args[@]}"
+  run kvnet.tests.test_agent_transport "${agent_args[@]}"
+  run kvnet.tests.test_kv_of_text "${agent_args[@]}"
 fi
 echo "selftest ($MODE): all passed"

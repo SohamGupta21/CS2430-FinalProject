@@ -1,9 +1,11 @@
 # Running the experiments
 
-Every measurement runs on two AWS `g4dn.xlarge` machines (one NVIDIA T4 each): **a** is the sender
-(Planner, Critic, Refiner) and **b** the receiver (Judger). You drive them from your laptop with the
-scripts in [`scripts/`](../scripts/README.md); results come back to `results/aws/{a,b}/`, and
-`kvnet.analyze` turns them into tables and figures. Nothing here needs a GPU on the laptop.
+Every measurement runs on a pair of AWS GPU machines: **a** is the sender (Planner, Critic, Refiner) and **b** the
+receiver (Judger). The midterm used one pair of `g4dn.xlarge` (NVIDIA T4); the final session adds an L4 pair
+(`g6.xlarge`) and an L40S pair (`g6e.xlarge`). You drive them from your laptop with the scripts in
+[`scripts/`](../scripts/README.md); results come back to `results/` (the midterm's to `results/aws/{a,b}/`, the final
+session's to `results/final_raw*/{a,b}/`), and `kvnet.analyze` turns them into tables and figures. Nothing here needs a
+GPU on the laptop.
 
 Contents: [access](#1-access-and-machines) · [experiments](#2-the-experiments) ·
 [midterm commands](#3-midterm-passes-done) · [final runs](#4-the-final-runs-in-order) ·
@@ -14,11 +16,10 @@ Contents: [access](#1-access-and-machines) · [experiments](#2-the-experiments) 
 ## 1. Access and machines
 
 Needs an AWS account with GPU quota in us-east-1: **"Running On-Demand G and VT instances"** (new accounts start
-at 0; request it in Service Quotas, it can take days). The project's account has 8 vCPUs of it and, separately, 8 of
-**"All G and VT Spot Instance Requests"**: one pair of `*.xlarge` machines each (any of g4dn, g6, g6e). The teammate
-policy does not allow spot launches, so the final runs use one on-demand pair at a time (section 4). A T4 pair costs ~$1.05/hr; stopped machines ~$0.02/hr (disks). The
-midterm cost ~$10 in total. `scripts/aws.sh check` shows your login, both quotas, and whether the IAM policy lets you
-launch a type on demand and as spot and cancel a spot request (dry runs: it launches nothing).
+at 0; request it in Service Quotas, it can take days). The project's account has 8 vCPUs of it: one pair of `*.xlarge`
+machines at a time (any of g4dn, g6, g6e), so the final runs use one pair after another (section 4). A T4 pair costs
+~$1.05/hr; stopped machines ~$0.02/hr (disks). The midterm cost ~$10 in total. `scripts/aws.sh check` shows your login,
+the quota, and whether the IAM policy lets you launch a type (a dry run: it launches nothing).
 
 `scripts/aws.sh sync` also prepares both machines for a long unattended run (`scripts/host_setup.sh`, kept across
 restarts): no automatic package updates (apt's timers off, the NVIDIA/CUDA packages held: an NVIDIA upgrade mid-run
@@ -33,11 +34,7 @@ nobody shares keys.
   `kvnet-gpu-only` inline policy (copy it from user `yash`); send the access key privately. The policy allows
   only: describe/quotas/budget reads; launch `g4dn.xlarge`, `g6.xlarge` or `g6e.xlarge` tagged `Project=kvnet`; start/stop/terminate
   `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group;
-  reading the Jev key from SSM (`/kvnet/jev_key`). A spot pair (`SPOT=1`, section 4) also needs, in the same
-  policy: `ec2:RunInstances` on `spot-instances-request/*` (request tag `Project=kvnet`), `ec2:CreateTags` on
-  `spot-instances-request/*` (condition `ec2:CreateAction=RunInstances`), and `ec2:CancelSpotInstanceRequests` on
-  `spot-instances-request/*` tagged `Project=kvnet` (`down` cancels before terminating); `scripts/aws.sh check` shows
-  whether they are there.
+  reading the Jev key from SSM (`/kvnet/jev_key`).
   Revoke anytime: IAM → Users → delete their access key. A $50/month budget alert emails Soham.
 - **Teammate:**
 
@@ -78,10 +75,10 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | bandwidth: transfer time vs payload size per netem setting | `bw_pass.sh` | 1 h | `bw.jsonl` | `--bw` |
 | spot check: real a → b runs, to validate compute + link model | `spot_check.sh` | 40 min | `spot_bw{25,1000}.jsonl` | `--spot` |
 | send state vs recompute, per context length; measured hand-offs | `bench_pass.sh` | 45 min | `bench_run2_{a,b}.jsonl`, `bench_link_run2.jsonl`, `iperf_run2_*.json` | `--bench`, `--iperf` |
-| causal test of the Critic-template copying | `midterm_pass.sh` (causal) | 87 min | `causal_{a,b}.jsonl` | `--causal` |
-| receiver under GPU load (`kvnet.gpu_load` next to the hand-off) | `midterm_pass.sh` (stress) | 12 min | `bench_load_{a,b}.jsonl`, `stress_{a,b}.jsonl` | `--bench`, `--stress` |
-| sustained 8-stream bandwidth | `midterm_pass.sh` (sustain) | 6 min | `iperf_sustain_P8.json` | `--sustain` |
-| the controller live on GSM8K | `midterm_pass.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
+| causal test of the Critic-template copying | `measure.sh` (causal) | 87 min | `causal_{a,b}.jsonl` | `--causal` |
+| receiver under GPU load (`kvnet.gpu_load` next to the hand-off) | `measure.sh` (stress) | 12 min | `bench_load_{a,b}.jsonl`, `stress_{a,b}.jsonl` | `--bench`, `--stress` |
+| sustained 8-stream bandwidth | `measure.sh` (sustain) | 6 min | `iperf_sustain_P8.json` | `--sustain` |
+| the controller live on GSM8K | `measure.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
 | long-document QA pilot (20 documents, 2 links) | `longqa_pilot.sh` | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
 
 **Final (built and tested off AWS, not run yet): a fresh session that re-runs everything the final report shows**
@@ -89,18 +86,18 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 
 | experiment | script | output | analyze flag |
 |---|---|---|---|
-| GSM8K, items 101-300: every format, the causal variants and size-matched controls, one pass | `midterm_pass.sh` (gsm8k) | `gsm8k_{a,b}.jsonl` | `--compute`, `--causal` |
+| GSM8K, items 101-300: every format, the causal variants and size-matched controls, one pass | `measure.sh` (gsm8k) | `gsm8k_{a,b}.jsonl` | `--compute`, `--causal` |
 | bandwidth pass; spot check | `bw_pass.sh`; `spot_check.sh` (FIRST=101) | `bw.jsonl`; `spot_bw{25,1000}.jsonl` | `--bw`; `--spot` |
-| the controller live on GSM8K | `midterm_pass.sh` (controller, FIRST=101) | `controller_live_bw*.jsonl` | `--live` |
-| receiver under load; sustained bandwidth | `midterm_pass.sh` (stress, sustain) | `bench_load_*`, `stress_*`, `iperf_sustain_P8.json` | `--bench`, `--stress`, `--sustain` |
+| the controller live on GSM8K | `measure.sh` (controller, FIRST=101) | `controller_live_bw*.jsonl` | `--live` |
+| receiver under load; sustained bandwidth | `measure.sh` (stress, sustain) | `bench_load_*`, `stress_*`, `iperf_sustain_P8.json` | `--bench`, `--stress`, `--sustain` |
 | send state vs recompute, 2 ms and 50 ms | `bench_pass.sh` (TAG=final; RTT=50) | `bench_final_*`, `bench_link_final[_rtt50].jsonl`, `iperf_final_*` | `--bench`, `--iperf` |
 | what netem delivers at 2-6 Gbps and 50 ms | `link_check.sh` | `linkcheck*.json` (read the printout) | |
-| KV-of-text end to end | `midterm_pass.sh` (kvtext) | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
+| KV-of-text end to end | `measure.sh` (kvtext) | `chain_{a,b}.jsonl`, `spot_bw0.jsonl` | `--compute` (own section), `--spot` |
 | MultiFieldQA, 149 documents, links and load | `longqa_full.sh` | `lqfull_bw*.jsonl` | `--longqa` |
 | the controller live on documents; under changing conditions | `longqa_controller.sh`; `longqa_dynamic.sh` | `lqctl_*`; `lqdyn_{fixed,cost}.jsonl` | `--longqa_live`; `--longqa_dynamic` |
 | HotpotQA (multi-passage); Qwen3-4B and 0.6B on documents | `longqa_full.sh` (SUBSET; MODEL) | `hotpot_bw*.jsonl`; `lqfull4b_bw*`, `lqfull06b_bw*` | `--longqa_extra` |
 | L4 and L40S pairs: send state vs recompute, documents (1.7B; 8B on L40S), the controller live with the T4 profile | `bench_pass.sh`, `longqa_full.sh`, `longqa_controller.sh` | `results/final_raw_<pair>/` | `--bench_extra`, `--longqa_extra`, `--longqa_live` |
-| GSM8K with Qwen3-8B (L40S pair) | `midterm_pass.sh` (gsm8k, MODEL, GSM8K_TAG=gsm8k8b) | `gsm8k8b_{a,b}.jsonl` | `--compute_extra` |
+| GSM8K with Qwen3-8B (L40S pair) | `measure.sh` (gsm8k, MODEL, GSM8K_TAG=gsm8k8b) | `gsm8k8b_{a,b}.jsonl` | `--compute_extra` |
 | Jev on the same GSM8K items | `kvnet.jev` (laptop) | `jev.jsonl` | `--jev` |
 
 ---
@@ -125,7 +122,7 @@ scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 TAG=run2 scripts/bench_pass.sh
 
 # the rest, in two phases. Phase 1 (~105 min): causal test, receiver load, sustained bandwidth
-scripts/midterm_pass.sh
+STEPS="causal stress sustain" scripts/measure.sh
 # between the phases, on the laptop: refit the controller's profile with the causal pass's formats too
 DEST=results/aws scripts/aws.sh pull
 uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
@@ -133,7 +130,7 @@ uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl re
 git add -f profiles/qwen3-1.7b_t4_causal.json results/aws && git commit -m "Profile refit with the causal pass"
 scripts/aws.sh sync
 # phase 2 (~20 min): the live controller with that profile
-PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass.sh
+PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/measure.sh
 
 # long-document QA pilot (~21 min): formats notes, doc_text, doc_kv, doc_kv_noinstr; unshaped and 1 Gbps
 scripts/longqa_pilot.sh
@@ -161,8 +158,8 @@ decoding one question at a time; the analysis names each draw's GPU). Each step 
 GSM8K uses test items 101-300, which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/`
 (T4) and `results/final_raw_<pair>/{a,b}/` (never `results/aws/`, which holds the committed midterm files).
 
-**One pair at a time, chained: ~62.5 h** (cost is not a constraint, ~$150). The account's on-demand quota fits one
-`*.xlarge` pair (section 1), and the teammate policy does not allow spot launches, so the pairs run one after another:
+**One pair at a time, chained: ~62.5 h** (cost is not a constraint, ~$150). The account's GPU quota fits one
+`*.xlarge` pair (section 1), so the pairs run one after another:
 T4 (~29.5 h), L4 (~5.5 h), L40S (~26 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
 (not ~21 h on the T4), both at once. And `scripts/run_pairs.sh` (laptop) chains the pairs: it brings each one up,
 starts its session, checks on it every 10 min, and when every step is done pulls, stops it and starts the next, so no
@@ -170,7 +167,7 @@ hours go by between pairs. The L4 and L40S plans end with the controller on the 
 `run_pairs.sh` hands it on (`aws.sh profiles`, from the pulled T4 results). An increase of the on-demand quota to 56
 vCPUs is requested (case 179591409900353): if it comes through, the L40S pair can run next to the T4 pair (launched as
 `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up` while the T4 pair runs, then `aws.sh profiles` once the T4 session has
-done fit_docs: ~34 h in all); `SPOT=1` does the same as spot, if the policy ever allows it.
+done fit_docs: ~34 h in all).
 
 **How to run it: one session per machine pair, run by host a.** `scripts/session.sh` holds the steps in the tables
 below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS
@@ -201,12 +198,12 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 2 | send state vs recompute (0.6B, 1.7B and 4B, with the pipelined hand-off), then the same hand-offs on a 50 ms link | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh`, then `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 70 |
 | | *freeze the transport: if step 1 or 2 shows a problem with the pipelined path, fix it or turn it off (`--pipeline off`) now* | | |
 | 3 | the bandwidth pass (the link model the GSM8K profile uses), then what netem delivers; before 3b, so nothing shares the CPUs whose encode/decode times the profile fits | `scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"`; `scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50"`; `UNTUNED=1 scripts/link_check.sh "0:50 1000:50"` (Ubuntu's default TCP buffers, for the record) | 75 |
-| 3b | the GSM8K pass: every format and the causal variants with their size-matched controls, items 101-300 split across both hosts, detached (it can run overnight) | `STEPS=gsm8k scripts/midterm_pass.sh` | 625 |
+| 3b | the GSM8K pass: every format and the causal variants with their size-matched controls, items 101-300 split across both hosts, detached (it can run overnight) | `STEPS=gsm8k scripts/measure.sh` | 625 |
 | 4 | spot check: real a -> b runs under netem, against compute + link model | `FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"` | 40 |
 | 5 | fit the GSM8K profile on the pass's even items; commit; sync | `PAIR=t4 scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl --bw results/final_raw/a/bw.jsonl --out profiles/qwen3-1.7b_t4_final.json` | 5 |
-| 6 | the controller live on held-out odd items, on the codec transport its profile and fixed baselines were measured on | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json TRANSPORT=codec STEPS=controller scripts/midterm_pass.sh` | 20 |
-| 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/midterm_pass.sh` | 20 |
-| 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/midterm_pass.sh` | 130 |
+| 6 | the controller live on held-out odd items, on the codec transport its profile and fixed baselines were measured on | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json TRANSPORT=codec STEPS=controller scripts/measure.sh` | 20 |
+| 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/measure.sh` | 20 |
+| 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/measure.sh` | 130 |
 
 **The T4 pair, continued: documents** (by hand from the laptop these are synchronous over ssh: keep it awake, `caffeinate -i` on macOS)
 
@@ -229,7 +226,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | # | what | command | ~min |
 |---|---|---|---|
 | 17 | L4 pair up, synced, empty results, the T4 profiles; self-checks on its GPU | `PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l4`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 30 |
-| 18 | what its link delivers, shaped and sustained (the NIC is rated "up to" 10 Gbps: burst credits may run out) | `scripts/link_check.sh "8000:2 4000:2 2000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
+| 18 | what its link delivers, shaped and sustained (the NIC is rated "up to" 10 Gbps: burst credits may run out) | `scripts/link_check.sh "8000:2 4000:2 2000:2"`; `STEPS=sustain scripts/measure.sh` | 16 |
 | 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
 | 20 | MultiFieldQA, 149 documents, links, and load at the controller's links | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 140 |
 | 20b | drift check: 20 documents, text and cache at 4 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"` | 8 |
@@ -241,17 +238,17 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | # | what | command | ~min |
 |---|---|---|---|
 | 23 | L40S pair up, synced, empty results, the T4 profiles; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l40s`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
-| 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
+| 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/measure.sh` | 16 |
 | 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
-| 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S; 8B runs in its native bfloat16 everywhere, `kvnet.agent` BF16_MODELS, smaller models in float16): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` | 240 |
+| 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S; 8B runs in its native bfloat16 everywhere, `kvnet.agent` BF16_MODELS, smaller models in float16): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/measure.sh` | 240 |
 | 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "16000 8000 4000")"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 320 |
-| 28b | the 8B GSM8K pass twice more, seeds 43 and 44 | `SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh`, then `SEED=44 ...` | 480 |
-| 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44, both at once (two passes per GPU, each on its own receiver port; accuracy only, so their timing is not used): every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED="43 44" STEPS=gsm8k scripts/midterm_pass.sh` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~360 (est.; 1250 on the T4, one after the other) |
+| 28b | the 8B GSM8K pass twice more, seeds 43 and 44 | `SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/measure.sh`, then `SEED=44 ...` | 480 |
+| 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44, both at once (two passes per GPU, each on its own receiver port; accuracy only, so their timing is not used): every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED="43 44" STEPS=gsm8k scripts/measure.sh` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~360 (est.; 1250 on the T4, one after the other) |
 | 28d | drift check: 20 documents, text and cache at 8 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"` | 8 |
 | 28 | the controller live with the **T4** profile (last; it waits for the profile if step 23's `profiles` had none to bring) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
 | 29 | pull; stop; analyze everything | `PAIR=l40s scripts/aws.sh pull`, `PAIR=l40s scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
-`midterm_pass.sh` waits for its detached jobs; stopping it (Ctrl-C, or `session.sh stop`) leaves them running on the
+`measure.sh` waits for its detached jobs; stopping it (Ctrl-C, or `session.sh stop`) leaves them running on the
 hosts, and rerunning the same command waits again. A dropped connection stops the synchronous
 document steps on purpose (no sender left running on a link the exit trap has reset): rerun the same command and
 finished documents are skipped. Under GPU load, a document the receiver cannot fit is recorded as `oom` and skipped

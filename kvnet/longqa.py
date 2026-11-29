@@ -16,7 +16,7 @@ Formats (kvnet.agent --task longqa; codec.DOC):
   doc_kv          ship the sender's cache of those tokens (reading the document = prefilling it), best with --transport fast
   doc_kv_noinstr  doc_kv without the sender's instruction span (its first N_SINK positions kept), keys re-rotated
 Prompts are plain Qwen ChatML role prompts written here (LatentMAS is not involved); thinking is off and decoding is
-greedy, answers capped at 64 tokens (LongBench's setting for this task).
+greedy, answers capped at LongBench's setting per subset (SUBSETS: 64 tokens for single-document QA, 32 multi-passage).
 """
 
 import json

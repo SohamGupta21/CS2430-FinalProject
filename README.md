@@ -102,6 +102,7 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `longqa.py` | long-document QA workload (LongBench-E: single-document MultiFieldQA, multi-passage HotpotQA / 2WikiMQA): loader, prompts, F1/EM, answer confidence |
 | `lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
 | `constants.py` | names shared by the torch modules and the torch-free ones (drop formats, document-length buckets) |
+| `grading.py` | GSM8K grading: the boxed answer's number against gold (and LatentMAS's string match, kept alongside) |
 
 **Measurement and analysis** (`kvnet/`)
 
@@ -113,14 +114,14 @@ size-matched causal controls) is built and tested off AWS; its runs are listed i
 | `jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
 | `dynsim.py` | the controller under changing link and receiver load, simulated on measured long-document hand-offs |
 | `verify.py`, `records.py` | check pulled results before analysis; JSONL reading and appending that survive a run killed mid-write |
-| `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, long documents) |
-| `test_*.py` | self-checks; `scripts/selftest.sh` runs them all |
+| `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, draws, long documents) |
+| `tests/` | self-checks; `scripts/selftest.sh` runs them all |
 
 **Everything else**
 
 | path | what |
 |---|---|
-| [`scripts/`](scripts/README.md) | machines (`aws.sh`, `netem.sh`), one script per experiment, `analyze_final.sh` / `analyze_midterm.sh`, `selftest.sh` |
+| [`scripts/`](scripts/README.md) | the final session (`run_pairs.sh`, `session.sh`, `aws.sh`), one script per measurement (`measure.sh` and the rest), `analyze_final.sh` / `analyze_midterm.sh`, `selftest.sh` |
 | [`docs/experiments.md`](docs/experiments.md) | how to run every experiment on AWS, where outputs go, how they are analyzed, the record format |
 | [`PLAN.md`](PLAN.md) | design decisions, what changed from the proposal and why, status of the post-midterm work |
 | `profiles/` | controller profiles, each fit on one fold of a pass (the other fold stays held out) |
@@ -171,14 +172,14 @@ runs still to do (in order), and the analysis.
 ## Extending it
 
 - **New format:** add a name to `BASE` in `kvnet/codec.py` and a branch in `encode`/`decode`; add a
-  round-trip assertion to `kvnet/test_transport_codec.py`. Any KV format gets `+zstd` for free.
+  round-trip assertion to `kvnet/tests/test_transport_codec.py`. Any KV format gets `+zstd` for free.
 - **New controller policy:** add a function next to `choose_cost` in `kvnet/controller.py` and a
   `policies[...]` entry in `controller_replay` in `kvnet/analyze/gsm8k.py`.
 - **Different model:** `--model_name` (Qwen family; LatentMAS prompts assume Qwen). On a T4 keep fp16.
 
 ## Known limitations
 
-- Same model on both agents; 2 agents only. Agent accuracy is GSM8K; long-document QA is a 19-document pilot so far.
+- Same model on both agents; 2 agents only. Agent accuracy is GSM8K; long-document QA is a 20-document pilot so far (the final session runs all 149 documents, and 251 of HotpotQA).
 - Receiver load is measured for the hand-off alone (`handoff_bench --load`); the long-document controller replay
   models it (receiver time x load), and only the live run (`scripts/longqa_controller.sh`, not run yet) measures it.
 - Changing links and load are simulated so far (`kvnet.dynsim`): it tests how fast the estimators follow a change,

@@ -7,7 +7,7 @@ import statistics as st
 import matplotlib.pyplot as plt
 import numpy as np
 
-from kvnet.analyze.common import CRITIC, INK, STYLE, boxed, ci95, holm, section, short, style_axes
+from kvnet.analyze.common import CRITIC, INK, STYLE, boxed, holm, section, short, style_axes, wilson95
 from kvnet.constants import DROP, RANDOM_DROP
 
 
@@ -133,7 +133,7 @@ def causal_one(md, recs, by, out, same_pass, tag):
     for f in fmts:
         rs = rows[f]
         k = sum(map(right, rs))
-        acc[f], ci[f] = k / len(rs), ci95(k, len(rs))
+        acc[f], ci[f] = k / len(rs), wilson95(k, len(rs))
         box_share[f], share[f] = st.mean(map(boxed, rs)), st.mean(map(tmpl, rs))
         kinds[f] = [unboxed_kind(r["answer"]) for r in rs if not boxed(r)]
         kept = [r["kv_positions"] for r in rs if r.get("kv_positions") is not None]

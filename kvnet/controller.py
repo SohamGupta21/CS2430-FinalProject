@@ -223,6 +223,11 @@ class LinkModel:
         m.fit = {(bw, rtt): (a, s) for bw, rtt, a, s in rows}
         return m
 
+    @classmethod
+    def ideal(cls, gbps, rtt_s):
+        """A link of exactly gbps goodput and rtt_s latency, keyed (gbps, 0): replays and kvnet.dynsim pass bw=gbps, rtt=0."""
+        return cls.from_list([[gbps, 0, rtt_s, 8 / (gbps * 1e9)]])
+
     def to_list(self):
         return [[bw, rtt, a, s] for (bw, rtt), (a, s) in sorted(self.fit.items())]
 

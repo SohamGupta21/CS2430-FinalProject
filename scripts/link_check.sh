@@ -13,14 +13,12 @@
 set -euo pipefail
 SETTINGS=${1:-"3000:2 5000:2 6000:2 0:50 1000:50"} STREAMS=${STREAMS:-8} SECS=${SECS:-10} TAG=${TAG:-linkcheck}
 if [[ ${UNTUNED:-0} == 1 ]]; then TAG=${TAG}_untuned; fi
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 for h in a b; do scripts/aws.sh ssh $h "command -v iperf3 >/dev/null" || scripts/aws.sh ssh $h "kvnet/scripts/wait_apt.sh"; done
 $BB "pkill -x iperf3; true"
 $BB "(setsid nohup iperf3 -s >/dev/null 2>&1 < /dev/null &); sleep 2"
 cleanup() {
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   $BB "pkill -x iperf3; true"
   if [[ ${UNTUNED:-0} == 1 ]]; then $A "kvnet/scripts/tcp_tune.sh on" >/dev/null; $BB "kvnet/scripts/tcp_tune.sh on" >/dev/null; fi
 }
@@ -29,8 +27,7 @@ if [[ ${UNTUNED:-0} == 1 ]]; then $A "kvnet/scripts/tcp_tune.sh default"; $BB "k
 printf "%-10s %-7s %-8s %-10s %s\n" "set" "rtt" "streams" "achieved" "of set"
 for s in $SETTINGS; do
   bw=${s%%:*} rtt=${s##*:}
-  $A "kvnet/scripts/netem.sh $bw $rtt" >/dev/null
-  $BB "kvnet/scripts/netem.sh $bw $rtt" >/dev/null
+  shape $bw $rtt
   for p in 1 $STREAMS; do
     f=${TAG}_bw${bw}_rtt${rtt}_P$p
     # -J to a temp file, so a failed run leaves no empty JSON; the rate: median per-second rate after the first second

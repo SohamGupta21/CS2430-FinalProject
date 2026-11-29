@@ -23,8 +23,7 @@ SUF=""  # every midterm run was at 2 ms and kept these names; other RTTs say the
 if [[ $RTT != 2 ]]; then SUF=_rtt$RTT; fi
 LINK_OUT=bench_link_${TAG}${SUF}.jsonl
 MODELS=${MODELS:-"Qwen/Qwen3-1.7B Qwen/Qwen3-4B"}
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 BENCH="~/.local/bin/uv run python -m kvnet.handoff_bench"
 # full output goes to results/*.log on each host (tracebacks included); the terminal shows only progress lines
 
@@ -72,14 +71,12 @@ else
   echo "iperf3: not installed on both hosts; link ceilings skipped"
 fi
 cleanup() {
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   $BB "pkill -f '[h]andoff_bench'; pkill -x iperf3; true"
 }
 trap cleanup EXIT
 for bw in $BWS; do
-  $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
-  $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
+  shape $bw $RTT
   if [[ $IPERF == 1 ]]; then  # the ceiling on this exact link; -J goes to a temp file, so a failure leaves no empty JSON
     for p in 1 $STRIPES; do
       f=iperf_${TAG}_bw${bw}${SUF}_P$p

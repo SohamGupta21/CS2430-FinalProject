@@ -3,7 +3,7 @@ again with --pipeline on. Same model and seeds, so every format's Judger answer 
 formats must go fast with the same payload and positions, the rest must fall back to the codec. Pipelined: the
 receiver uploads each layer as it lands; the sender pipelines only from a CUDA cache (elsewhere it packs as before).
 
-Run: uv run python -m kvnet.test_agent_transport [--device mps]
+Run: uv run python -m kvnet.tests.test_agent_transport [--device mps]
 """
 
 import sys

@@ -8,6 +8,7 @@ import traceback
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
 
 # fixed slot per entity (validated categorical order); marker = secondary encoding (3 slots < 3:1 contrast)
 STYLE = {
@@ -45,7 +46,7 @@ def holm(ps):
     return adj
 
 
-def ci95(k, n):  # Wilson interval
+def wilson95(k, n):  # 95% Wilson interval of a proportion k / n
     if n == 0:
         return (0, 0)
     p, z = k / n, 1.96
@@ -53,6 +54,30 @@ def ci95(k, n):  # Wilson interval
     c = (p + z * z / (2 * n)) / d
     h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
     return c - h, c + h
+
+
+N_BOOT = 2000  # bootstrap resamples, everywhere but boot_ci
+
+
+def boot_idx(n, n_boot=N_BOOT, seed=0):
+    """n_boot resamples of n items with replacement, as an (n_boot, n) index array: every format and statistic sharing
+    the same draws keeps paired differences paired."""
+    return np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
+
+
+def pct95(vals):
+    """95% percentile interval of bootstrap statistics."""
+    return float(np.quantile(vals, 0.025)), float(np.quantile(vals, 0.975))
+
+
+def boot95(stat, n, n_boot=N_BOOT, seed=0):
+    """95% percentile interval of stat(index array) over n_boot resamples of n items (boot_idx's draws)."""
+    vals = np.sort([stat(ix) for ix in boot_idx(n, n_boot, seed)])
+    return vals[int(0.025 * n_boot)], vals[int(0.975 * n_boot) - 1]
+
+
+def link_name(bw, rtt):  # a netem setting: "4000 Mbps, RTT 2 ms" / "unshaped, RTT 2 ms"
+    return f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
 
 
 def auc(scores, labels):  # P(score of a positive > score of a negative), ties = 1/2

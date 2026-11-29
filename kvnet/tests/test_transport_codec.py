@@ -1,4 +1,4 @@
-"""Self-check for transport + codec. Run: uv run python -m kvnet.test_transport_codec"""
+"""Self-check for transport + codec. Run: uv run python -m kvnet.tests.test_transport_codec"""
 
 import threading
 
@@ -27,7 +27,7 @@ def test_codec():
             out = codec.decode(header, payload)[0].to_legacy_cache()
             got = torch.stack([torch.stack(layer) for layer in out]).float()
             base = fmt.removesuffix("+zstd")
-            base = codec.KV_OF_TEXT.get(base, base)
+            base = codec.KV_ALIAS.get(base, base)
             if base == "kv_full":
                 assert torch.equal(got, full), fmt
             elif base in codec.QUANT:  # relative error of the reconstruction

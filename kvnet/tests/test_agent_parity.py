@@ -1,6 +1,6 @@
 """T4 gate: networked kv_full answer == upstream in-process LatentMAS answer (same seed).
 
-Run: uv run python -m kvnet.test_agent_parity [--device mps]
+Run: uv run python -m kvnet.tests.test_agent_parity [--device mps]
 """
 
 import sys

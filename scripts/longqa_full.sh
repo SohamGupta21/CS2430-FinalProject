@@ -25,8 +25,7 @@
 set -euo pipefail
 BWS=${1:-"6000 4000 2000"} RTT=2 TAG=${TAG:-lqfull} N=${N:-149} STRIPES=${STRIPES:-8} STEPS=${STEPS:-"all links"}
 LOAD_BWS=${LOAD_BWS:-${LOAD_BW:-4000}} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
@@ -51,8 +50,7 @@ $BB "pkill -f '[k]vnet.agent'; true"
 $BB "pkill -f '[k]vnet.gpu_load'; true"
 $BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   $BB "pkill -f '[k]vnet.gpu_load'; true"
   $BB "pkill -f '[k]vnet.agent'; true"
 }
@@ -62,8 +60,7 @@ run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
   local bw=$1 fmts=$2 out=$3
   shift 3
   echo "bw=$bw Mbps: $fmts -> $out ($(date +%H:%M:%S))"
-  $A "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
-  $BB "kvnet/scripts/netem.sh $bw $RTT" >/dev/null
+  shape $bw $RTT
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
   $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
     || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }

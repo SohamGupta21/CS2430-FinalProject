@@ -62,15 +62,11 @@ from prompts import build_agent_messages_sequential_text_mas as text_prompt
 FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP, "doc_kv", "doc_kv_noinstr")  # fp16 KV: fastkv under --transport fast
 
 
-def sync(device):
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elif device.type == "mps":
-        torch.mps.synchronize()
+sync = fastkv.sync  # wait for the device's queued work (CUDA, MPS) before reading a clock
 
 
-def tokenize(model, args, messages, think):
-    prompt = model.render_chat(messages, add_generation_prompt=True) + ("<think>" if think and args.think else "")
+def tokenize(model, messages):
+    prompt = model.render_chat(messages, add_generation_prompt=True)
     enc = model.tokenizer([prompt], return_tensors="pt", add_special_tokens=False)
     return enc["input_ids"].to(model.device), enc["attention_mask"].to(model.device)
 
@@ -92,7 +88,7 @@ def chain_message(model, args, question):
     KV is a free by-product of writing: chain_kv ships it, chain_text makes the Judger rebuild it from ids."""
     ids_all, past = [], None
     for agent in SENDERS:
-        ids, _ = tokenize(model, args, latent_prompt(agent.role, question, "", "latent_mas", args), think=True)
+        ids, _ = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
         past_len = past.get_seq_length() if past is not None else 0
         out = model.model.generate(  # upstream generate_text_batch, keeping token ids instead of decoded text
             input_ids=ids,
@@ -129,7 +125,7 @@ def doc_message(model, args, item, mode):
 def latent_prompt_lens(model, args, question):
     """Each sender agent's prompt length (Planner, Critic, Refiner): in the latent cache, agent i spans [prompt_i]
     [latent_steps positions] (generate_latent_batch adds exactly that). codec's kv_drop_* formats need these."""
-    return [tokenize(model, args, latent_prompt(a.role, question, "", "latent_mas", args), think=True)[0].shape[-1] for a in SENDERS]
+    return [tokenize(model, latent_prompt(a.role, question, "", "latent_mas", args))[0].shape[-1] for a in SENDERS]
 
 
 def latent_ctx_len(model, args, question):
@@ -150,7 +146,7 @@ def pipeline_on(args):
 
 class Wire:
     """Sender side of the link (see the module doc). send() returns (header, payload bytes, t_encode, t_xfer, path) with
-    path = (transport, stripes) actually used; probe() sends n bytes through the same path the messages take."""
+    path = (transport, stripes, pipelined) actually used; probe() sends n bytes through the same path the messages take."""
 
     def __init__(self, sock, args):
         self.sock, self.args, self.fast = sock, args, args.transport == "fast"
@@ -210,7 +206,7 @@ def sender_message(model, args, question, fmt, item=None):
     if fmt == "text":
         context = ""
         for agent in SENDERS:
-            ids, mask = tokenize(model, args, text_prompt(agent.role, question, context, "text_mas", args), think=False)
+            ids, mask = tokenize(model, text_prompt(agent.role, question, context, "text_mas", args))
             out, _ = model.generate_text_batch(
                 ids, mask, max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p
             )
@@ -218,7 +214,7 @@ def sender_message(model, args, question, fmt, item=None):
         return context
     past = None
     for agent in SENDERS:
-        ids, mask = tokenize(model, args, latent_prompt(agent.role, question, "", "latent_mas", args), think=True)
+        ids, mask = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
         past = model.generate_latent_batch(ids, attention_mask=mask, latent_steps=args.latent_steps, past_key_values=past)
     return past
 
@@ -227,10 +223,10 @@ def judge(model, args, question, msg, seed=None):
     """The Judger's answer. It samples (temperature, top_p: LatentMAS's GSM8K setting), seeded per message with the
     sender's --seed (it comes in the header), so a run is reproducible and another seed is another draw."""
     if isinstance(msg, str):
-        ids, mask = tokenize(model, args, text_prompt("judger", question, msg, "text_mas", args), think=False)
+        ids, mask = tokenize(model, text_prompt("judger", question, msg, "text_mas", args))
         past = None
     else:
-        ids, mask = tokenize(model, args, latent_prompt("judger", question, "", "latent_mas", args), think=True)
+        ids, mask = tokenize(model, latent_prompt("judger", question, "", "latent_mas", args))
         past = msg
     torch.manual_seed(args.seed if seed is None else seed)  # judger samples (upstream hardcodes do_sample=True)
     out, _ = model.generate_text_batch(
@@ -451,7 +447,8 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
 
 
 def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
-    lens = latent_prompt_lens(model, args, item["question"]) if fmt.removesuffix("+zstd") in codec.DROP else None
+    base = fmt.removesuffix("+zstd")
+    lens = latent_prompt_lens(model, args, item["question"]) if base in codec.DROP else None
     if isinstance(msg, tuple):  # chain_* / doc_*: (ids, cache[, layout]); *_text ships the ids, the rest the cache
         lens = msg[2] if len(msg) > 2 else lens
         n_ctx, msg = msg[0].shape[-1], msg[0] if fmt in codec.IDS else msg[1]
@@ -461,21 +458,22 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     if args.task == "longqa":
         extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens, "lq_subset": args.lq_subset}
     drop = {}
-    if fmt.removesuffix("+zstd") in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
+    if base in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
         seed = args.seed * 1_000_003 + i
-        drop = {"dropped_by_agent": codec.drop_counts(fmt.removesuffix("+zstd"), n_ctx, lens, args.latent_steps, seed),
-                **({"drop_seed": seed} if fmt.removesuffix("+zstd") in codec.RANDOM_DROP else {})}  # fmt: skip
+        drop = {"dropped_by_agent": codec.drop_counts(base, n_ctx, lens, args.latent_steps, seed),
+                **({"drop_seed": seed} if base in codec.RANDOM_DROP else {})}  # fmt: skip
     header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
     reply = transport.recv(wire.sock)[0]
+    row = {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3),
+           "fmt": fmt, "seed": args.seed, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx,
+           "payload_bytes": nbytes, "transport": path, "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer,
+           "controller": decision, **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
     if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
-        return {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3), "fmt": fmt, "oom": True, "error": reply.get("error"),
-                "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path,
-                "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer, "controller": decision,
-                **({"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}),
-                **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
+        doc = {"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}
+        return {**row, "oom": True, "error": reply.get("error"), **doc}
     if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
         f1, em = longqa.score(reply["answer"], item["answers"])
-        n_ctx = header["shape"][-2] if "shape" in header else n_ctx
+        row["n_ctx_tokens"] = header["shape"][-2] if "shape" in header else n_ctx
         grade = {"correct": em == 1.0, "f1": f1, "em": em, "pred": reply["answer"], "gold": item["answers"],
                  "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset,
                  "answer_logprob": reply.get("answer_logprob"), "answer_min_prob": reply.get("answer_min_prob")}  # fmt: skip
@@ -484,16 +482,14 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         grade = {"correct": correct, "correct_exact": exact, "pred": pred, "gold": item["gold"]}
     t_decide = decision["t_decide"] if decision else 0.0
     return {
-        "item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3), "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
-        "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx, "payload_bytes": nbytes, "transport": path, "stripes": stripes,
+        **row, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
         "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
         "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
-        "t_decide": t_decide, "t_sender_gen": t_sender_gen, "t_encode": t_encode, "t_xfer": t_xfer,
+        "t_decide": t_decide, "t_sender_gen": t_sender_gen,
         "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
-        "n_answer_tokens": reply.get("n_answer_tokens"), "answer_cap": reply.get("answer_cap"), "seed": args.seed,
+        "n_answer_tokens": reply.get("n_answer_tokens"), "answer_cap": reply.get("answer_cap"),
         "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
-        **grade, "answer": reply["answer"], "controller": decision, **drop,
-        **({"load": args.load_label} if getattr(args, "load_label", None) else {}),  # as handoff_bench --load rows
+        **grade, "answer": reply["answer"], **drop,
     }  # fmt: skip
 
 
@@ -557,7 +553,6 @@ def parse_args(argv=None):
     p.add_argument("--top_p", type=float, default=0.95)
     p.add_argument("--seed", type=int, default=42,
                    help="sender generation and (sent in each header) the receiver's Judger sampling; another seed = another draw")
-    p.add_argument("--think", action="store_true")
     p.add_argument("--bw_mbps", type=float, default=None, help="label only; set the link with scripts/netem.sh")
     p.add_argument("--rtt_ms", type=float, default=None, help="label only")
     p.add_argument("--load_label", default=None, help="label only: what loads the receiver (e.g. prefill-loop for kvnet.gpu_load); rows get it as load")
@@ -574,6 +569,7 @@ def parse_args(argv=None):
     args.answer_tokens = args.answer_tokens or longqa.SUBSETS[args.lq_subset]["answer_tokens"]  # 64 single-doc, 32 multi
     # fields LatentMAS prompts/methods read
     args.prompt, args.text_mas_context_length, args.latent_space_realign = "sequential", -1, False
+    args.think = False  # LatentMAS's methods read it (the parity test runs them); these agents never add <think>
     return args
 
 

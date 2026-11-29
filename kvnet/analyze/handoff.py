@@ -12,7 +12,9 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 import numpy as np
 
-from kvnet.analyze.common import GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, gpu_short, ms, ntok, section, short, style_axes
+from kvnet.analyze.common import (
+    GRID, INK, INK2, N_SENDERS, STYLE, boot_ci, compute_s, gbps, gpu_short, link_name, ms, ntok, section, short, style_axes,
+)  # fmt: skip
 from kvnet.controller import load_jsonl
 
 
@@ -314,10 +316,6 @@ def handoff_pred(loc, link, goodput, k, bw, rtt, text_bytes, kv_bytes):
     via = lambda g: loc["fast"] + lat + kv_bytes * 8 / (g * 1e9) if g and loc["fast"] is not None else None  # noqa: E731
     return {"handoff_text": loc["prefill"] + link.t(text_bytes, bw, rtt), "handoff_kv": loc["codec"] + link.t(kv_bytes, bw, rtt),
             "handoff_fast": via(g1), "handoff_striped": via(gs)}  # fmt: skip
-
-
-def link_name(bw, rtt):
-    return f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
 
 
 @section
@@ -819,7 +817,7 @@ def linkcheck_section(md, paths):
 
 @section
 def sustain_extra(md, paths):
-    """Sustained multi-stream bandwidth of the other machine pairs (--sustain_extra: midterm_pass.sh STEPS=sustain on
+    """Sustained multi-stream bandwidth of the other machine pairs (--sustain_extra: measure.sh STEPS=sustain on
     each pair; the directory names the pair). Their NICs are rated "up to" a burst rate, so this is what long runs get."""
     if not paths:
         return

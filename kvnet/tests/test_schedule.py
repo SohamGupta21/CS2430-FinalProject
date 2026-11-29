@@ -1,6 +1,6 @@
 """Self-check for kvnet.agent's plumbing that needs no model or GPU (~5 s of imports): --schedule, a receiver that runs
 out of GPU memory, and kvnet.longqa's prompts per LongBench-E set and answer confidence.
-Run: uv run python -m kvnet.test_schedule"""
+Run: uv run python -m kvnet.tests.test_schedule"""
 
 import json
 import os

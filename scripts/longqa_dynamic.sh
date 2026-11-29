@@ -11,16 +11,15 @@
 # frame; the reply waits for the stressor's first report). Synchronous over ssh, resumable: rerun to continue.
 #   scripts/longqa_dynamic.sh ["<schedule>"]   default "14:0:none,14:2000:none,14:3000:prefill-loop,14:3000:none,14:0:none"
 #                                              (n:bw_mbps:load per segment; 0 = unshaped; kvnet.dynsim's default shape)
-#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqdyn  PROFILE=profiles/qwen3-1.7b_t4_longqa.json  STRIPES=8  REPROBE_S=30  LINK_JUMP=2  DOC_MAX=16000
+#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqdyn  PROFILE (required)  STRIPES=8  REPROBE_S=30  LINK_JUMP=2  DOC_MAX=16000
 #        N=149 (documents to draw the held-out half from)  PORT=5559  PASSES="fixed cost"
 # -> results/${TAG}_fixed.jsonl, ${TAG}_cost.jsonl on a; ${TAG}_stress.jsonl on b
 #    then: scripts/aws.sh pull; analyze --longqa_dynamic results/aws/a/${TAG}_{fixed,cost}.jsonl
 set -euo pipefail
 SCHEDULE=${1:-"14:0:none,14:2000:none,14:3000:prefill-loop,14:3000:none,14:0:none"} RTT=2 TAG=${TAG:-lqdyn}
-PROFILE=${PROFILE:-profiles/qwen3-1.7b_t4_longqa.json} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30}
+PROFILE=${PROFILE:?set PROFILE (kvnet.controller fit output; the final session: profiles/qwen3-1.7b_t4_longqa_final.json)} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30}
 LINK_JUMP=${LINK_JUMP:-2} DOC_MAX=${DOC_MAX:-16000} N=${N:-149} PORT=${PORT:-5559} PASSES=${PASSES:-"fixed cost"}
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
 AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
@@ -34,8 +33,7 @@ $BB "pkill -f '[k]vnet.agent'; pkill -f '[k]vnet.gpu_load'; true"
 $BB "kvnet/scripts/netem.sh 0 $RTT" >/dev/null  # b: delay only, for the whole run; a's egress follows the schedule
 $BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT --allow_load_control --stress_out results/${TAG}_stress.jsonl >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
 cleanup() {
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   $BB "pkill -f '[k]vnet.gpu_load'; pkill -f '[k]vnet.agent'; true"
 }
 trap cleanup EXIT

@@ -1,50 +1,35 @@
 #!/usr/bin/env bash
-# Run from laptop after `scripts/aws.sh up && scripts/aws.sh sync`: the remaining midterm measurements, in two phases
-# so the live controller decides with a profile refit on the causal pass's formats too:
-#   scripts/midterm_pass.sh                          phase 1: STEPS="causal stress sustain", ~105 min (plan printed)
-#   (laptop: aws.sh pull; controller fit ... --out profiles/<new>.json; commit it; aws.sh sync; exact commands are
-#    printed at the end of phase 1 and in docs/experiments.md)
-#   PROFILE=profiles/<new>.json STEPS=controller scripts/midterm_pass.sh      phase 2, ~20 min
-#   STEPS="stress sustain" scripts/midterm_pass.sh   any subset, e.g. to rerun a step that failed
-#   env: CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  CAUSAL_TAG=causal (output names)
-#        POLL=60 (seconds between job checks)
-#   size-matched controls for the causal test (~87 min; kv_full and kv_drop_critic again, so every format of an item
-#   shares one sender generation; analyze --causal with the midterm's causal files first, these after):
-#     STEPS=causal CAUSAL_TAG=causal_ctl CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_random,kv_drop_randspan scripts/midterm_pass.sh
-#   KV-of-text end to end (final runs, ~2.1 h): STEPS=kvtext scripts/midterm_pass.sh (step 5 below)
-#   the final GSM8K pass (every format + the causal variants, new items): STEPS=gsm8k scripts/midterm_pass.sh (step 6)
-#   env: ITEMS="101 301" (step 6) and KVTEXT_ITEMS="101 201" (step 5): GSM8K test items [first, end), split in two
-#        halves across a and b; step 6 also MODEL=Qwen/Qwen3-1.7B and GSM8K_TAG=gsm8k (output names; another model:
-#        e.g. MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where two copies of 8B fit one GPU), and SEED=42
-#        (the Judger samples: another seed is another draw of every answer, written to ${GSM8K_TAG}_s<SEED>_{a,b}.jsonl;
-#        SEED="43 44" runs those draws at the same time, two passes per host on their own receiver ports: for the
-#        accuracy-only draws on a GPU with room, as their timing is never used;
-#        the final session runs seeds 42, 43 and 44, and the analysis averages accuracy over them)
-#        PROFILE, CHOICES, TRANSPORT, STRIPES: passed through to controller_check.sh
-# Every step is resumable (a rerun skips finished work and resumes the rest), logs fully on the hosts
-# (kvnet/results/<job>.log), prints its start and end time, and on failure says where to look and goes on to the next
-# step; the exit status is nonzero if any step failed. Long jobs run detached on the hosts (their exit code lands in
-# results/<job>.rc), so a dropped ssh or a sleeping laptop does not kill them: rerun this script to wait for them.
-# 0. both hosts: wait_apt.sh (boot-time apt, iperf3), then nvidia-smi
-# 1. controller: scripts/controller_check.sh 10 "10 100 1000" (a -> b, under netem)
-#      -> results/controller_live_bw{10,100,1000}.jsonl on a
-# 2. causal: compute_pass.sh with one comma group (every format of an item hands off one sender generation), items
-#    0-50 on a and 51-100 on b, in parallel                      -> results/${CAUSAL_TAG}_{a,b}.jsonl
+# The measurement steps that run detached GPU jobs or several sub-scripts, on the active pair (from the laptop, or on
+# host a: scripts/session.sh runs every one of them). STEPS names them, in order; each is resumable.
+#   STEPS=gsm8k scripts/measure.sh                 the GSM8K pass (step 6; ~10.4 h on a T4 pair)
+#   STEPS="stress sustain" scripts/measure.sh      any subset, e.g. to rerun a step that failed
+# Steps (outputs in kvnet/results/ on the hosts):
+# 0. always: both hosts wait for boot-time apt (wait_apt.sh, iperf3), then answer nvidia-smi
+# 1. controller: scripts/controller_check.sh 10 "10 100 1000" (the controller live, a -> b under netem; env PROFILE,
+#    CHOICES, TRANSPORT, STRIPES pass through)                     -> controller_live_bw{10,100,1000}.jsonl on a
+# 2. causal (the midterm's separate causal pass; the final GSM8K pass includes the variants): compute_pass.sh with one
+#    comma group, items 0-50 on a and 51-100 on b                  -> ${CAUSAL_TAG}_{a,b}.jsonl
+#    env CAUSAL_FMTS=kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts  CAUSAL_TAG=causal
 # 3. stress: kvnet.gpu_load (another Judger request in a loop) next to handoff_bench --load prefill-loop, both hosts
-#    in parallel, sizes 1k/4k/16k, 3 reps                         -> results/bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
-# 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> results/iperf_sustain_P8.json on a
-# 5. kvtext (not in the default STEPS): the sender agents write their reasoning into one shared cache, handed off as
-#    token ids (chain_text, the receiver re-prefills) and as the cache (chain_kv, chain_kv_int8), one generation per item.
-#    Compute pass as in step 2 (codec: the link model's transport), items 0-50 on a and 51-100 on b
-#    -> results/chain_{a,b}.jsonl; then 10 real a -> b items on the unshaped link over the final transport
-#    (spot_check.sh, TRANSPORT=fast STRIPES=8)                          -> results/spot_bw0.jsonl on a
-# 6. gsm8k (final runs, not in the default STEPS): on GSM8K items the midterm never analyzed (ITEMS), every format of
-#    the midterm compute pass plus the causal variants and their size-matched controls, one compute pass per host
-#    (codec, as the midterm's): text (its own written reasoning), then every KV format in ONE comma group, so all ten
-#    hand off each item's same latent generation   -> results/${GSM8K_TAG}_{a,b}.jsonl (analyze: --compute and --causal)
-# Then: scripts/aws.sh pull, and scripts/analyze_final.sh (docs/experiments.md, "Analysis").
+#    in parallel, sizes 1k/4k/16k, 3 reps                          -> bench_load_{a,b}.jsonl, stress_{a,b}.jsonl
+# 4. sustain: iperf3 a -> b, 8 streams, 300 s, 10 s intervals, unshaped netem   -> iperf_sustain_P8.json on a
+# 5. kvtext: the sender agents write their reasoning into one shared cache, handed off as token ids (chain_text, the
+#    receiver re-prefills) and as the cache (chain_kv, chain_kv_int8), one generation per item; a compute pass (codec,
+#    the link model's transport) over KVTEXT_ITEMS="101 201" split across a and b -> chain_{a,b}.jsonl; then 10 real
+#    a -> b items on the unshaped link over the final transport (spot_check.sh, fast x8) -> spot_bw0.jsonl on a
+# 6. gsm8k: on ITEMS="101 301" (GSM8K test items [first, end), split in halves across a and b), every format plus the
+#    causal variants and their size-matched controls, one compute pass per host (codec): text, then every KV format in
+#    ONE comma group, so all hand off each item's same latent generation  -> ${GSM8K_TAG}_{a,b}.jsonl. env
+#    MODEL=Qwen/Qwen3-1.7B, GSM8K_TAG=gsm8k (another model: MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where
+#    two copies of 8B fit one GPU), SEED=42 (the Judger samples: another seed is another draw of every answer, written
+#    to ${GSM8K_TAG}_s<SEED>_{a,b}.jsonl; SEED="43 44" runs those draws at the same time, two passes per host on their
+#    own receiver ports: for accuracy-only draws on a GPU with room, their timing is never used)
+# Logs go to kvnet/results/<job>.log on the hosts; each step prints its start and end, and on failure says where to
+# look and goes on to the next step (the exit status is nonzero if any failed). Long jobs run detached on the hosts
+# (exit code in results/<job>.rc), so a dropped ssh or a sleeping laptop does not kill them: rerun to wait for them.
+# Named for the midterm, where it began; docs/experiments.md section 3 has the midterm's own invocations.
 set -uo pipefail  # no -e: a failed step is reported and the next one still runs
-STEPS=${STEPS:-"causal stress sustain"}
+STEPS=${STEPS:?name the steps, e.g. STEPS=gsm8k or STEPS="stress sustain" (scripts/measure.sh header)}
 CAUSAL_FMTS=${CAUSAL_FMTS:-kv_full,kv_drop_critic,kv_drop_planner,kv_drop_prompts} CAUSAL_TAG=${CAUSAL_TAG:-causal}
 read -r I0 I2 <<<"${ITEMS:-101 301}"  # step gsm8k: items [I0, I1) on a, [I1, I2) on b
 I1=$(((I0 + I2) / 2))
@@ -54,8 +39,7 @@ MODEL=${MODEL:-Qwen/Qwen3-1.7B} GSM8K_TAG=${GSM8K_TAG:-gsm8k} DT=${DTYPE:+DTYPE=
 tag_of() { if [[ $1 == 42 ]]; then echo "$GSM8K_TAG"; else echo "${GSM8K_TAG}_s$1"; fi; }  # seed 42 keeps the plain names
 KV_FMTS=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts,kv_drop_random,kv_drop_randspan
 RTT=2 POLL=${POLL:-60}
-B=$(awk '$1=="b"{print $3}' .aws_hosts)
-A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
+source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 UVM="~/.local/bin/uv run python -m"
 FAILED=()
 
@@ -137,8 +121,7 @@ cleanup() {  # netem off and no iperf3 left behind, if a step here shapes the li
   # run leaves the link alone. pkill in its own commands (see controller_check.sh)
   case " $STEPS " in
     *" controller "* | *" sustain "*)
-      $A "kvnet/scripts/netem.sh off" >/dev/null 2>&1
-      $BB "kvnet/scripts/netem.sh off" >/dev/null 2>&1
+      unshape
       for h in a b; do scripts/aws.sh ssh $h "pkill -x iperf3; true" >/dev/null 2>&1; done ;;
   esac
   case " $STEPS " in
@@ -232,11 +215,10 @@ step_sustain() {
     echo "a: sustain still running, waiting for it"
     wait_job a sustain
     local rc=$?
-    $A "kvnet/scripts/netem.sh off" >/dev/null
-    $BB "kvnet/scripts/netem.sh off" >/dev/null
+    unshape
     return $rc
   fi
-  $A "kvnet/scripts/netem.sh 0 $RTT" >/dev/null && $BB "kvnet/scripts/netem.sh 0 $RTT" >/dev/null \
+  shape 0 $RTT \
     || { echo "sustain: netem failed"; return 1; }
   $BB "pkill -x iperf3; true" >/dev/null
   $BB "(setsid nohup iperf3 -s -1 >/dev/null 2>&1 < /dev/null &); sleep 2" || { echo "sustain: iperf3 server failed on b"; return 1; }
@@ -244,8 +226,7 @@ step_sustain() {
   ensure_job a sustain "iperf3 -c $B -P 8 -t 300 -i 10 -J > results/iperf_sustain_P8.tmp && mv results/iperf_sustain_P8.tmp results/iperf_sustain_P8.json"
   wait_job a sustain
   local rc=$?
-  $A "kvnet/scripts/netem.sh off" >/dev/null
-  $BB "kvnet/scripts/netem.sh off" >/dev/null
+  unshape
   return $rc
 }
 
@@ -278,28 +259,8 @@ for s in $STEPS; do
 done
 
 if [[ ${#FAILED[@]} -gt 0 ]]; then
-  echo "failed steps: ${FAILED[*]} (rerun: STEPS=\"${FAILED[*]}\" scripts/midterm_pass.sh)"
+  echo "failed steps: ${FAILED[*]} (rerun: STEPS=\"${FAILED[*]}\" scripts/measure.sh)"
   exit 1
 fi
 echo "all steps done ($(now)); next: scripts/aws.sh pull"
 case " $STEPS " in *" kvtext "*) echo "then: scripts/analyze_final.sh (adds chain_{a,b}.jsonl to --compute, spot_bw0.jsonl to --spot)" ;; esac
-case " $STEPS " in *" causal "*) ;; *) exit 0 ;; esac  # what follows is about the causal pass
-if [[ $CAUSAL_TAG != causal ]]; then  # the size-matched controls (final runs): nothing to refit, no phase 2
-  pre=""
-  if [[ $CAUSAL_TAG != causal_ctl ]]; then pre="CAUSAL_TAG=$CAUSAL_TAG "; fi  # analyze_final.sh's default
-  echo "then: ${pre}scripts/analyze_final.sh (reads ${CAUSAL_TAG}_{a,b}.jsonl after the midterm's causal files)"
-  exit 0
-fi
-case " $STEPS " in
-  *" controller "*) ;;
-  *) cat <<'EOF'
-phase 2 (live controller with a profile refit on the causal pass too), from the laptop:
-  DEST=results/aws scripts/aws.sh pull
-  uv run python -m kvnet.controller fit --compute results/aws/a/compute_a.jsonl results/aws/b/compute_b.jsonl \
-      results/aws/a/causal_a.jsonl results/aws/b/causal_b.jsonl --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4_causal.json
-  git add -f profiles/qwen3-1.7b_t4_causal.json results/aws && git commit -m "Profile refit with the causal pass"
-  scripts/aws.sh sync
-  PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/midterm_pass.sh
-EOF
-    ;;
-esac

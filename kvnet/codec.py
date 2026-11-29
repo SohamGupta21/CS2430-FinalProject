@@ -1,7 +1,7 @@
 """Message <-> bytes for each wire format.
 
 text            utf-8 string; receiver re-prefills it.
-kv_full         every layer's K/V, native dtype (bf16 on CUDA, fp32 on CPU/MPS).
+kv_full         every layer's K/V in the model's dtype (fp16 on CUDA, bf16 for kvnet.agent's BF16_MODELS; fp32 on CPU).
 kv_int8         int8 per (token, head) absmax scale + fp16 scale (HW1 quantize()).
 kv_int4         int4 in groups of 32 along head_dim + fp16 scale, 2 values/byte.
 kv_latent_only  first N_SINK + last `latent_steps` positions (the final agent's latent thoughts;
@@ -46,7 +46,7 @@ DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr")
 TEXT, IDS = ("text", "notes"), ("chain_text", "doc_text")  # utf-8 strings; token ids the receiver re-prefills
 BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP, *DOC)
 FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in TEXT + IDS)
-KV_OF_TEXT = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8", "doc_kv": "kv_full", "doc_kv_noinstr": "kv_full"}  # same KV codecs
+KV_ALIAS = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8", "doc_kv": "kv_full", "doc_kv_noinstr": "kv_full"}  # same KV codecs
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along head_dim (None = whole head)
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
@@ -65,7 +65,7 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
     elif base in IDS:
         header, payload = {"fmt": fmt}, _bytes(msg.to(torch.int32).cpu())
     else:
-        base = KV_OF_TEXT.get(base, base)
+        base = KV_ALIAS.get(base, base)
         kv = select(msg, fmt, latent_steps, keep_ratio, rope_theta, prompt_lens, seed)
         header = {"fmt": fmt, "shape": list(kv.shape), "dtype": str(kv.dtype).removeprefix("torch.")}
         if base in QUANT:
@@ -100,7 +100,8 @@ def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_l
 
 
 def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
-    """Returns (str, token ids or DynamicCache, t_decode seconds). Rejects malformed headers."""
+    """Returns (message, t_decode seconds): a str (text), token ids (chain_text, doc_text) or a DynamicCache. Rejects
+    malformed headers."""
     t0 = time.perf_counter()
     fmt = header["fmt"]
     base = _base(fmt)
@@ -116,7 +117,7 @@ def decode(header: dict, payload: bytes, device="cpu") -> tuple[object, float]:
         ids = torch.frombuffer(bytearray(payload), dtype=torch.int32).long().reshape(1, -1)
         return ids.to(device), time.perf_counter() - t0
 
-    base = KV_OF_TEXT.get(base, base)
+    base = KV_ALIAS.get(base, base)
     dtype = DTYPES[header["dtype"]]  # KeyError on anything else
     shape = header["shape"]
     bits, group = QUANT.get(base, (None, None))

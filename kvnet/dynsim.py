@@ -166,7 +166,7 @@ class SimWire:
 
 
 def given_link(gbps, rtt_s):
-    return ctl.LinkModel.from_list([[gbps, 0, rtt_s, 8 / (gbps * 1e9)]])
+    return ctl.LinkModel.ideal(gbps, rtt_s)
 
 
 def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_load=0.3, load_est=True):

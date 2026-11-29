@@ -194,9 +194,11 @@ profiles)
   ;;
 check)
   echo "login: $(aws sts get-caller-identity --query Arn --output text)"
-  for q in "Running On-Demand G and VT instances" "All G and VT Spot Instance Requests"; do
-    printf '%-38s %s vCPUs\n' "$q:" "$(aws service-quotas list-service-quotas --service-code ec2 \
-      --query "Quotas[?QuotaName=='$q'].Value | [0]" --output text)"
+  for q in "L-DB2E81BA Running On-Demand G and VT instances" "L-3819A6DF All G and VT Spot Instance Requests"; do
+    code=${q%% *}  # by code: one call (the full list comes in ~90 pages, and --query runs on each page)
+    v=$(aws service-quotas get-service-quota --service-code ec2 --quota-code "$code" --query Quota.Value --output text 2>/dev/null \
+      || aws service-quotas list-service-quotas --service-code ec2 --query "Quotas[?QuotaCode=='$code'].Value" --output text | grep -m1 '[0-9]')
+    printf '%-38s %s vCPUs\n' "${q#* }:" "${v:-?}"
   done
   SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=kvnet --query 'SecurityGroups[0].GroupId' --output text)
   SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=us-east-1b \

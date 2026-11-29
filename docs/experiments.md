@@ -189,9 +189,13 @@ collecting results that cannot be used (exit 3 from a step; the session log says
   half their setting (NIC credits gone, netem failing; under 70% is a warning); the drift check's same documents
   taking under 0.75x or over 1.33x as long, or under 80% of their answers matching;
 - a GPU that stops answering (`nvidia-smi`, checked on both hosts before every step);
-- too little disk: each plan starts with `prefetch`, which downloads every model and dataset it needs on both hosts
-  and stops the session unless 20 GB stay free (new pairs get 200 GB disks), so a download or space problem shows in
-  the first minutes, not hours in;
+- too little disk: each plan starts with `prefetch`, which downloads every model and dataset it needs on both hosts,
+  clears caches safe to lose if space is short (apt, old journal logs, pip, uv's unused entries) and stops the session
+  unless 10 GB stay free, printing what fills the disk, so a download or space problem shows in the first minutes, not
+  hours in. New pairs get 200 GB disks; the T4 pair is the midterm's, with 100 GB. If it is the one short: back up
+  what its hosts hold (`PAIR=t4 scripts/aws.sh up`, `DEST=results/t4_old PAIR=t4 scripts/aws.sh pull`; the midterm's
+  results are already in `results/aws/`), `PAIR=t4 scripts/aws.sh down` (deletes the old machines and disks), then
+  run again: `up` launches a new T4 pair with 200 GB disks (a launch the policy allows; resizing a disk it may not);
 - the live controller's loaded link (4 Gbps, 8 Gbps on the L40S) not holding in the link check (`doc_links`; an
   optional step whose one link does not hold uses the highest checked setting below it that does, logged).
 Any other failure (a crash, a dropped connection, a download) runs the step again, resuming: twice, 10 minutes apart,

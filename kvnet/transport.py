@@ -31,7 +31,7 @@ def keepalive(sock: socket.socket) -> socket.socket:
     return sock
 
 
-def connect(host: str, port: int, timeout_s: float = 60.0) -> socket.socket:
+def connect(host: str, port: int, timeout_s: float = 600.0) -> socket.socket:  # the receiver may still be loading 8B
     deadline = time.monotonic() + timeout_s
     while True:
         try:

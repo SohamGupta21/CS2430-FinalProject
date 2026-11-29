@@ -44,7 +44,7 @@ def run(kind, *row_sets):
 def test_gsm8k():
     assert run("gsm8k", gsm8k_rows()) == 0
     assert run("gsm8k", gsm8k_rows(acc=0.2)) == gate.FATAL  # text and kv_full far below their floors
-    assert run("gsm8k", gsm8k_rows(oom=10)) == gate.FATAL  # 10 of 90 messages out of memory
+    assert run("gsm8k", gsm8k_rows(oom=20)) == gate.FATAL  # 20 of 100 messages out of memory
     short = [r for r in gsm8k_rows() if not (r["fmt"] == "kv_full" and r["item_id"] > 30)]
     assert run("gsm8k", short) == gate.FATAL  # kv_full stopped at 30 of 40 items
 
@@ -55,6 +55,11 @@ def test_docs():
     assert run("docs", doc_rows(gbps=1.5)) == gate.FATAL  # 38% of a 4 Gbps setting
     assert run("docs", doc_rows(gbps=2.5)) == 0  # 62%: a warning only
     assert run("docs", doc_rows(bw=0, gbps=9.0)) == 0  # unshaped: nothing to compare with
+    rows = doc_rows()  # doc_text runs out of memory on the 3 longest of 30 documents (a T4 at its limit): not missing
+    rows = [{**r, "oom": True} if r["fmt"] == "doc_text" and r["item_id"] > 27 else r for r in rows]
+    assert run("docs", rows) == 0
+    rows = [{**r, "oom": True} if r["fmt"] == "doc_text" and r["item_id"] > 15 else r for r in doc_rows()]
+    assert run("docs", rows) == gate.FATAL  # half of doc_text out of memory: broken
 
 
 def test_drift():

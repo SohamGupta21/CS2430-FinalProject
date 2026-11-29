@@ -41,6 +41,7 @@ GSM_CHOICES="text kv_full kv_int8 kv_int4 kv_topk kv_latent_only kv_drop_critic 
 BENCH_FILES="bench_final_a.jsonl bench_final_b.jsonl bench_link_final.jsonl"
 plan_t4() {
   cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
 bench50|aside bench_link_final_rtt50.jsonl && RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"
@@ -65,6 +66,7 @@ EOF
 }
 plan_l4() {
   cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
 sustain|STEPS=sustain scripts/measure.sh
@@ -76,6 +78,7 @@ EOF
 }
 plan_l40s() {
   cat <<EOF
+prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B"
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
 links|scripts/link_check.sh "16000:2 8000:2 4000:2"
 sustain|STEPS=sustain scripts/measure.sh
@@ -159,6 +162,15 @@ wait_profile() {  # wait_profile FILE: the other pairs run the controller on the
 }
 boot_b() {  # host b's boot id (empty if b does not answer): it changes when b restarts. No stdin: inside run()'s plan loop
   timeout 90 scripts/aws.sh ssh b 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null
+}
+prefetch() {  # prefetch "<models>": every download the plan needs, on both hosts, then the free disk (kvnet.prefetch;
+  # exit 3 when it would run short)
+  local h rc
+  for h in a b; do
+    scripts/aws.sh ssh $h "cd kvnet && ~/.local/bin/uv run python -m kvnet.prefetch --models $1" < /dev/null
+    rc=$?
+    if [[ $rc != 0 ]]; then echo "   prefetch failed on host $h"; return $rc; fi
+  done
 }
 gpus_ok() {  # both GPUs answer (an NVIDIA driver problem would fail every later step: stop rather than fail each one)
   if ! nvidia-smi -L >/dev/null 2>&1; then echo "   host a: nvidia-smi fails"; return 1; fi

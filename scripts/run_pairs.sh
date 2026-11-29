@@ -35,6 +35,20 @@ committed() {  # the hosts run what sync copies: only committed code, so the man
   notify "uncommitted changes in $(git rev-parse --show-toplevel): commit them (or stash) before this syncs the hosts"
   return 1
 }
+gpus_answer() { aw "$1" ssh a "nvidia-smi -L" >/dev/null 2>&1 && aw "$1" ssh b "nvidia-smi -L" >/dev/null 2>&1; }
+ready() {  # ready PAIR: a fresh pair's boot-time updates done and both GPUs answer; one reboot if an update broke CUDA
+  # (a first boot can upgrade the NVIDIA libraries under the loaded driver; host_setup.sh holds them from then on)
+  local h
+  for h in a b; do aw "$1" ssh $h "kvnet/scripts/wait_apt.sh" >/dev/null 2>&1 || true; done
+  gpus_answer "$1" && return 0
+  say "$1: a GPU does not answer after the boot-time updates: rebooting both hosts once"
+  for h in a b; do aw "$1" ssh $h "sudo reboot" >/dev/null 2>&1 || true; done
+  sleep 90
+  until aw "$1" ssh a true >/dev/null 2>&1 && aw "$1" ssh b true >/dev/null 2>&1; do sleep 30; done
+  gpus_answer "$1" && return 0
+  notify "$1: a GPU still does not answer after a reboot (nvidia-smi on both hosts); fix it, then run this again"
+  return 1
+}
 status() {  # status PAIR: the session's state as one word (done, running, stopped), or nothing if a can't be reached
   local st
   st=$(on_a "$1" "scripts/session.sh status" 2>/dev/null) || return 0
@@ -52,7 +66,7 @@ for p in $PAIRS; do
   until aw "$p" up; do say "$p: up failed (no capacity, or another pair still running?): trying again in 10 min"; sleep 600; done
   if ! has "$p" started; then  # a fresh session: code, empty results, the T4 profiles, start
     committed || exit 1
-    aw "$p" sync && aw "$p" fresh || { notify "$p: sync or fresh failed; run this again"; exit 1; }
+    aw "$p" sync && ready "$p" && aw "$p" fresh || { notify "$p: sync, readiness or fresh failed; run this again"; exit 1; }
     if [[ $p != t4 ]]; then aw "$p" profiles || { notify "$p: no T4 profiles to hand on (is the T4 pair done?)"; exit 1; }; fi
     on_a "$p" "scripts/session.sh start $p" || { notify "$p: its session did not start"; exit 1; }
     echo "$p started" >> "$STATE"

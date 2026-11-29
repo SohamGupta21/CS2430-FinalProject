@@ -11,12 +11,13 @@ if [[ ${1:-} == off ]]; then
   exit
 fi
 BW=$1 RTT=$2
-# rate cap: TSO/GSO hand netem 64 KB super-packets -> rate overshoots, so shape real MTU packets.
+# rate cap: TSO/GSO hand netem 64 KB super-packets -> rate overshoots, so shape real MTU packets. GRO stays on: it
+# merges received packets, which egress netem never sees, and turning it off only costs the receiver CPU per packet.
 # delay only (bw 0): keep offloads on so "unshaped" = full NIC speed.
 RATE=()
 if [[ $BW != 0 ]]; then
   RATE=(rate "${BW}mbit")
-  sudo ethtool -K "$IF" tso off gso off gro off 2>/dev/null || true
+  sudo ethtool -K "$IF" tso off gso off gro on 2>/dev/null || true
 else
   sudo ethtool -K "$IF" tso on gso on gro on 2>/dev/null || true
 fi

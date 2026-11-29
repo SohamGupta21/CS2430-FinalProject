@@ -20,6 +20,12 @@ policy does not allow spot launches, so the final runs use one on-demand pair at
 midterm cost ~$10 in total. `scripts/aws.sh check` shows your login, both quotas, and whether the IAM policy lets you
 launch a type on demand and as spot and cancel a spot request (dry runs: it launches nothing).
 
+`scripts/aws.sh sync` also prepares both machines for a long unattended run (`scripts/host_setup.sh`, kept across
+restarts): no automatic package updates (apt's timers off, the NVIDIA/CUDA packages held: an NVIDIA upgrade mid-run
+breaks CUDA until a reboot) and the same TCP settings for every run and format: 256 MB buffer ceilings (Ubuntu's ~4-6 MB
+caps one stream near 0.5 Gbps at 50 ms) and no slow-start restart after idle (an agent's message follows seconds of
+compute, while the bandwidth pass whose model predicts transfers sends back to back). The midterm ran Linux defaults.
+
 The machines live in Soham's AWS account (course credits). Each teammate gets their **own** scoped login;
 nobody shares keys.
 
@@ -155,9 +161,9 @@ decoding one question at a time; the analysis names each draw's GPU). Each step 
 GSM8K uses test items 101-300, which no midterm analysis looked at. Results come back to `results/final_raw/{a,b}/`
 (T4) and `results/final_raw_<pair>/{a,b}/` (never `results/aws/`, which holds the committed midterm files).
 
-**One pair at a time, chained: ~61 h** (cost is not a constraint, ~$150). The account's on-demand quota fits one
+**One pair at a time, chained: ~62.5 h** (cost is not a constraint, ~$150). The account's on-demand quota fits one
 `*.xlarge` pair (section 1), and the teammate policy does not allow spot launches, so the pairs run one after another:
-T4 (~28 h), L4 (~5.5 h), L40S (~26 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
+T4 (~29.5 h), L4 (~5.5 h), L40S (~26 h). Two choices keep that short. The 1.7B model's extra GSM8K draws run on the L40S
 (not ~21 h on the T4), both at once. And `scripts/run_pairs.sh` (laptop) chains the pairs: it brings each one up,
 starts its session, checks on it every 10 min, and when every step is done pulls, stops it and starts the next, so no
 hours go by between pairs. The L4 and L40S plans end with the controller on the T4 pair's document profile;
@@ -176,7 +182,7 @@ picks up where it was (`results/run_pairs.state`). It stops with a notification 
 ```bash
 export AWS_PROFILE=kvnet                                     # the project's account (section 1)
 scripts/aws.sh check                                         # login, quotas, launch permissions (dry runs)
-caffeinate -is scripts/run_pairs.sh                          # T4, L4, L40S, one after another (~61 h); PAIRS= to pick
+caffeinate -is scripts/run_pairs.sh                          # T4, L4, L40S, one after another (~62.5 h); PAIRS= to pick
 PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'   # any time: the running pair's steps and log
 uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
 scripts/analyze_final.sh
@@ -194,11 +200,11 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 1 | self-checks on the GPU: the pipelined path, every transport, KV parity, KV-of-text on 1.7B fp16 | `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 12 |
 | 2 | send state vs recompute (0.6B, 1.7B and 4B, with the pipelined hand-off), then the same hand-offs on a 50 ms link | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh`, then `RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"` | 70 |
 | | *freeze the transport: if step 1 or 2 shows a problem with the pipelined path, fix it or turn it off (`--pipeline off`) now* | | |
-| 3 | the bandwidth pass (the link model the GSM8K profile uses), then what netem delivers; before 3b, so nothing shares the CPUs whose encode/decode times the profile fits | `scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"`; `scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50"`; `TUNE=1 scripts/link_check.sh "0:50 1000:50"` | 75 |
+| 3 | the bandwidth pass (the link model the GSM8K profile uses), then what netem delivers; before 3b, so nothing shares the CPUs whose encode/decode times the profile fits | `scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"`; `scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50"`; `UNTUNED=1 scripts/link_check.sh "0:50 1000:50"` (Ubuntu's default TCP buffers, for the record) | 75 |
 | 3b | the GSM8K pass: every format and the causal variants with their size-matched controls, items 101-300 split across both hosts, detached (it can run overnight) | `STEPS=gsm8k scripts/midterm_pass.sh` | 625 |
 | 4 | spot check: real a -> b runs under netem, against compute + link model | `FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"` | 40 |
 | 5 | fit the GSM8K profile on the pass's even items; commit; sync | `PAIR=t4 scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl --bw results/final_raw/a/bw.jsonl --out profiles/qwen3-1.7b_t4_final.json` | 5 |
-| 6 | the controller live on held-out odd items | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json STEPS=controller scripts/midterm_pass.sh` | 20 |
+| 6 | the controller live on held-out odd items, on the codec transport its profile and fixed baselines were measured on | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json TRANSPORT=codec STEPS=controller scripts/midterm_pass.sh` | 20 |
 | 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/midterm_pass.sh` | 20 |
 | 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/midterm_pass.sh` | 130 |
 
@@ -206,13 +212,15 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 
 | # | what | command | ~min |
 |---|---|---|---|
-| 9 | MultiFieldQA, all 149 documents: every format unshaped, text vs cache at 6/4/2 Gbps (or the links step 3 showed netem holds), loaded unshaped and at 4 Gbps (the fixed baselines of step 11's loaded runs) | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh` | 170 |
+| 9 | MultiFieldQA, all 149 documents: every format unshaped, text vs cache at 6/4/2 Gbps (the ones step 3 showed netem holds, at >= 90% with 8 streams: session.sh `doc_links`, decisions in `doc_links.log`; every later document step too), loaded unshaped and at 4 Gbps (the fixed baselines of step 11's loaded runs) | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "6000 4000 2000")"` | 170 |
 | 10 | fit the long-document profile on its fit half (the L4 and L40S pairs' last step waits for it: `PAIR=l40s scripts/aws.sh profiles`) | `PAIR=t4 scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/lqfull_bw0.jsonl --out profiles/qwen3-1.7b_t4_longqa_final.json` | 5 |
+| 10b | drift check: 20 documents, text and cache at 4 Gbps again, just before the live controller (bounds how far the machines moved since step 9's fixed baselines) | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"` | 8 |
 | 11 | the controller live on held-out documents, receiver alone and loaded | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 12 | the controller live while link and load change | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_dynamic.sh` | 25 |
+| 12b | the same with a second schedule (the first's conditions in other orders and combinations), so the live comparison is two runs, not one | `TAG=lqdyn2 PROFILE=... scripts/longqa_dynamic.sh "14:2000:prefill-loop,14:0:none,14:3000:none,14:0:prefill-loop,14:2000:none"` | 25 |
 | 13 | HotpotQA (multi-passage), all 251 documents of 1k-16k tokens: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"` | 145 |
 | 14 | Qwen3-4B on MultiFieldQA, all 149 documents, at 4 / 2 / 1 Gbps (around 4B's lower break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"` | 265 |
-| 14b | Qwen3-0.6B on MultiFieldQA, 100 documents, at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b N=100 STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
+| 14b | Qwen3-0.6B on MultiFieldQA, all 149 documents (as 1.7B and 4B), at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
 | 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
 | 16 | pull; stop the T4 pair (the L4 pair takes its on-demand quota) | `PAIR=t4 scripts/aws.sh pull`, `PAIR=t4 scripts/aws.sh stop` | 10 |
 
@@ -223,7 +231,8 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 17 | L4 pair up, synced, empty results, the T4 profiles; self-checks on its GPU | `PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l4`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 30 |
 | 18 | what its link delivers, shaped and sustained (the NIC is rated "up to" 10 Gbps: burst credits may run out) | `scripts/link_check.sh "8000:2 4000:2 2000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
 | 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
-| 20 | MultiFieldQA, 149 documents, links, and load at the controller's links | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "8000 4000 2000"` | 140 |
+| 20 | MultiFieldQA, 149 documents, links, and load at the controller's links | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 140 |
+| 20b | drift check: 20 documents, text and cache at 4 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"` | 8 |
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 22 | pull; stop | `PAIR=l4 scripts/aws.sh pull`, `PAIR=l4 scripts/aws.sh stop` | 10 |
 
@@ -234,10 +243,11 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 23 | L40S pair up, synced, empty results, the T4 profiles; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l40s`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
 | 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/midterm_pass.sh` | 16 |
 | 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
-| 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` (if 8B's answers look broken in fp16, rerun with `DTYPE=bfloat16`) | 240 |
-| 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "16000 8000 4000"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"` | 320 |
+| 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S; 8B runs in its native bfloat16 everywhere, `kvnet.agent` BF16_MODELS, smaller models in float16): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh` | 240 |
+| 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "16000 8000 4000")"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 320 |
 | 28b | the 8B GSM8K pass twice more, seeds 43 and 44 | `SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/midterm_pass.sh`, then `SEED=44 ...` | 480 |
 | 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44, both at once (two passes per GPU, each on its own receiver port; accuracy only, so their timing is not used): every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED="43 44" STEPS=gsm8k scripts/midterm_pass.sh` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~360 (est.; 1250 on the T4, one after the other) |
+| 28d | drift check: 20 documents, text and cache at 8 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"` | 8 |
 | 28 | the controller live with the **T4** profile (last; it waits for the profile if step 23's `profiles` had none to bring) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
 | 29 | pull; stop; analyze everything | `PAIR=l40s scripts/aws.sh pull`, `PAIR=l40s scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
@@ -313,7 +323,7 @@ Each experiment writes **one JSON line per question** (sender side):
 | `t_recv_gen` | Judger time (prefill + answer) |
 | `t_recv_prefill` | part of `t_recv_gen` spent re-prefilling shipped tokens (`chain_text`, `doc_text`; 0 otherwise) |
 | `t_e2e` | sum of the above |
-| `correct`, `pred`, `gold`, `answer` | grading and the Judger's full output |
+| `correct`, `correct_exact`, `pred`, `gold`, `answer` | grading and the Judger's full output. GSM8K: `correct` compares the boxed answer's number with gold as numbers (`kvnet.grading`; `\boxed{26.00}` is right for 26), `correct_exact` is LatentMAS's string match; the analysis and `controller fit` regrade rows written before `correct_exact` the same way |
 | `bw_mbps`, `rtt_ms`, `load` | link and receiver-load labels when run under `netem` / next to `kvnet.gpu_load` |
 | `segment`, `schedule` | `--schedule` runs only: which segment of the schedule the message ran in |
 | `oom`, `error` | the receiver ran out of GPU memory on this message: the row keeps what was sent (`payload_bytes`, `t_xfer`), not an answer or receiver times; analyze lists such rows and leaves them out, and a rerun does not retry them |

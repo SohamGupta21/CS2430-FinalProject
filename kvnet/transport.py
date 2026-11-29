@@ -18,7 +18,7 @@ MAX_PAYLOAD = 2 << 30  # 2 GiB; full KV at 2k tokens is ~0.25 GB (fp16) / ~0.5 G
 
 def listen(port: int, host: str = "127.0.0.1") -> socket.socket:
     """No auth/encryption: bind non-loopback only inside a locked-down security group."""
-    return socket.create_server((host, port), reuse_port=True)
+    return socket.create_server((host, port))  # SO_REUSEADDR (create_server's default): a stale listener fails loudly
 
 
 def keepalive(sock: socket.socket) -> socket.socket:

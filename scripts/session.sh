@@ -24,6 +24,9 @@ cd "$(dirname "$0")/.."
 SELF=$PWD/scripts/session.sh UV=~/.local/bin/uv
 T4_LINKS=${T4_LINKS:-"6000 4000 2000"} L4_LINKS=${L4_LINKS:-"8000 4000 2000"} L40S_LINKS=${L40S_LINKS:-"16000 8000 4000"}
 GSM_PROFILE=profiles/qwen3-1.7b_t4_final.json DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json
+# the second live schedule (docs_dynamic2): the first's conditions in other orders and combinations (a low link under
+# load, load on the unshaped link), so the live comparison rests on two runs, not one
+DYN2="14:2000:prefill-loop,14:0:none,14:3000:none,14:0:prefill-loop,14:2000:none"
 # the live GSM8K controller's formats: every profiled one but the size-matched random drops (controls; the replay agrees)
 GSM_CHOICES="text kv_full kv_int8 kv_int4 kv_topk kv_latent_only kv_drop_critic kv_drop_planner kv_drop_prompts"
 B=$(awk '$1=="b"{print $3}' .aws_hosts 2>/dev/null)
@@ -42,20 +45,22 @@ selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
 bench50|aside bench_link_final_rtt50.jsonl && RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"
 bw|aside bw.jsonl && scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
-links|scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50" && TUNE=1 scripts/link_check.sh "0:50 1000:50"
+links|scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50" && UNTUNED=1 scripts/link_check.sh "0:50 1000:50"
 gsm8k|STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
 spot|FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 fit_gsm8k|fit_gsm8k
-controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" STEPS=controller scripts/midterm_pass.sh
+controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec STEPS=controller scripts/midterm_pass.sh
 stress|STEPS="stress sustain" scripts/midterm_pass.sh
 kvtext|STEPS=kvtext POLL=120 scripts/midterm_pass.sh
-docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$T4_LINKS"
+docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$T4_LINKS")"
 fit_docs|fit_docs
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 docs_dynamic|PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh
-hotpot|SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"
-docs_4b|MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"
-docs_06b|MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b N=100 STEPS="all links" scripts/longqa_full.sh "6000"
+docs_dynamic2|TAG=lqdyn2 PROFILE=$DOC_PROFILE scripts/longqa_dynamic.sh "$DYN2"
+hotpot|SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "\$(doc_links 4000)"
+docs_4b|MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "\$(doc_links "4000 2000 1000")"
+docs_06b|MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "\$(doc_links 6000)"
 EOF
 }
 plan_l4() {
@@ -64,7 +69,8 @@ selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
 sustain|STEPS=sustain scripts/midterm_pass.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
-docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$L4_LINKS"
+docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L4_LINKS")"
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 4000"
 EOF
 }
@@ -75,11 +81,12 @@ links|scripts/link_check.sh "16000:2 8000:2 4000:2"
 sustain|STEPS=sustain scripts/midterm_pass.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
 gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
-docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$L40S_LINKS"
-docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"
+docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L40S_LINKS")"
+docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "\$(doc_links "8000 4000 2000")"
 gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
 gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
 gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
+drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
 EOF
 }
@@ -99,6 +106,31 @@ fit_gsm8k() {  # the GSM8K profile on the pass's even items (both halves: b's co
 }
 fit_docs() {  # the long-document profile on the full run's fit half
   $UV run python -m kvnet.controller fit --compute results/lqfull_bw0.jsonl --out $DOC_PROFILE && cp $DOC_PROFILE results/
+}
+doc_links() {  # doc_links "<Mbps ...>": the document links netem held in this session's link check (>= 90% of the
+  # setting with 8 streams, the KV path's stripes); a setting it did not check is kept, and if none held all are kept
+  # (the analysis reports what each transfer got). Prints the links; each decision goes to the log and doc_links.log
+  python3 - "$1" <<'PY' || echo "$1"  # if this fails, the links as planned
+import glob, json, statistics, sys
+links, keep, log = sys.argv[1].split(), [], open("results/doc_links.log", "a")
+def say(m):
+    print(m, file=sys.stderr)
+    print(m, file=log)
+for bw in links:
+    f = sorted(glob.glob(f"results/linkcheck_bw{bw}_rtt2_P8.json"))
+    if not f:
+        keep.append(bw)
+        say(f"doc_links: {bw} Mbps was not in the link check: kept")
+        continue
+    r = [x["sum"]["bits_per_second"] / 1e9 for x in json.load(open(f[-1]))["intervals"]]
+    got = statistics.median(r[1:] if len(r) > 2 else r)  # as kvnet.analyze.handoff.iperf_gbps
+    ok = got >= 0.9 * int(bw) / 1000
+    keep += [bw] if ok else []
+    say(f"doc_links: {bw} Mbps delivered {got:.2f} Gbps: {'kept' if ok else 'left out, netem does not hold it'}")
+if not keep:
+    say(f"doc_links: no setting of {links} held: all kept (see the delivered-goodput tables)")
+print(" ".join(keep or links))
+PY
 }
 wait_profile() {  # wait_profile FILE: the other pairs run the controller on the T4 pair's profile; the pairs run at once,
   # so it may still be on its way (the laptop brings it with `aws.sh profiles`); the plans put this step last
@@ -151,42 +183,56 @@ alive() {  # the session recorded in results/session.pid is running (a pid reuse
 
 steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4 or l40s)" >&2; return 1; }; }
 
-manifest() {  # what this start ran on: one JSON line per start in results/session_<plan>_manifest.jsonl (pulled with the rest)
-  $UV run python - "$1" "$(imds instance-type)" "$(imds instance-life-cycle)" >> "results/session_$1_manifest.jsonl" <<'PY'
-import json, platform, subprocess, sys, time
+manifest() {  # manifest PLAN EVENT: what this start (or end) ran on, one JSON line in results/session_<plan>_manifest.jsonl
+  # (pulled with the rest; kvnet.verify checks one commit per pair). models: the Hugging Face snapshot of each cached
+  # model, so the weights are pinned too (at the first start they are not downloaded yet: the end line has them)
+  $UV run python - "$1" "$(imds instance-type)" "$(imds instance-life-cycle)" "$2" >> "results/session_$1_manifest.jsonl" <<'PY'
+import glob, json, os, platform, subprocess, sys, time
 import torch, transformers
 def sh(c):
     try:
         return subprocess.run(c, shell=True, capture_output=True, text=True, timeout=30).stdout.strip() or None
     except Exception:
         return None
-print(json.dumps({"plan": sys.argv[1], "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "instance_type": sys.argv[2] or None,
-                  "lifecycle": sys.argv[3] or None,
-                  "host": platform.node(), "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh("git status --porcelain")),
+hub = os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub")
+models = {os.path.basename(d)[len("models--"):].replace("--", "/"): open(os.path.join(d, "refs", "main")).read().strip()
+          for d in sorted(glob.glob(os.path.join(hub, "models--*"))) if os.path.exists(os.path.join(d, "refs", "main"))}
+print(json.dumps({"plan": sys.argv[1], "event": sys.argv[4], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "instance_type": sys.argv[2] or None, "lifecycle": sys.argv[3] or None, "host": platform.node(),
+                  "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh("git status --porcelain --untracked-files=no")),
+                  "models": models,
                   "gpu": sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"),
                   "torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
                   "python": platform.python_version()}))
 PY
 }
 
-run() {  # run PLAN: every step not yet done, in order; stop at the first failure (a failure that host b going away or
-  # restarting explains waits for b and runs the step again, up to 5 times: every step resumes)
-  local plan=$1 done_file=results/session_$1.done id cmd tries boot now
+run() {  # run PLAN: every step not yet done, in order. A step that fails runs again (every step resumes): after host b
+  # comes back, if b had gone away or restarted (up to 5 times); else twice more, 10 min apart (a passing failure: a
+  # download, a dropped connection). Then the session stops there.
+  local plan=$1 done_file=results/session_$1.done id cmd tries again boot now
   touch "$done_file"
-  manifest "$plan" || echo "warning: could not write the session manifest"
+  manifest "$plan" start || echo "warning: could not write the session manifest"
   restore_profiles
   while IFS='|' read -r id cmd; do
     [[ -z $id ]] && continue
     if grep -qx "$id" "$done_file"; then echo "== $id: done before, skipped"; continue; fi
     echo "== $id: start $(date -u +%FT%TZ)"
     echo "   $cmd"
-    tries=0 boot=$(boot_b)
+    tries=0 again=0 boot=$(boot_b)
     until eval "$cmd" < /dev/null; do  # no stdin: an ssh inside a step would swallow the rest of the plan
       now=$(boot_b)
       if ((tries < 5)) && [[ -z $now || $now != "$boot" ]]; then
         tries=$((tries + 1))
-        echo "== $id: failed while host b $([[ -z $now ]] && echo "did not answer" || echo "had restarted") (a spot machine AWS reclaimed?) $(date -u +%FT%TZ): retry $tries of 5 once b answers"
+        echo "== $id: failed while host b $([[ -z $now ]] && echo "did not answer" || echo "had restarted") $(date -u +%FT%TZ): retry $tries of 5 once b answers"
         wait_b
+        boot=$(boot_b)
+        echo "== $id: again $(date -u +%FT%TZ)"
+        continue
+      elif ((again < 2)); then
+        again=$((again + 1))
+        echo "== $id: failed $(date -u +%FT%TZ): retry $again of 2 in 10 min (it resumes where it stopped)"
+        sleep 600
         boot=$(boot_b)
         echo "== $id: again $(date -u +%FT%TZ)"
         continue
@@ -197,6 +243,7 @@ run() {  # run PLAN: every step not yet done, in order; stop at the first failur
     echo "$id" >> "$done_file"; echo "== $id: done $(date -u +%FT%TZ)"
   done < <(steps "$plan")
   rm -f results/session.resume
+  manifest "$plan" end || echo "warning: could not write the session manifest"
   echo "== session $plan: every step done $(date -u +%FT%TZ); from the laptop: PAIR=$plan scripts/aws.sh pull"
 }
 

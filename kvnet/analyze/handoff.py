@@ -96,9 +96,15 @@ def gbps_ci(r, key):  # break-even with its 90% bootstrap interval: "6.4 Gbps [5
     return gbps(r[key]) + (f" [{g(ci[0])}-{g(ci[1])}]" if ci and not math.isinf(ci[0]) else "")  # never [inf-inf] -> never
 
 
-def iperf_gbps(path):  # iperf3 -J output: (received Gbps, parallel streams)
+def iperf_gbps(path):
+    """iperf3 -J output -> (delivered Gbps, parallel streams): the median per-interval rate over all streams, after the
+    first interval (slow start). Not end.sum_received: on a shaped link one stream's queued tail can stretch its time
+    (the midterm's 8 streams at 1 Gbps: 0.34 "received" for ~1.0 delivered). scripts/link_check.sh uses the same rule."""
     d = json.load(open(path))
-    return d["end"]["sum_received"]["bits_per_second"] / 1e9, d["start"]["test_start"]["num_streams"]
+    rates = [x["sum"]["bits_per_second"] / 1e9 for x in d.get("intervals", [])]
+    rates = rates[1:] if len(rates) > 2 else rates
+    gbps = st.median(rates) if rates else d["end"]["sum_received"]["bits_per_second"] / 1e9
+    return gbps, d["start"]["test_start"]["num_streams"]
 
 
 IPERF_LINK = re.compile(r"bw(\d+)(?:_rtt(\d+))?_P(\d+)")
@@ -795,12 +801,13 @@ def linkcheck_section(md, paths):
     groups = {}
     for p, g, k, lk in iperf_runs(paths):
         if lk is not None:
-            groups.setdefault((pair_label(p), "_tuned" in Path(p).name, *lk), {})[k] = g
+            groups.setdefault((pair_label(p), "_untuned" not in Path(p).name, *lk), {})[k] = g  # every run is tuned
     if not groups:
         return
     md.append("\n## What the shaped links delivered (iperf3 a -> b, per netem setting)\n\n"
-              "Achieved receive rate with one stream and with several (tuned = scripts/tcp_tune.sh on both hosts: larger TCP "
-              "buffers, for the 50 ms link); of set = the several-stream rate against the setting.\n\n"
+              "Delivered rate with one stream and with several (median per-second rate after the first second; tuned = the run's "
+              "TCP settings, scripts/host_setup.sh; untuned = Ubuntu's defaults, link_check.sh UNTUNED=1, for the record); "
+              "of set = the several-stream rate against the setting.\n\n"
               "| pair | setting | TCP tuned | 1 stream | several streams | of set |\n|---|---|---|---|---|---|")  # fmt: skip
     for (pair, tuned, bw, rtt), by_k in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][3], kv[0][1], -(kv[0][2] or 1e9))):
         multi = max(by_k)

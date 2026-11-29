@@ -149,9 +149,9 @@ sync)
   done
   for pid in $pids; do wait "$pid" || { echo "uv sync failed on a host (see above)"; exit 1; }; done
   # host a drives b on its own (scripts/session.sh): the hosts file, a role marker on each, a key made on a, allowed on b
-  for role in a b; do
+  for role in a b; do  # the role marker and hosts file; no package updates mid-run and the run's TCP settings (host_setup.sh)
     push_key "$role"
-    $SSH "ubuntu@$(host "$role")" "echo $role > ~/.kvnet_role && cat > kvnet/.aws_hosts" < "$HOSTS"
+    $SSH "ubuntu@$(host "$role")" "echo $role > ~/.kvnet_role && cat > kvnet/.aws_hosts && kvnet/scripts/host_setup.sh" < "$HOSTS"
   done
   push_key a
   peer=$($SSH "ubuntu@$(host a)" '[ -f ~/.ssh/kvnet_peer ] || ssh-keygen -q -t ed25519 -N "" -C kvnet-peer -f ~/.ssh/kvnet_peer; cat ~/.ssh/kvnet_peer.pub')

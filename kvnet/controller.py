@@ -50,7 +50,7 @@ from pathlib import Path
 
 import numpy as np
 
-from kvnet import records
+from kvnet import grading, records
 from kvnet.constants import LONGQA_BUCKETS
 
 # a by-length profile's time parts (seconds). sender_gen apart from encode: formats that share one sender generation
@@ -388,7 +388,9 @@ def file_sha256(path):
 
 
 def load_jsonl(*paths):
-    return records.read(*paths)  # a truncated row is skipped with a warning, not fatal
+    """Rows for fitting and analysis: a truncated row is skipped with a warning, not fatal; GSM8K rows from before
+    kvnet.grading are graded again by number (correct; LatentMAS's string grade stays as correct_exact)."""
+    return [grading.regrade(r) for r in records.read(*paths)]
 
 
 def main():

@@ -50,14 +50,13 @@ from pathlib import Path
 
 import torch
 
-from kvnet import codec, fastkv, lm, longqa, records, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
+from kvnet import codec, fastkv, grading, lm, longqa, records, transport  # noqa: F401  (lm puts LatentMAS on sys.path)
 from kvnet import controller as ctl
 from data import load_gsm8k
 from methods import default_agents
 from models import ModelWrapper
 from prompts import build_agent_message_sequential_latent_mas as latent_prompt
 from prompts import build_agent_messages_sequential_text_mas as text_prompt
-from utils import extract_gsm8k_answer, normalize_answer
 
 *SENDERS, JUDGER = default_agents()  # Planner, Critic, Refiner | Judger
 FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP, "doc_kv", "doc_kv_noinstr")  # fp16 KV: fastkv under --transport fast
@@ -307,6 +306,7 @@ def serve(model, args, srv):
     with conn:
         try:
             while True:
+                msg = payload = None  # the previous message's cache is free before the next one arrives (GPU peak: one)
                 try:
                     header, payload = fastkv.recv_frame(conn, pool, stripes, model.device if pipeline_on(args) else None)
                 except ConnectionError:
@@ -480,8 +480,8 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
                  "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset,
                  "answer_logprob": reply.get("answer_logprob"), "answer_min_prob": reply.get("answer_min_prob")}  # fmt: skip
     else:
-        pred = normalize_answer(extract_gsm8k_answer(reply["answer"]))
-        grade = {"correct": bool(pred and pred == item["gold"]), "pred": pred, "gold": item["gold"]}
+        pred, correct, exact = grading.grade(reply["answer"], item["gold"])  # numbers compared (kvnet.grading)
+        grade = {"correct": correct, "correct_exact": exact, "pred": pred, "gold": item["gold"]}
     t_decide = decision["t_decide"] if decision else 0.0
     return {
         "item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3), "fmt": fmt, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
@@ -495,6 +495,11 @@ def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
         **grade, "answer": reply["answer"], "controller": decision, **drop,
         **({"load": args.load_label} if getattr(args, "load_label", None) else {}),  # as handoff_bench --load rows
     }  # fmt: skip
+
+
+# run in their native bfloat16, not float16: fp16's narrower range is a risk for the larger model, and the only GPU that
+# runs it (the L40S) computes bf16 natively. Smaller models stay fp16, which every GPU here runs at full speed.
+BF16_MODELS = {"Qwen/Qwen3-8B"}
 
 
 def parse_args(argv=None):
@@ -536,7 +541,8 @@ def parse_args(argv=None):
     p.add_argument("--model_name", default="Qwen/Qwen3-1.7B")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--dtype", choices=["float16", "bfloat16", "float32"], default=None,
-                   help="default float16 on CUDA (T4 emulates bf16: 7x slower prefill), float32 elsewhere")
+                   help="default on CUDA: float16 (a T4 emulates bf16: 7x slower prefill), except bfloat16 for the models "
+                        "in BF16_MODELS; float32 elsewhere")
     p.add_argument("--max_samples", type=int, default=5, help="run GSM8K test items [--first, --max_samples)")
     p.add_argument("--first", type=int, default=0, help="first item id; splits one pass across machines")
     p.add_argument("--warmup", action="store_true", help="with --first > 0: run item 0 first (analysis drops it as warmup)")
@@ -559,7 +565,8 @@ def parse_args(argv=None):
     p.add_argument("--stress_out", default="results/stress_dynamic.jsonl", help="receiver: the stressor's throughput log")
     p.add_argument("--out", default="results/run.jsonl")
     args = p.parse_args(argv)
-    args.dtype = args.dtype or ("float16" if args.device.startswith("cuda") else "float32")
+    if args.dtype is None:
+        args.dtype = ("bfloat16" if args.model_name in BF16_MODELS else "float16") if args.device.startswith("cuda") else "float32"
     args.answer_tokens = args.answer_tokens or longqa.SUBSETS[args.lq_subset]["answer_tokens"]  # 64 single-doc, 32 multi
     # fields LatentMAS prompts/methods read
     args.prompt, args.text_mas_context_length, args.latent_space_realign = "sequential", -1, False
@@ -585,6 +592,9 @@ def main():
     if Path(args.out).exists():
         prior = records.read(args.out)
         done = {("cost" if r.get("controller") else r["fmt"], r["item_id"]) for r in prior}
+        mine = {"model": args.model_name, "task": args.task, "seed": args.seed}  # rows from before a field existed match
+        if clash := {k: sorted({str(r[k]) for r in prior if k in r and r[k] != v}) for k, v in mine.items() if any(k in r and r[k] != v for r in prior)}:
+            raise SystemExit(f"--out {args.out} has rows from another run ({clash}); resuming would mix them: use another --out")
     rewarm = any(i == 0 for _, i in done)  # a restart: item 0 runs again as the warmup, not recorded twice
     controller = None
     if args.policy == "cost":

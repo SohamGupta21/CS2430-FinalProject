@@ -7,7 +7,7 @@ B=$(awk '$1=="b"{print $3}' .aws_hosts)
 A="scripts/aws.sh ssh a" BB="scripts/aws.sh ssh b"
 $BB 'pkill -f "[k]vnet.bwpass"; true'
 $BB 'cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.bwpass sink --bind 0.0.0.0 >> results/bw_sink.log 2>&1 < /dev/null &) && sleep 5'
-trap '$A kvnet/scripts/netem.sh off; $BB kvnet/scripts/netem.sh off' EXIT
+trap '$A kvnet/scripts/netem.sh off; $BB kvnet/scripts/netem.sh off; $BB "pkill -f \"[k]vnet.bwpass\"; true"' EXIT
 for rtt in $RTTS; do
   for bw in $BWS; do
     $A "kvnet/scripts/netem.sh $bw $rtt" >/dev/null

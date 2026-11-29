@@ -4,8 +4,9 @@ The agents' path (codec.encode -> transport.send/recv -> codec.decode) moves a c
 times: GPU -> pageable host (.cpu()), tensor -> bytes (tobytes), received chunks -> one bytes object (join),
 bytes -> bytearray (decode), host -> GPU. At 16k tokens on a T4 that is ~4.7 s against ~0.6 s of PCIe copies.
 This path copies twice, both over PCIe: each layer GPU -> one reusable pinned host buffer, sent straight from that
-buffer, received straight into the peer's buffer (recv_into), one copy -> GPU. With stripes > 1 the payload is split
-over that many extra TCP connections, to go past one stream's rate (~3.3 Gbps on the testbed).
+buffer, received straight into the peer's buffer (recv_into), one copy -> GPU (plus the copy transformers makes when it
+builds the cache, on the GPU). With stripes > 1 the payload is split over that many extra TCP connections, to go past
+one flow's rate (AWS caps a single flow at ~5 Gbps outside a placement group; the codec path tops out near 3.3 Gbps).
 
 Frames reuse transport's [u64 header_len][u64 payload_len][header JSON] prefix on the control socket, so one reader
 (recv_frame) serves both paths. kv_fast header: {"fmt": "kv_fast", "shape", "dtype", "nbytes", "stripes"}. With
@@ -162,12 +163,15 @@ class Upload:
                     self.copied[i] = True
         sync(self.device)  # the host buffer is reused by the next frame: every copy out of it must be done
         cache = DynamicCache.from_legacy_cache(tuple((self.dev[i, 0], self.dev[i, 1]) for i in range(self.dev.shape[0])))
+        sync(self.device)  # from_legacy_cache copies each layer (transformers 4.57): that copy counts here, in t_decode
+        self.dev = None  # the cache has its own copy: free the shipped one now, not when the Upload is dropped
         return cache, time.perf_counter() - t0
 
 
 def unpack(header, payload, device):
-    """payload: uint8 host tensor from recv_frame, or its Upload (pipelined). One copy to `device`, then a cache of views
-    into it; for an Upload, only the copies still in flight."""
+    """payload: uint8 host tensor from recv_frame, or its Upload (pipelined). One copy to `device`, then the cache
+    (from_legacy_cache copies each layer again; the first copy is freed on return); for an Upload, only the copies
+    still in flight."""
     if isinstance(payload, Upload):
         return payload.finish()
     t0 = time.perf_counter()

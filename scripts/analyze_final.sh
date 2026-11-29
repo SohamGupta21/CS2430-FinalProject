@@ -62,7 +62,7 @@ add --sustain_extra ${xsustain[@]+"${xsustain[@]}"}
 add --linkcheck "$A"/linkcheck*_P*.json ${xlinks[@]+"${xlinks[@]}"}
 add --longqa_extra "$A"/hotpot_bw*.jsonl "$A"/lqfull4b_bw*.jsonl "$A"/lqfull06b_bw*.jsonl ${xlq[@]+"${xlq[@]}"}
 add --longqa_live "$A"/lqctl_bw*.jsonl ${xlive[@]+"${xlive[@]}"}
-add --longqa_dynamic "$A/lqdyn_fixed.jsonl" "$A/lqdyn_cost.jsonl"
+add --longqa_dynamic "$A"/lqdyn*_fixed.jsonl "$A"/lqdyn*_cost.jsonl  # both live schedules (lqdyn, lqdyn2)
 if ((${#missing[@]})); then echo "no files for: ${missing[*]} (those sections are left out)"; fi
 echo "uv run python -m kvnet.analyze ${args[*]}"
 uv run python -m kvnet.analyze "${args[@]}"

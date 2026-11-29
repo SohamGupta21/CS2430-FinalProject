@@ -1,7 +1,7 @@
 """KV-of-text gate: the shipped chain cache is the KV of exactly the shipped ids, and the text and KV hand-offs
 give the Judger the same state (same answer).
 
-Run: uv run python -m kvnet.tests.test_kv_of_text [--device mps]
+Run: uv run python -m kvnet.tests.test_kv_of_text [--device mps]   (float32 by default; --dtype to change it)
 """
 
 import sys
@@ -16,7 +16,12 @@ from data import load_gsm8k
 
 def main():
     fmts = ["chain_text", "chain_kv", "chain_kv_int8"]
-    args = agent.parse_args(["--role", "sender", "--fmt", *fmts, "--max_new_tokens", "64", "--judge_tokens", "64", *sys.argv[1:]])
+    # float32 unless --dtype says otherwise: this checks the hand-off's logic (the cache is the KV of exactly the shipped
+    # ids), and in fp16 or bf16 incremental decoding and one batched prefill differ by rounding alone (~3% of the largest
+    # value on a T4 in fp16), which no tolerance can tell from an off-by-one. The fp16 GPU paths are covered by
+    # test_agent_parity and test_agent_transport.
+    args = agent.parse_args(["--role", "sender", "--fmt", *fmts, "--max_new_tokens", "64", "--judge_tokens", "64",
+                             "--dtype", "float32", *sys.argv[1:]])  # fmt: skip
     model = agent.load_model(args)
     items = list(islice(load_gsm8k(split="test"), 2))
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The final session for one machine pair, run ON host a, so the laptop only starts it, checks on it and pulls results
 # (docs/experiments.md, section 4). After `PAIR=<p> scripts/aws.sh up`, then `sync` and `fresh` (each with PAIR=<p>):
-#   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'   plans t4 | l4 | l40s (one per pair; t4 then
-#                                                                     l4 on demand, l40s on spot at the same time)
+#   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'   plans t4 | l4 | l40s (one per pair, run in
+#                                                                     that order; scripts/run_pairs.sh chains them)
 #   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'     steps done, the current one, the log's tail
 #   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh stop'       stop it (start again later: it resumes)
 #   scripts/session.sh plan t4                                         print the steps (anywhere; runs nothing)
@@ -33,7 +33,8 @@ B=$(awk '$1=="b"{print $3}' .aws_hosts 2>/dev/null)
 # The GSM8K passes run three times (seeds 42, 43, 44: the Judger samples, so each seed is another draw of every answer);
 # the extra seeds are accuracy only (the profile and every timing come from seed 42, so nothing waits on them). The
 # 1.7B model's extra seeds run on the L40S pair, next to 8B's: it decodes ~2.7x faster than a T4 (memory bandwidth), and
-# it shortens the T4 plan, the longest, by ~21 h; same model, same fp16 weights, only the GPU's rounding differs.
+# it shortens the T4 plan, the longest, by ~21 h; same model, same fp16 weights, only the GPU's rounding differs. Both
+# run at the same time (four 1.7B copies per 48 GB GPU; their timing is not used); 8B's two do not fit side by side.
 BENCH_FILES="bench_final_a.jsonl bench_final_b.jsonl bench_link_final.jsonl"
 plan_t4() {
   cat <<EOF
@@ -78,8 +79,7 @@ docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$L40S_LINK
 docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "8000 4000 2000"
 gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
 gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
-gsm8k_s43|SEED=43 STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
-gsm8k_s44|SEED=44 STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
+gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
 EOF
 }

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Laptop: the final session's machine pairs one after another, unattended, so no hours go by between one pair's end
+# and the next one's start (the on-demand GPU quota, 8 vCPUs, fits one xlarge pair at a time). For each pair in PAIRS:
+# bring it up; the first time, sync it, move old results aside, hand it the T4 profiles (L4, L40S) and start its session
+# (scripts/session.sh, run by host a); then check on it every POLL seconds, and once every step is done pull its
+# results, stop it and go on to the next pair.
+#   export AWS_PROFILE=kvnet; caffeinate -is scripts/run_pairs.sh       env: PAIRS="t4 l4 l40s"  POLL=600 (seconds)
+# Keep the laptop awake and online (caffeinate -is: no sleep while on power). If it sleeps, goes offline or this script
+# stops, the sessions carry on on the hosts: run it again. It keeps its progress in results/run_pairs.state ("<pair>
+# started", "<pair> done"): finished pairs are skipped, and a session it started is waited for (or, if it stopped,
+# synced and started again: it resumes), never moved aside. It starts every session itself: a pair started by hand is
+# not known here and would get fresh results (add "<pair> started" to the state file to keep them).
+# A session that stops before its end (a failed step) ends this script with a notification and leaves the pair
+# running, so its logs can be read: fix it (docs/experiments.md, section 4), then run this again.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PAIRS=${PAIRS:-"t4 l4 l40s"} POLL=${POLL:-600} STATE=results/run_pairs.state
+mkdir -p results && touch "$STATE"
+
+say() { echo "$(date '+%F %T') $*"; }
+notify() {  # a line here, and a macOS notification where there is one
+  say "$*"
+  if command -v osascript >/dev/null; then
+    osascript -e "display notification \"${*//\"/}\" with title \"kvnet\"" >/dev/null 2>&1 || true
+  fi
+}
+type_of() { case $1 in t4) echo g4dn.xlarge ;; l4) echo g6.xlarge ;; l40s) echo g6e.xlarge ;; *) return 1 ;; esac; }
+dest_of() { if [[ $1 == t4 ]]; then echo results/final_raw; else echo "results/final_raw_$1"; fi; }
+aw() { local p=$1; shift; PAIR=$p TYPE=$(type_of "$p") scripts/aws.sh "$@"; }  # aws.sh on pair p
+on_a() { aw "$1" ssh a "cd kvnet && $2" < /dev/null; }                        # a command on pair p's host a
+has() { grep -qx "$1 $2" "$STATE"; }                                           # has PAIR started|done
+status() {  # status PAIR: the session's state as one word (done, running, stopped), or nothing if a can't be reached
+  local st
+  st=$(on_a "$1" "scripts/session.sh status" 2>/dev/null) || return 0
+  if grep -q "== session $1: every step done" <<<"$st"; then echo done
+  elif grep -q "^running" <<<"$st"; then echo running
+  elif grep -q "^not running" <<<"$st"; then echo stopped; fi
+}
+
+for p in $PAIRS; do type_of "$p" >/dev/null || { echo "unknown pair: $p (want t4, l4 or l40s)"; exit 1; }; done
+say "pairs: $PAIRS (state: $STATE)"
+
+for p in $PAIRS; do
+  if has "$p" done; then say "$p: done before (pulled and stopped), skipped"; continue; fi
+  say "$p: bringing the pair up ($(type_of "$p"))"
+  until aw "$p" up; do say "$p: up failed (no capacity, or another pair still running?): trying again in 10 min"; sleep 600; done
+  if ! has "$p" started; then  # a fresh session: code, empty results, the T4 profiles, start
+    aw "$p" sync && aw "$p" fresh || { notify "$p: sync or fresh failed; run this again"; exit 1; }
+    if [[ $p != t4 ]]; then aw "$p" profiles || { notify "$p: no T4 profiles to hand on (is the T4 pair done?)"; exit 1; }; fi
+    on_a "$p" "scripts/session.sh start $p" || { notify "$p: its session did not start"; exit 1; }
+    echo "$p started" >> "$STATE"
+  else
+    until st=$(status "$p") && [[ -n $st ]]; do say "$p: host a does not answer yet"; sleep 60; done
+    if [[ $st == stopped ]]; then  # e.g. a fix after a failed step: the code again, then resume
+      say "$p: its session stopped before the end: syncing and starting it again (it resumes)"
+      aw "$p" sync && on_a "$p" "scripts/session.sh start $p" || { notify "$p: its session did not start"; exit 1; }
+    fi
+  fi
+  while true; do
+    sleep "$POLL"
+    case $(status "$p") in
+      done) break ;;
+      running) say "$p: $(on_a "$p" "grep '^== ' results/session_$p.log | tail -1" 2>/dev/null)" ;;
+      stopped)
+        notify "$p: its session stopped before the end; the pair is left running. Look: PAIR=$p scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'"
+        exit 1 ;;
+      *) say "$p: could not reach host a (network?): trying again" ;;
+    esac
+  done
+  aw "$p" pull || { notify "$p: pull failed; run this again"; exit 1; }
+  aw "$p" stop >/dev/null || { notify "$p: stop failed: stop it by hand (PAIR=$p scripts/aws.sh stop), then run this again"; exit 1; }
+  echo "$p done" >> "$STATE"
+  notify "$p: every step done, results in $(dest_of "$p"), pair stopped"
+done
+notify "every pair done. On the laptop: uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl (needs the Jev key), then scripts/analyze_final.sh"

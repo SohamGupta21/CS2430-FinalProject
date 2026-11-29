@@ -107,7 +107,7 @@ def check_drift(drift, base, problems, warnings):
     lo, hi = DRIFT_RANGE
     if not lo <= ratio <= hi:
         problems.append(f"{drift}: the same documents took {ratio:.2f}x as long as in {base}: the machines changed")
-    if same < SAME_ANSWERS_MIN:
+    if len(pairs) >= MIN_N and same < SAME_ANSWERS_MIN:  # a smoke run's few pairs: one differing answer is no evidence
         problems.append(f"{drift}: only {same:.0%} of answers match {base} (greedy decoding): different code or model?")
     print(f"drift: {len(pairs)} messages, median e2e again / first {ratio:.3f}, identical answers {same:.0%}")
 

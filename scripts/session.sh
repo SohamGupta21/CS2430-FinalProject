@@ -98,7 +98,8 @@ EOF
 # smoke plans: each pair's plan on a few items, documents and links, through the same scripts, file names, health gates
 # and handoffs, so a problem that only real hardware shows (netem at multi-Gbps, a first boot, disk, 8B in bfloat16,
 # two 1.7B passes on one GPU) turns up in ~1 h instead of hours into the real run; the session log's timestamps give
-# each step's real duration. scripts/run_pairs.sh SMOKE=1 runs them; the real run's fresh moves their results aside.
+# each step's real duration. docs_long / docs_long_4b: the longest documents (14k-16k tokens) on the T4, loaded 1.7B
+# and 4B, the cases nearest its memory limit (kvnet.smoke lists any out-of-memory messages). scripts/run_pairs.sh SMOKE=1 runs them; the real run's fresh moves their results aside.
 plan_smoke_t4() {
   cat <<EOF
 prefetch|prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
@@ -115,6 +116,8 @@ drift|TAG=lqdrift N=3 STEPS=links scripts/longqa_full.sh "4000" && gate a drift 
 docs_controller|PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 8 "4000"
 docs_dynamic|PROFILE=$DOC_PROFILE N=8 scripts/longqa_dynamic.sh "2:0:none,2:2000:prefill-loop"
 docs_4b|links=\$(doc_links 4000) && MODEL=Qwen/Qwen3-4B TAG=lqfull4b N=3 STEPS="all links" scripts/longqa_full.sh "\$links"
+docs_long|DOC_MIN=14000 TAG=lqlong N=3 LOAD_BWS=0 STEPS="links load" scripts/longqa_full.sh "4000"
+docs_long_4b|DOC_MIN=14000 MODEL=Qwen/Qwen3-4B TAG=lqlong4b N=3 STEPS=links scripts/longqa_full.sh "4000"
 EOF
 }
 plan_smoke_l4() {

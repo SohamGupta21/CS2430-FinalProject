@@ -269,7 +269,13 @@ scripts/analyze_midterm.sh    # the midterm, from the committed results/aws/, in
 
 `kvnet.verify` checks, per machine pair, that every file its session writes is there, every row parses and appears
 once, every format finished the same items, no time is negative or missing, and the session recorded every step; it
-exits 1 on a problem (formats with fewer items and out-of-memory rows are warnings). In the analysis, a section that
+exits 1 on a problem (formats with fewer items and out-of-memory rows are warnings); `analyze_final.sh` saves its report
+as `results/final/verify.txt` and `summary.md` opens with its verdict. Conventions the analysis keeps: formats are
+compared on the questions or documents every compared format finished; paired tests (McNemar, sign-flip) where the data
+are paired, and in the causal and over-draws sections every p-value is also Holm-adjusted over that section's tests;
+small checks (10-item spot and KV-of-text runs) carry bootstrap intervals; the long-document replays use the receiver
+slowdowns measured on each set's loaded passes (the T4 set's for sets without one); best-fixed and oracle baselines
+picked afterwards on the same items are labelled as optimistic. In the analysis, a section that
 raises becomes a note in `summary.md` (traceback on stderr) instead of ending the run, the failed sections are listed at
 the end, and the exit status is nonzero.
 

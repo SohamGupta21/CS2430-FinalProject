@@ -16,8 +16,9 @@ for f in "$A"/qwen3-*_final.json; do  # profiles session.sh fit on host a: the r
   [[ -f profiles/$(basename "$f") ]] || { cp "$f" profiles/ && echo "restored profiles/$(basename "$f") (commit it with the results)"; }
 done
 dirs=("$RAW"); for E in $EXTRA; do [[ -d $E ]] && dirs+=("$E"); done
-echo "== checking the pulled results (kvnet.verify)"
-uv run python -m kvnet.verify "${dirs[@]}" \
+echo "== checking the pulled results (kvnet.verify; the report goes to $OUT/verify.txt, its verdict into summary.md)"
+mkdir -p "$OUT"
+uv run python -m kvnet.verify "${dirs[@]}" | tee "$OUT/verify.txt" \
   || echo "kvnet.verify found problems (listed above): the analysis runs anyway, but sections over missing or broken files are incomplete"
 for f in "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl" "$A/bw.jsonl"; do
   [[ -f $f ]] || { echo "missing $f: the GSM8K pass (midterm_pass.sh STEPS=gsm8k) and bw_pass.sh come first"; exit 1; }
@@ -40,11 +41,13 @@ add --bench "$A/bench_final_a.jsonl" "$B/bench_final_b.jsonl" "$A/bench_link_fin
   "$A/bench_load_a.jsonl" "$B/bench_load_b.jsonl"
 add --iperf "$A"/iperf_final_bw*_P*.json
 add --live "$A"/controller_live_bw*.jsonl
-add --causal "$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl"  # the causal variants ran in the GSM8K pass, on the same generations
+causal=("$A/gsm8k_a.jsonl" "$B/gsm8k_b.jsonl")  # the causal variants ran in each GSM8K pass, on the same generations
+for E in $EXTRA; do causal+=("$E"/a/gsm8k8b_a.jsonl "$E"/b/gsm8k8b_b.jsonl); done  # 8B's (L40S), its own section
+add --causal "${causal[@]}"
 add --stress "$B/stress_b.jsonl" "$A/stress_a.jsonl"
 add --sustain "$A/iperf_sustain_P8.json"
 add --longqa "$A"/lqfull_bw*.jsonl
-xbench=() xcompute=() xlq=() xlive=() xsustain=() xlinks=() xseeds=()
+xbench=() xcompute=() xlq=() xlive=() xsustain=() xlinks=() xseeds=() xdrift=()
 for E in $EXTRA; do  # other machine pairs (DEST=results/final_raw_<pair> scripts/aws.sh pull)
   xbench+=("$E/a/bench_final_a.jsonl" "$E/b/bench_final_b.jsonl" "$E/a/bench_link_final.jsonl")
   for f in "$E"/a/gsm8k*_a.jsonl "$E"/b/gsm8k*_b.jsonl; do  # the extra seeds' passes (*_s<seed>_*) go in --compute_seeds
@@ -52,6 +55,7 @@ for E in $EXTRA; do  # other machine pairs (DEST=results/final_raw_<pair> script
   done
   xlq+=("$E"/a/lqfull*_bw*.jsonl "$E"/a/hotpot*_bw*.jsonl)
   xlive+=("$E"/a/lqctl_bw*.jsonl)
+  xdrift+=("$E"/a/lqdrift_bw*.jsonl)
   xsustain+=("$E/a/iperf_sustain_P8.json")
   xlinks+=("$E"/a/linkcheck*_P*.json)
 done
@@ -62,6 +66,7 @@ add --sustain_extra ${xsustain[@]+"${xsustain[@]}"}
 add --linkcheck "$A"/linkcheck*_P*.json ${xlinks[@]+"${xlinks[@]}"}
 add --longqa_extra "$A"/hotpot_bw*.jsonl "$A"/lqfull4b_bw*.jsonl "$A"/lqfull06b_bw*.jsonl ${xlq[@]+"${xlq[@]}"}
 add --longqa_live "$A"/lqctl_bw*.jsonl ${xlive[@]+"${xlive[@]}"}
+add --longqa_drift "$A"/lqdrift_bw*.jsonl ${xdrift[@]+"${xdrift[@]}"}  # the same documents again before the live controller
 add --longqa_dynamic "$A"/lqdyn*_fixed.jsonl "$A"/lqdyn*_cost.jsonl  # both live schedules (lqdyn, lqdyn2)
 if ((${#missing[@]})); then echo "no files for: ${missing[*]} (those sections are left out)"; fi
 echo "uv run python -m kvnet.analyze ${args[*]}"

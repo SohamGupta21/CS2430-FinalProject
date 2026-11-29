@@ -16,6 +16,7 @@
 # waits until `PAIR=<p> scripts/aws.sh profiles` (laptop) has brought it, once the T4 session has done fit_docs.
 # A major problem stops the session at once, without retrying: a health gate (kvnet.gate) on a step's results, a GPU
 # that stops answering, or the controller's loaded link not holding (exit 3; docs/experiments.md, "What stops the run").
+# After the last step both hosts power off (STOP_AFTER=30 min later; self_stop): the pair is stopped, its results kept.
 # Any other failed step runs again: once host b answers, if b had gone away or restarted (up to 5 times), else twice
 # more, 10 min apart (every step resumes). Document links are the plan's (env T4_LINKS="6000 4000 2000" L4_LINKS="8000
 # 4000 2000" L40S_LINKS="16000 8000 4000"), less the ones the session's own link check showed netem cannot hold.
@@ -23,6 +24,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 SELF=$PWD/scripts/session.sh UV=~/.local/bin/uv
 source scripts/lib.sh  # B (host b's private IP), gate (kvnet.gate: exit 3 stops the session)
+STOP_AFTER=${STOP_AFTER:-30}  # minutes from the last step until both hosts power off (0: never; self_stop)
 T4_LINKS=${T4_LINKS:-"6000 4000 2000"} L4_LINKS=${L4_LINKS:-"8000 4000 2000"} L40S_LINKS=${L40S_LINKS:-"16000 8000 4000"}
 GSM_PROFILE=profiles/qwen3-1.7b_t4_final.json DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json
 # the second live schedule (docs_dynamic2): the first's conditions in other orders and combinations (a low link under
@@ -245,6 +247,17 @@ restore_profiles() {  # profiles fit here earlier in the session, if something r
   done
   return 0
 }
+self_stop() {  # both hosts power off STOP_AFTER minutes from now. EC2 stops a machine shut down from inside (aws.sh
+  # launches them so): disks and results are kept, and a finished pair costs nothing while the laptop sleeps. An awake
+  # laptop (run_pairs.sh polls every 10 min) pulls and stops the pair first; one that wakes later starts it to pull it.
+  # A systemd timer, not shutdown +N, which refuses ssh logins (a pull) for its last 5 minutes; a restart clears it.
+  # Its line is not a "== " line: run_pairs.sh reads the log's last one for "every step done".
+  ((STOP_AFTER > 0)) || return 0
+  scripts/aws.sh ssh b "sudo systemd-run -q --on-active=${STOP_AFTER}min systemctl poweroff" < /dev/null \
+    || echo "   host b: could not schedule its power-off (it stays running)"
+  sudo systemd-run -q --on-active="${STOP_AFTER}min" systemctl poweroff || echo "   host a: could not schedule its power-off (it stays running)"
+  echo "   both hosts power off at $(date -u -d "+$STOP_AFTER min" +%TZ) (stopped: disks and results kept) unless the laptop stops them first"
+}
 alive() {  # the session recorded in results/session.pid is running (a pid reused after a reboot is not it)
   local pid
   pid=$(cat results/session.pid 2>/dev/null) && [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null \
@@ -264,12 +277,15 @@ def sh(c):
         return subprocess.run(c, shell=True, capture_output=True, text=True, timeout=30).stdout.strip() or None
     except Exception:
         return None
+# tracked files sync leaves out on purpose are not changes: results/ (the hosts' own) and the submodule's slides PDF
+# (--ignore-submodules=dirty: a submodule at another commit still counts)
+GIT_STATUS = "git status --porcelain --untracked-files=no --ignore-submodules=dirty -- . ':(exclude)results'"
 hub = os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub")
 models = {os.path.basename(d)[len("models--"):].replace("--", "/"): open(os.path.join(d, "refs", "main")).read().strip()
           for d in sorted(glob.glob(os.path.join(hub, "models--*"))) if os.path.exists(os.path.join(d, "refs", "main"))}
 print(json.dumps({"plan": sys.argv[1], "event": sys.argv[3], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                   "instance_type": sys.argv[2] or None, "host": platform.node(),
-                  "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh("git status --porcelain --untracked-files=no")),
+                  "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh(GIT_STATUS)),
                   "models": models,
                   "gpu": sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"),
                   "torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
@@ -326,6 +342,7 @@ run() {  # run PLAN: every step not yet done, in order. Exit 3 from a step (a he
   done < <(steps "$plan")
   manifest "$plan" end || echo "warning: could not write the session manifest"
   echo "== session $plan: every step done $(date -u +%FT%TZ); from the laptop: PAIR=$plan scripts/aws.sh pull"
+  self_stop
 }
 
 case ${1:-} in

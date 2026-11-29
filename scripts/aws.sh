@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Two-GPU testbed for kvnet. Run from the repo root on your laptop.
-#   scripts/aws.sh up      create (or start) the pair's 2 machines (TYPE, default g4dn.xlarge; SPOT=1: spot machines,
-#                          below), allow ssh from this IP, make the pair active (.aws_hosts, which the experiment scripts
-#                          read when run from the laptop)
+#   scripts/aws.sh up      create (or start) the pair's 2 machines (TYPE, default g4dn.xlarge), allow ssh from this IP,
+#                          make the pair active (.aws_hosts, which the experiment scripts read when run from the laptop)
 #   scripts/aws.sh use     make an existing pair active again (PAIR=...)
 #   scripts/aws.sh sync    rsync repo to both + uv sync
 #   scripts/aws.sh ssh a|b ssh into sender (a) / receiver (b)
@@ -13,18 +12,14 @@
 #   scripts/aws.sh profiles  the T4 pair's fitted controller profiles (its host a's results/) into profiles/ here and
 #                          onto this pair's host a: the L4 and L40S sessions' last step (the controller with the T4
 #                          profile) waits for them
-#   scripts/aws.sh check   read-only: your login, the GPU quotas, and dry runs (nothing launches) of launching TYPE on
-#                          demand and as spot and of cancelling a spot request
-#   scripts/aws.sh stop    stop both (keeps disks; ~$0.02/hr for 2x100 GB)
-#   scripts/aws.sh down    terminate both (deletes disks; a spot pair's requests are cancelled first)
+#   scripts/aws.sh check   read-only: your login, the GPU quota, and a dry run (nothing launches) of launching TYPE
+#   scripts/aws.sh stop    stop both and wait until they are (keeps disks; ~$0.02/hr for 2x100 GB)
+#   scripts/aws.sh down    terminate both (deletes disks)
 # Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
 # the T4 pair, PAIR=t4 or unset, is kvnet-a/b). Every command acts on PAIR if it is set (each pair keeps its own
 # .aws_hosts.<pair>), else on the active pair: with two pairs up, set PAIR on every command. PAIR=all stop|down acts on
-# every kvnet machine. Quotas are per account in vCPUs, any mix of g4dn/g6/g6e: 8 on demand (one xlarge pair at a time:
-# scripts/run_pairs.sh runs the pairs in order) and, separately, 8 spot (a SPOT=1 pair could run alongside, but the
-# teammate IAM policy does not allow spot launches; docs/experiments.md, sections 1 and 4).
-# SPOT=1: persistent spot requests that stop (not terminate) the machines when AWS reclaims them, so their disks and
-# results stay; AWS starts them again when it has capacity and the session on host a resumes (scripts/session.sh).
+# every kvnet machine. The GPU quota is per account in vCPUs, any mix of g4dn/g6/g6e: 8 on demand, one xlarge pair at a
+# time (scripts/run_pairs.sh runs the pairs in order; docs/experiments.md, sections 1 and 4).
 # Security group "kvnet": ssh from the IPs that ran `up` + all traffic between members.
 # SSH = EC2 Instance Connect: your personal key (~/.ssh/kvnet_ed25519, made on first use) is pushed
 # with your own AWS credentials for 60 s before each connection. No shared key files.
@@ -68,27 +63,11 @@ push_key() {  # push_key ROLE [HOSTS_FILE]: authorize our key on that host for t
     --instance-os-user ubuntu --ssh-public-key "file://$IDKEY.pub" >/dev/null
 }
 
-launch() {  # launch ROLE SUBNET [SG] [--dry-run]: one machine of this pair, on demand or (SPOT=1) as a persistent spot
-  # request whose machine stops when AWS reclaims it (tagged too: the IAM policy keys on the Project tag)
-  local tags="Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$1},{Key=Name,Value=$NAME-$1}]"
-  local spec=("ResourceType=instance,$tags") market=()
-  if [[ ${SPOT:-0} == 1 ]]; then
-    spec+=("ResourceType=spot-instances-request,$tags")
-    market=(--instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=persistent,InstanceInterruptionBehavior=stop}')
-  fi
+launch() {  # launch ROLE SUBNET [SG] [--dry-run]: one machine of this pair (tagged: the IAM policy keys on the Project tag)
   aws ec2 run-instances ${4:-} --image-id $AMI --instance-type "$TYPE" --subnet-id "$2" ${3:+--security-group-ids $3} \
-    --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=100,VolumeType=gp3}' ${market[@]+"${market[@]}"} \
-    --tag-specifications "${spec[@]}" --query 'Instances[0].InstanceId' --output text
-}
-
-cancel_spot() {  # cancel_spot ID...: cancel these machines' persistent spot requests, if any (terminating a machine whose
-  # request is still open makes AWS launch it again)
-  local reqs
-  reqs=$(aws ec2 describe-instances --instance-ids "$@" --query 'Reservations[].Instances[].SpotInstanceRequestId' \
-    --output text | tr -s '\t ' '\n' | grep '^sir-' || true)
-  if [[ -z $reqs ]]; then return 0; fi
-  aws ec2 cancel-spot-instance-requests --spot-instance-request-ids $reqs \
-    --query 'CancelledSpotInstanceRequests[].[SpotInstanceRequestId,State]' --output text
+    --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=100,VolumeType=gp3}' \
+    --tag-specifications "ResourceType=instance,Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$1},{Key=Name,Value=$NAME-$1}]" \
+    --query 'Instances[0].InstanceId' --output text
 }
 
 case ${1:-} in
@@ -114,17 +93,14 @@ up)
       [[ $launched == 2 ]] && { echo "launched in $az"; break; }
       gone=$(ids)  # a launched alone: terminate it and try the next AZ (ids() no longer lists it once it shuts down)
       if [[ -n $gone ]]; then
-        cancel_spot $gone || echo "could not cancel the spot request of $gone: cancel it in the EC2 console (Spot Requests), or AWS relaunches it"
         aws ec2 terminate-instances --instance-ids $gone >/dev/null && aws ec2 wait instance-terminated --instance-ids $gone || true
       fi
     done
-    [[ -n $(ids) ]] || { echo "no AZ had capacity for two $TYPE$([[ ${SPOT:-0} == 1 ]] && echo " (spot)") (or the account may not launch them); try again later"; exit 1; }
+    [[ -n $(ids) ]] || { echo "no AZ had capacity for two $TYPE (or the account may not launch them); try again later"; exit 1; }
   else
-    aws ec2 start-instances --instance-ids $(ids) >/dev/null \
-      || echo "could not start them now (a spot pair AWS stopped starts again when AWS has capacity): waiting up to 10 min"
+    aws ec2 start-instances --instance-ids $(ids) >/dev/null
   fi
-  aws ec2 wait instance-running --instance-ids $(ids) \
-    || { echo "not running yet; run up again later (a reclaimed spot pair comes back when AWS has capacity)"; exit 1; }
+  aws ec2 wait instance-running --instance-ids $(ids)
   aws ec2 describe-instances --instance-ids $(ids) \
     --query 'Reservations[].Instances[].[Tags[?Key==`Role`]|[0].Value,PublicDnsName,PrivateIpAddress,InstanceId]' --output text | sort >"$HOSTS"
   cp "$HOSTS" .aws_hosts && printf '%s' "$PAIR" >.aws_pair
@@ -198,12 +174,10 @@ profiles)
   ;;
 check)
   echo "login: $(aws sts get-caller-identity --query Arn --output text)"
-  for q in "L-DB2E81BA Running On-Demand G and VT instances" "L-3819A6DF All G and VT Spot Instance Requests"; do
-    code=${q%% *}  # by code: one call (the full list comes in ~90 pages, and --query runs on each page)
-    v=$(aws service-quotas get-service-quota --service-code ec2 --quota-code "$code" --query Quota.Value --output text 2>/dev/null \
-      || aws service-quotas list-service-quotas --service-code ec2 --query "Quotas[?QuotaCode=='$code'].Value" --output text | grep -m1 '[0-9]')
-    printf '%-38s %s vCPUs\n' "${q#* }:" "${v:-?}"
-  done
+  code=L-DB2E81BA  # Running On-Demand G and VT instances; by code: one call (the full list comes in ~90 pages)
+  v=$(aws service-quotas get-service-quota --service-code ec2 --quota-code $code --query Quota.Value --output text 2>/dev/null \
+    || aws service-quotas list-service-quotas --service-code ec2 --query "Quotas[?QuotaCode=='$code'].Value" --output text | grep -m1 '[0-9]')
+  echo "GPU quota (Running On-Demand G and VT instances): ${v:-?} vCPUs (one xlarge pair = 8)"
   SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=kvnet --query 'SecurityGroups[0].GroupId' --output text)
   SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=us-east-1b \
     --query 'Subnets[0].SubnetId' --output text)
@@ -211,14 +185,10 @@ check)
   verdict() {  # one line from a dry run's error output
     if grep -q DryRunOperation <<<"$1"; then echo "allowed"
     elif grep -q UnauthorizedOperation <<<"$1"; then echo "DENIED by the IAM policy"
-    elif grep -q InvalidSpotInstanceRequestID <<<"$1"; then echo "probably allowed (AWS looked up the made-up request id)"
     else echo "unclear: $(head -c 300 <<<"$1" | tr '\n' ' ')"; fi
   }
-  echo "launch $TYPE as $NAME-a, on demand: $(verdict "$(SPOT=0 launch a "$SUBNET" "$SG" --dry-run 2>&1)")"
-  echo "launch $TYPE as $NAME-a, spot:      $(verdict "$(SPOT=1 launch a "$SUBNET" "$SG" --dry-run 2>&1)")"
-  echo "cancel a spot request (down):    $(verdict "$(aws ec2 cancel-spot-instance-requests --dry-run \
-    --spot-instance-request-ids sir-00000000 2>&1)")"
-  echo "(dry runs check the IAM policy only, not the quota or whether AWS has machines free)"
+  echo "launch $TYPE as $NAME-a: $(verdict "$(launch a "$SUBNET" "$SG" --dry-run 2>&1)")"
+  echo "(the dry run checks the IAM policy only, not the quota or whether AWS has machines free)"
   ;;
 stop)  # and wait until they are stopped: the next pair's up needs their quota back
   aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text
@@ -227,9 +197,7 @@ stop)  # and wait until they are stopped: the next pair's up needs their quota b
 down)
   gone=$(ids)
   [[ -n $gone ]] || { echo "no machines to terminate"; exit 0; }
-  cancel_spot $gone || { echo "could not cancel the spot requests, so terminating would make AWS launch the machines again:"
-    echo "cancel them in the EC2 console (Spot Requests) or ask for ec2:CancelSpotInstanceRequests, then down again"; exit 1; }
   aws ec2 terminate-instances --instance-ids $gone --query 'TerminatingInstances[].CurrentState.Name' --output text
   ;;
-*) sed -n 2,26p "$0"; exit 1 ;;
+*) sed -n 2,22p "$0"; exit 1 ;;
 esac

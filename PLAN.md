@@ -48,7 +48,7 @@ several TCP streams, receiver load on the hand-off, Qwen3-4B timing.
 
 Everything below is built and tested off AWS and waits on the final session, a fresh one in which every result of the
 final report is measured again (none comes from the midterm's files): [`docs/experiments.md`](docs/experiments.md#4-the-final-runs-in-order)
-lists it in order (four days: T4, then an L4 and an L40S pair, the professor's advice to evaluate across machines and
+lists it in order (~62.5 h, one pair after another: T4, then an L4 and an L40S pair, the professor's advice to evaluate across machines and
 models; Qwen3-0.6B to 8B). Beyond the items below it covers: GSM8K on 200 new items (101-300) with
 every format and the causal controls in one pass; KV-of-text end to end (the midterm timed synthetic tokens);
 multi-passage QA (HotpotQA, the report's "pulling evidence from several sources") and a second model (Qwen3-4B) on
@@ -102,5 +102,5 @@ near the break-even, where the either-or choice gains ~1%).
 ## Cost and infrastructure notes
 
 - AWS us-east-1, account quotas: On-Demand G = 8 vCPUs, Spot G = 8 vCPUs (2 machines each).
-- Midterm run ≈ $10; the final runs ≈ $6. Stopped machines cost ≈ $0.02/hr (disks). `scripts/aws.sh down` deletes them.
+- Midterm run ≈ $10; the final session ≈ $150 (docs/experiments.md, section 4). Stopped machines cost ≈ $0.02/hr (disks). `scripts/aws.sh down` deletes them.
 - g4dn capacity varies by zone; `scripts/aws.sh up` tries each zone until both machines fit in one.

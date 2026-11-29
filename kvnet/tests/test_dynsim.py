@@ -1,10 +1,10 @@
 """Self-check for kvnet.dynsim on synthetic records with known costs (numpy only, ~1 s).
-Run: uv run python -m kvnet.test_dynsim"""
+Run: uv run python -m kvnet.tests.test_dynsim"""
 
 from kvnet import dynsim as ds
-from kvnet.test_controller import longqa_records
+from kvnet.tests.test_controller import longqa_records
 
-# kvnet.test_controller.longqa_records: re-prefill 0.1 s/k + 0.01 s/k^2, doc_kv 0.04 s/k encode + decode and 112 KB per
+# kvnet.tests.test_controller.longqa_records: re-prefill 0.1 s/k + 0.01 s/k^2, doc_kv 0.04 s/k encode + decode and 112 KB per
 # token, answers 0.5 s. doc_kv then wins at every length at 20 Gbps and at no length at 2 Gbps; at 5 Gbps it wins only
 # above ~12k tokens unloaded and at every length at 3x load.
 RECS = longqa_records(n_items=40)

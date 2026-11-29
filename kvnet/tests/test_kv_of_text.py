@@ -1,7 +1,7 @@
 """KV-of-text gate: the shipped chain cache is the KV of exactly the shipped ids, and the text and KV hand-offs
 give the Judger the same state (same answer).
 
-Run: uv run python -m kvnet.test_kv_of_text [--device mps]
+Run: uv run python -m kvnet.tests.test_kv_of_text [--device mps]
 """
 
 import sys

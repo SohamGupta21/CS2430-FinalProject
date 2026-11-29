@@ -1,5 +1,5 @@
 """GSM8K grading (kvnet.grading): numbers compared as numbers; LatentMAS's string grade kept as correct_exact.
-  uv run python -m kvnet.test_grading"""
+  uv run python -m kvnet.tests.test_grading"""
 
 from kvnet import grading
 

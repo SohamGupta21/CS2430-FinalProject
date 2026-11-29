@@ -13,7 +13,11 @@ e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) 
                     (fig7), pipelined hand-off, per-message replay and sweep (fig8), the two-panel midterm figure; bench
                     rows labelled "load" feed only the receiver-under-load section (fig12; --stress: the stressor's rate)
   --sustain         does the multi-stream rate hold, or was it burst credit (fig9)
-  --causal          causal test of Critic-template copying (causal.py, fig11); never put these files in --compute
+  --causal          causal test of Critic-template copying (causal.py, fig11), per model; the final GSM8K passes, which
+                    ran the variants with every other format
+  --compute_seeds   the GSM8K passes again with other seeds (seeds.py): accuracy over draws, noise floor, paired tests
+  --linkcheck       link_check.sh outputs: what each shaped link delivered, per pair;  --sustain_extra: the other pairs'
+                    sustained rate
   --longqa          long-document QA (longqa.py): by length bucket and link (fig10), the controller replayed on it, and
                     simulated under changing link and load (kvnet.dynsim, fig13); loaded rows get their own section
   --longqa_extra    other long-document runs (HotpotQA, another model, another GPU): per set, the length table and its
@@ -21,6 +25,8 @@ e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) 
   --bench_extra     other machine pairs' handoff_bench runs: break-even per GPU and model, formula vs measured (fig16)
   --compute_extra   other models' GSM8K passes: accuracy per format and model, escalation per model
   --longqa_live     the controller live on long documents;  --longqa_dynamic: live under changing conditions (fig14)
+  --longqa_drift    the same documents again before the live controller (session.sh drift)
+summary.md opens with kvnet.verify's verdict when scripts/analyze_final.sh saved it (verify.txt in --out).
 """
 
 import argparse
@@ -47,7 +53,7 @@ def main():
                    help="scripts/link_check.sh outputs (linkcheck[_tuned]_bw<bw>_rtt<rtt>_P<n>.json), any pair: what netem delivered")
     p.add_argument("--sustain_extra", nargs="*", default=[], help="the other machine pairs' iperf_sustain_P8.json (sustained bandwidth)")
     p.add_argument("--compute_extra", nargs="*", default=[],
-                   help="GSM8K passes of other models (midterm_pass.sh STEPS=gsm8k MODEL=...): the across-models section")
+                   help="GSM8K passes of other models (measure.sh STEPS=gsm8k MODEL=...): the across-models section")
     p.add_argument("--live", nargs="*", default=[], help="kvnet.agent --policy cost outputs (scripts/controller_check.sh)")
     p.add_argument("--profile", default=None, help="live section: controller profile to re-check against (default: the one the live records name)")
     p.add_argument("--iperf", nargs="*", default=[], help="iperf3 -J outputs: unshaped multi-stream goodput")

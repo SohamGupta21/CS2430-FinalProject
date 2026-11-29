@@ -12,8 +12,7 @@ import matplotlib.ticker
 import numpy as np
 
 from kvnet import dynsim
-from kvnet.analyze.common import INK, INK2, STYLE, cut_off, gpu_short, section, short, style_axes
-from kvnet.analyze.handoff import link_name
+from kvnet.analyze.common import INK, INK2, N_BOOT, STYLE, boot_idx, cut_off, gpu_short, link_name, pct95, section, short, style_axes
 from kvnet.constants import LONGQA_BUCKETS
 from kvnet.controller import (
     PARTS,
@@ -45,20 +44,6 @@ LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], 
             "doc_kv_noinstr": (STYLE["cost"][0], "*")}  # fmt: skip
 
 
-N_BOOT = 2000
-
-
-def boot_idx(n, n_boot=N_BOOT, seed=0):
-    """n_boot resamples of n documents with replacement, as an (n_boot, n) index array: every format and statistic
-    shares the same draws, so paired differences keep their pairing."""
-    return np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
-
-
-def ci95(vals):
-    """95% percentile interval of bootstrap statistics."""
-    return float(np.quantile(vals, 0.025)), float(np.quantile(vals, 0.975))
-
-
 def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
     """The latency / F1 trade-off with uncertainty: per link, each format's mean e2e and F1 over the documents every
     format on that link finished, with 95% bootstrap intervals (resampling documents), and paired against doc_text (the
@@ -78,10 +63,10 @@ def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
         f1 = {f: np.array([by[(f, i)]["f1"] for i in ids]) for f in lf}
         tb, fb = {f: t[f][idx].mean(1) for f in lf}, {f: f1[f][idx].mean(1) for f in lf}
         for f in lf:
-            (tl, th), (fl, fh) = ci95(tb[f]), ci95(fb[f])
+            (tl, th), (fl, fh) = pct95(tb[f]), pct95(fb[f])
             paired = "- | -"
             if base in lf and f != base:
-                (dl, dh), (rl, rh) = ci95(fb[f] - fb[base]), ci95(tb[f] / tb[base])
+                (dl, dh), (rl, rh) = pct95(fb[f] - fb[base]), pct95(tb[f] / tb[base])
                 paired = (f"{f1[f].mean() - f1[base].mean():+.3f} [{dl:+.3f}, {dh:+.3f}] | "
                           f"{t[f].mean() / t[base].mean():.2f}x [{rl:.2f}, {rh:.2f}]")  # fmt: skip
             md.append(f"| {link_name(bw, rtt)} | {len(ids)} | {f} | {t[f].mean():.2f} s [{tl:.2f}, {th:.2f}] | "
@@ -105,7 +90,7 @@ def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
                     continue
                 idx = boot_idx(len(both))
                 tf, tb = np.array([by[(f, i)]["t_e2e"] for i in both]), np.array([by[(base, i)]["t_e2e"] for i in both])
-                lo, hi = ci95(tf[idx].mean(1) / tb[idx].mean(1))
+                lo, hi = pct95(tf[idx].mean(1) / tb[idx].mean(1))
                 cells.append(f"{tf.mean() / tb.mean():.2f}x [{lo:.2f}, {hi:.2f}] (n={len(both)})")
             if any(c != "-" for c in cells):
                 md.append(f"| {link_name(bw, rtt)} | {a // 1000}-{b // 1000}k | {len(ids)} | {' | '.join(cells)} |")
@@ -181,7 +166,7 @@ def longqa_section(md, out, recs, f1_tol, label=None):
         counts = {f: list(pick.values()).count(f) for f in allowed if f in pick.values()}
         idx = boot_idx(len(odd))
         t_per, t_best = (np.array([by[(pick[i], i)]["t_e2e"] for i in odd]), np.array([by[(best, i)]["t_e2e"] for i in odd]))
-        lo, hi = ci95(t_per[idx].mean(1) / t_best[idx].mean(1) - 1)
+        lo, hi = pct95(t_per[idx].mean(1) / t_best[idx].mean(1) - 1)
         md.append(f"| {link_name(bw, rtt)} | {len(odd)} | {', '.join(allowed)} | {per[0]:.1f} s, {per[1]:.2f}, {counts} | "
                   f"{best} {fixed[best][0]:.1f} s, {fixed[best][1]:.2f} | {per[0] / fixed[best][0] - 1:+.0%} e2e [{lo:+.0%}, {hi:+.0%}], "
                   f"{per[1] - fixed[best][1]:+.2f} F1 |")  # fmt: skip
@@ -310,7 +295,7 @@ def longqa_controller_section(md, recs, gbps_pts, loads, rtt_s=0.002, label=None
               f"|---|---|{'---|' * len(names)}---|---|---|")  # fmt: skip
     gains, regret = [], {k: [] for k in names}  # regret: each policy vs the best fixed format, per setting
     for g in gbps_pts:
-        link = LinkModel.from_list([[g, 0, rtt_s, 8 / (g * 1e9)]])
+        link = LinkModel.ideal(g, rtt_s)
         for load in loads:
             pick = {
                 "always doc_text": {i: "doc_text" for i in test},
@@ -388,7 +373,7 @@ def longqa_dynamic_section(md, out, recs, schedule, tokenizer=None, n_random=20)
     for ax in axes:
         for k in range(1, len(edges) - 1):
             ax.axvline(edges[k] - 0.5, color=INK2, linewidth=0.8, linestyle=":")
-    for k, (n, g, load) in enumerate(world.schedule):
+    for k, (_, g, load) in enumerate(world.schedule):
         axes[0].text((edges[k] + edges[k + 1]) / 2 - 0.5, 1.02, f"{g:g} Gbps, {load:g}x", transform=axes[0].get_xaxis_transform(),
                      ha="center", va="bottom", fontsize=7.5, color=INK2)  # fmt: skip
     truth = rows["told"]
@@ -491,7 +476,7 @@ def longqa_dynamic_live_section(md, out, rows, rtt_s=0.002):
             cond[k] = (g, ld)
 
         def pick(i, g, ld):  # the by-length profile's choice at goodput g (Gbps) and load factor ld
-            link = LinkModel.from_list([[g, 0, rtt_s, 8 / (g * 1e9)]])
+            link = LinkModel.ideal(g, rtt_s)
             return min(LQ_CHOICE, key=lambda f: predict(prof, link, f, ctx_tokens(fx[(f, i)]), g, 0, ld))
 
         t = lambda f, i: fx[(f, i)]["t_e2e"]  # noqa: E731
@@ -511,7 +496,7 @@ def longqa_dynamic_live_section(md, out, rows, rtt_s=0.002):
                   "nothing. Mean end-to-end time per message.\n\n"
                   f"| segment | n | measured goodput | load factor | {' | '.join(names)} | live picks: doc_kv | live estimates: goodput, load (median) |\n"
                   f"|---|---|---|---|{'---|' * len(names)}---|---|")  # fmt: skip
-        for k, (n, bw, load) in enumerate(segs):
+        for k, (_, bw, load) in enumerate(segs):
             ks = [i for i in ids if seg_of[i] == k]
             if not ks:
                 continue
@@ -610,7 +595,7 @@ def longqa_live_section(md, live, fixed, oom_rows=()):
             both = f"{len(paired)}: {st.mean(r['t_e2e'] for r in paired):.2f} s, {st.mean(r['f1'] for r in paired):.2f}"
             best = f"{f} {e2e[f]:.2f} s"
             d = np.array([r["t_e2e"] - look[(*k, f, r["item_id"])]["t_e2e"] for r in paired])
-            lo, hi = ci95(d[boot_idx(len(d))].mean(1))
+            lo, hi = pct95(d[boot_idx(len(d))].mean(1))
             gap = f"{d.mean():+.2f} s ({lo:+.2f} to {hi:+.2f})"
             oracle = f"{st.mean(min(look[(*k, f, i)]['t_e2e'] for f in choices) for i in ids):.2f} s"
         g = med([r["controller"]["link"].get("goodput_mbps") for r in rs if r["controller"]["link"].get("goodput_mbps")])
@@ -651,7 +636,7 @@ def drift_section(md, drift, fixed):
             x = np.array([r[k] / b[k] for b, r in ps if b[k] > 0])
             if not len(x):
                 return "-"
-            lo, hi = ci95(np.median(x[boot_idx(len(x))], axis=1))
+            lo, hi = pct95(np.median(x[boot_idx(len(x))], axis=1))
             return f"{np.median(x):.3f} ({lo:.3f}-{hi:.3f})"
         same = st.mean(b["answer"] == r["answer"] for b, r in ps)
         md.append(f"| {gpu} | {short(model)} | {link_name(bw, rtt)} | {f} | {len(ps)} | {ratio('t_e2e')} | {ratio('t_xfer')} | {same:.0%} |")
@@ -856,7 +841,7 @@ def escalation_docs_section(md, out, recs, label=None, qs=(0.1, 0.25, 0.5), n_dr
     for k, (esc, f1, t) in curves[unshaped].items():
         fs = np.array([nt[i]["f1"] if i in esc else at[i]["f1"] for i in test])
         ts = np.array([at[i]["t_e2e"] + (nt[i]["t_e2e"] if i in esc else 0) for i in test])
-        (fl, fh), (tl, th) = ci95(fs[idx].mean(1)), ci95(ts[idx].mean(1))
+        (fl, fh), (tl, th) = pct95(fs[idx].mean(1)), pct95(ts[idx].mean(1))
         col, mk = (LQ_STYLE["doc_kv"] if k == "always doc_kv" else LQ_STYLE["notes"] if k == "always notes"
                    else (INK2, "o") if k == "oracle" else (STYLE["cost"][0], "X"))  # fmt: skip
         ax.errorbar([t], [f1], xerr=[[t - tl], [th - t]], yerr=[[f1 - fl], [fh - f1]], color=col, marker=mk, capsize=2,

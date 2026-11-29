@@ -14,11 +14,9 @@
 # profiles are fit here and kept in results/ too: `aws.sh pull` brings them back, and a start restores them from there
 # if a sync removed them. The L4 and L40S plans end with the controller on the T4 pair's document profile: that step
 # waits until `PAIR=<p> scripts/aws.sh profiles` (laptop) has brought it, once the T4 session has done fit_docs.
-# Machines that go away: a step that fails while host b does not answer, or after b restarted (a spot machine AWS
-# reclaimed and started again), waits for b and runs again (up to 5 times; every step resumes). On a spot host a, start
-# also adds a boot hook (cron @reboot): after AWS stops and restarts a, the session starts again once b answers, unless
-# it was stopped (session.sh stop) or had finished. Env overrides: T4_LINKS="6000 4000 2000"  L4_LINKS="8000 4000 2000"
-# L40S_LINKS="16000 8000 4000" (document links: pick them from the link check; set before start).
+# A step that fails runs again: once host b answers, if b had gone away or restarted (up to 5 times), else twice more,
+# 10 min apart (every step resumes). Document links are the plan's (env T4_LINKS="6000 4000 2000" L4_LINKS="8000 4000
+# 2000" L40S_LINKS="16000 8000 4000"), less the ones the session's own link check showed netem cannot hold (doc_links).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SELF=$PWD/scripts/session.sh UV=~/.local/bin/uv
@@ -46,12 +44,12 @@ bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qw
 bench50|aside bench_link_final_rtt50.jsonl && RTT=50 LOCAL=0 TAG=final scripts/bench_pass.sh "0"
 bw|aside bw.jsonl && scripts/bw_pass.sh "2 50" "10 25 50 100 250 500 1000 2500 0"
 links|scripts/link_check.sh "6000:2 4000:2 3000:2 2000:2 0:50 1000:50" && UNTUNED=1 scripts/link_check.sh "0:50 1000:50"
-gsm8k|STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
+gsm8k|STEPS=gsm8k POLL=120 scripts/measure.sh
 spot|FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"
 fit_gsm8k|fit_gsm8k
-controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec STEPS=controller scripts/midterm_pass.sh
-stress|STEPS="stress sustain" scripts/midterm_pass.sh
-kvtext|STEPS=kvtext POLL=120 scripts/midterm_pass.sh
+controller|FIRST=101 PROFILE=$GSM_PROFILE CHOICES="$GSM_CHOICES" TRANSPORT=codec STEPS=controller scripts/measure.sh
+stress|STEPS="stress sustain" scripts/measure.sh
+kvtext|STEPS=kvtext POLL=120 scripts/measure.sh
 docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$T4_LINKS")"
 fit_docs|fit_docs
 drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
@@ -67,7 +65,7 @@ plan_l4() {
   cat <<EOF
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
 links|scripts/link_check.sh "8000:2 4000:2 2000:2"
-sustain|STEPS=sustain scripts/midterm_pass.sh
+sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
 docs|LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L4_LINKS")"
 drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"
@@ -78,14 +76,14 @@ plan_l40s() {
   cat <<EOF
 selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
 links|scripts/link_check.sh "16000:2 8000:2 4000:2"
-sustain|STEPS=sustain scripts/midterm_pass.sh
+sustain|STEPS=sustain scripts/measure.sh
 bench|aside $BENCH_FILES && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh
-gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
+gsm8k_8b|STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
 docs|LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "\$(doc_links "$L40S_LINKS")"
 docs_8b|MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "\$(doc_links "8000 4000 2000")"
-gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
-gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/midterm_pass.sh
-gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/midterm_pass.sh
+gsm8k_8b_s43|SEED=43 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
+gsm8k_8b_s44|SEED=44 STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" POLL=120 scripts/measure.sh
+gsm8k_s43_s44|SEED="43 44" STEPS=gsm8k POLL=120 scripts/measure.sh
 drift|TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"
 docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa_controller.sh 149 "0 8000"
 EOF
@@ -155,18 +153,10 @@ wait_b() {  # until host b answers over ssh
     n=$((n + 1))
   done
 }
-imds() {  # imds PATH: an instance metadata value (instance-type, instance-life-cycle: spot or on-demand)
+imds() {  # imds PATH: an instance metadata value (instance-type)
   local tok
   tok=$(curl -s -m 2 -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null)
   curl -s -m 2 -H "X-aws-ec2-metadata-token: $tok" "http://169.254.169.254/latest/meta-data/$1" 2>/dev/null
-}
-HOOK="# kvnet session resume"  # marks the boot hook in host a's crontab
-boot_hook() {  # on a spot machine: start the session again after AWS stops and restarts it (resume decides at boot)
-  [[ $(imds instance-life-cycle) == spot ]] || return 0
-  local others
-  others=$(crontab -l 2>/dev/null | grep -vF "$HOOK")  # read in full before writing: any other entries stay
-  printf '%s%s\n' "${others:+$others$'\n'}" "@reboot $SELF resume >> $PWD/results/session_resume.log 2>&1 $HOOK" | crontab - \
-    && echo "spot machine: after AWS stops and restarts it, the session starts again by itself (session.sh stop keeps it stopped)"
 }
 restore_profiles() {  # profiles fit here earlier in the session, if something removed them (fit steps are not rerun)
   local f
@@ -186,7 +176,7 @@ steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4 or l40s
 manifest() {  # manifest PLAN EVENT: what this start (or end) ran on, one JSON line in results/session_<plan>_manifest.jsonl
   # (pulled with the rest; kvnet.verify checks one commit per pair). models: the Hugging Face snapshot of each cached
   # model, so the weights are pinned too (at the first start they are not downloaded yet: the end line has them)
-  $UV run python - "$1" "$(imds instance-type)" "$(imds instance-life-cycle)" "$2" >> "results/session_$1_manifest.jsonl" <<'PY'
+  $UV run python - "$1" "$(imds instance-type)" "$2" >> "results/session_$1_manifest.jsonl" <<'PY'
 import glob, json, os, platform, subprocess, sys, time
 import torch, transformers
 def sh(c):
@@ -197,8 +187,8 @@ def sh(c):
 hub = os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub")
 models = {os.path.basename(d)[len("models--"):].replace("--", "/"): open(os.path.join(d, "refs", "main")).read().strip()
           for d in sorted(glob.glob(os.path.join(hub, "models--*"))) if os.path.exists(os.path.join(d, "refs", "main"))}
-print(json.dumps({"plan": sys.argv[1], "event": sys.argv[4], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                  "instance_type": sys.argv[2] or None, "lifecycle": sys.argv[3] or None, "host": platform.node(),
+print(json.dumps({"plan": sys.argv[1], "event": sys.argv[3], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "instance_type": sys.argv[2] or None, "host": platform.node(),
                   "commit": sh("git rev-parse HEAD"), "uncommitted_changes": bool(sh("git status --porcelain --untracked-files=no")),
                   "models": models,
                   "gpu": sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"),
@@ -242,7 +232,6 @@ run() {  # run PLAN: every step not yet done, in order. A step that fails runs a
     done
     echo "$id" >> "$done_file"; echo "== $id: done $(date -u +%FT%TZ)"
   done < <(steps "$plan")
-  rm -f results/session.resume
   manifest "$plan" end || echo "warning: could not write the session manifest"
   echo "== session $plan: every step done $(date -u +%FT%TZ); from the laptop: PAIR=$plan scripts/aws.sh pull"
 }
@@ -256,17 +245,9 @@ start)
   mkdir -p results
   setsid nohup "$SELF" run "$plan" >> "results/session_$plan.log" 2>&1 < /dev/null &
   echo $! > results/session.pid
-  echo "$plan" > results/session.resume  # a boot hook starts this plan again after a restart, until stop or the end
   echo "session $plan started (pid $!); log: results/session_$plan.log; check: scripts/session.sh status"
-  boot_hook
   ;;
 run) run "${2:?plan}" ;;
-resume)  # at boot, from the hook (spot machines): start the session again if one was running and not stopped
-  plan=$(cat results/session.resume 2>/dev/null) && [[ -n $plan ]] || exit 0
-  echo "$(date -u +%FT%TZ) restarted: session $plan starts again once host b answers"
-  until [[ -n $(boot_b) ]]; do sleep 30; done
-  exec "$SELF" start "$plan"
-  ;;
 status)
   for f in results/session_*.done; do
     [[ -f $f ]] || continue
@@ -275,22 +256,18 @@ status)
     grep '^== ' "results/session_$p.log" 2>/dev/null | tail -1
   done
   if alive; then echo "running (pid $(cat results/session.pid))"; else echo "not running"; fi
-  if [[ -f results/session.resume ]] && crontab -l 2>/dev/null | grep -qF "$HOOK"; then
-    echo "spot machine: starts again by itself after a restart (session.sh stop to keep it stopped)"
-  fi
   log=$(ls -t results/session_*.log 2>/dev/null | head -1)
   [[ -n $log ]] && { echo "--- $log (last 15 lines)"; tail -15 "$log"; }
   ;;
 stop)
-  rm -f results/session.resume  # and no restart after a reboot
   if alive; then
     kill -- -"$(cat results/session.pid)" 2>/dev/null || kill "$(cat results/session.pid)"
-    echo "stopped; the step it was in resumes (or restarts) on the next start. Jobs midterm_pass.sh detached on a and b"
+    echo "stopped; the step it was in resumes (or restarts) on the next start. Jobs measure.sh detached on a and b"
     echo "(GSM8K compute passes: pgrep -af compute_pass, here and via scripts/aws.sh ssh b) keep running; a start waits for them"
   else
     echo "not running"
   fi
   ;;
 plan) steps "${2:?plan}" | sed 's/|/: /' ;;
-*) sed -n 2,21p "$0"; exit 1 ;;
+*) sed -n 2,19p "$0"; exit 1 ;;
 esac

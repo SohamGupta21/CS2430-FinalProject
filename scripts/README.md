@@ -10,7 +10,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 | script | what |
 |---|---|
 | `selftest.sh` | every self-check: quick by default (~1 min, CPU), `all` adds both agents end to end (~4 min) |
-| `session.sh` | the final session for one machine pair (`t4`, `l4`, `l40s`), run on host a so the laptop can be off: `start`, `status`, `stop`, `plan` |
+| `session.sh` | the final session for one machine pair (`t4`, `l4`, `l40s`), run on host a so the laptop can be off: `start`, `status`, `stop`, `plan`; retries a step after host b went away, and on a spot machine starts again by itself after a restart |
 | `analyze_final.sh` | every table and figure of the final report, from the final session alone (`results/final_raw/`) |
 | `analyze_midterm.sh` | the midterm's tables and figures from the committed results (also the regression check for analysis changes) |
 
@@ -18,7 +18,7 @@ experiments fit together: [`docs/experiments.md`](../docs/experiments.md).
 
 | script | where | what |
 |---|---|---|
-| `aws.sh` | laptop | `up` / `use` / `sync` / `fresh` / `ssh a\|b` / `pull` / `stop` / `down` for a pair of GPU machines: the T4 pair (default) or another (`PAIR=l4 TYPE=g6.xlarge`, `PAIR=l40s TYPE=g6e.xlarge`); every experiment script runs on the active pair |
+| `aws.sh` | laptop | `up` / `use` / `sync` / `fresh` / `ssh a\|b` / `pull` / `profiles` / `check` / `stop` / `down` for a pair of GPU machines: the T4 pair (`PAIR=t4`, the default) or another (`PAIR=l4 TYPE=g6.xlarge`, `PAIR=l40s TYPE=g6e.xlarge`), on demand or as spot (`SPOT=1`); each command acts on `PAIR` (else the active pair), experiment scripts run from the laptop on the active pair |
 | `netem.sh` | host | shape this machine's link: bandwidth cap + RTT (`off` to reset) |
 | `tcp_tune.sh` | host | raise the TCP buffer ceilings for long fat links (`off` restores) |
 | `wait_apt.sh` | host | wait out boot-time apt runs, install iperf3 (called by `bench_pass.sh`) |

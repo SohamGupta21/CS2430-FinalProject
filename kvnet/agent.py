@@ -524,6 +524,10 @@ def parse_args(argv=None):
     p.add_argument("--recv_load", default="none",
                    help="cost, by-length profiles: receiver load factor; none (as profiled), online (estimated from the "
                         "replies), or a number (given slowdown)")  # fmt: skip
+    p.add_argument("--explore", type=int, default=20,
+                   help="--recv_load online: after this many messages without a re-prefill, pick the fastest re-prefilling "
+                        "format once if it is predicted within --explore_gap of the choice, to refresh that estimate (0 = never)")
+    p.add_argument("--explore_gap", type=float, default=0.25)
     p.add_argument("--reprobe_s", type=float, default=0.0,
                    help="cost, --link online: re-probe when no transfer has measured goodput for this many seconds (0: never)")
     p.add_argument("--link_jump", type=float, default=0.0,
@@ -611,7 +615,8 @@ def main():
         link = ctl.OnlineLink(jump=args.link_jump or None) if args.link == "online" else link_model
         load = None if args.recv_load == "none" else ctl.OnlineLoad() if args.recv_load == "online" else float(args.recv_load)
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
-        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices)
+        controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices,
+                                    args.explore, args.explore_gap)
     data = longqa.load(model.tokenizer, *args.doc_tokens, subset=args.lq_subset) if args.task == "longqa" else load_gsm8k(split="test")
     if args.task == "longqa" and prior:  # resuming: item ids must still name the same documents (--doc_tokens, --lq_subset)
         moved = [r["item_id"] for r in prior if r.get("lb_id") and (r["item_id"] >= len(data) or data[r["item_id"]]["lb_id"] != r["lb_id"])]

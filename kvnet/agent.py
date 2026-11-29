@@ -427,6 +427,8 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
                 continue
             cond = conditions(i) if conditions else {}
         for fmts in groups.values():
+            msg = None  # the previous message's cache is free before the next is built (GPU peak: one, as the receiver;
+            # two 4B caches of a 15k-token document do not fit a T4 next to the weights: the smoke run's docs_long_4b)
             torch.manual_seed(args.seed)
             t0 = time.perf_counter()
             msg = sender_message(model, args, item["question"], fmts[0], item)

@@ -75,6 +75,11 @@ for p in $PAIRS; do
   if has "$p" done; then say "$p: done before (pulled and stopped), skipped"; continue; fi
   say "$p: bringing the pair up ($(type_of "$p"))"
   until aw "$p" up; do say "$p: up failed (no capacity, or another pair still running?): trying again in 10 min"; sleep 600; done
+  # a replaced pair (new machines, no kvnet/ on host a) starts fresh; only an explicit answer counts, never a failure
+  if has "$p" started && [[ $(aw "$p" ssh a "test -f kvnet/scripts/session.sh && echo repo || echo norepo" < /dev/null 2>/dev/null) == norepo ]]; then
+    say "$p: host a has no kvnet/ (a replaced pair?): its session starts fresh"
+    { grep -vx "$p started" "$STATE" || true; } > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"  # grep: 1 when nothing is left
+  fi
   if ! has "$p" started; then  # a fresh session: code, empty results, the T4 profiles, start
     committed || exit 1
     aw "$p" sync && ready "$p" && aw "$p" fresh || { notify "$p: sync, readiness or fresh failed; run this again"; exit 1; }

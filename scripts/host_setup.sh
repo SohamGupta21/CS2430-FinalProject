@@ -10,7 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service >/dev/null 2>&1 || true
+./wait_apt.sh >/dev/null  # a run the timers already started (a first boot, or overdue on a long-stopped pair) holds dpkg
 held=$(dpkg-query -W -f='${Package}\n' 2>/dev/null | grep -E '^(nvidia-|libnvidia-|cuda-|libcudnn|libnccl)' || true)
-if [[ -n $held ]]; then sudo apt-mark hold $held >/dev/null; fi
+if [[ -n $held ]]; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sudo apt-mark hold $held >/dev/null 2>&1 && break; sleep 30; done  # the lock, again
+  sudo apt-mark hold $held >/dev/null  # still locked after 5 min: fail loudly (sync stops; rerun it)
+fi
 ./tcp_tune.sh persist >/dev/null
 echo "$(hostname): apt timers off, $(wc -w <<<"$held") NVIDIA/CUDA packages held, TCP tuned ($(sysctl -n net.ipv4.tcp_slow_start_after_idle) = slow start after idle)"

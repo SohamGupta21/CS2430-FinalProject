@@ -195,7 +195,8 @@ collecting results that cannot be used (exit 3 from a step; the session log says
   hours in. New pairs get 200 GB disks; the T4 pair is the midterm's, with 100 GB. If it is the one short: back up
   what its hosts hold (`PAIR=t4 scripts/aws.sh up`, `DEST=results/t4_old PAIR=t4 scripts/aws.sh pull`; the midterm's
   results are already in `results/aws/`), `PAIR=t4 scripts/aws.sh down` (deletes the old machines and disks), then
-  run again: `up` launches a new T4 pair with 200 GB disks (a launch the policy allows; resizing a disk it may not);
+  run again: `up` launches a new T4 pair with 200 GB disks (a launch the policy allows; resizing a disk it may not),
+  and `run_pairs.sh` sees its host a has no `kvnet/` and starts that pair's session fresh;
 - the live controller's loaded link (4 Gbps, 8 Gbps on the L40S) not holding in the link check (`doc_links`; an
   optional step whose one link does not hold uses the highest checked setting below it that does, logged).
 Any other failure (a crash, a dropped connection, a download) runs the step again, resuming: twice, 10 minutes apart,
@@ -240,7 +241,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 4 | spot check: real a -> b runs under netem, against compute + link model | `FIRST=101 scripts/spot_check.sh 10 "25 1000" "text kv_full kv_int8"` | 40 |
 | 5 | fit the GSM8K profile on the pass's even items; commit; sync | `PAIR=t4 scripts/aws.sh pull`; `uv run python -m kvnet.controller fit --compute results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl --bw results/final_raw/a/bw.jsonl --out profiles/qwen3-1.7b_t4_final.json` | 5 |
 | 6 | the controller live on held-out odd items, on the codec transport its profile and fixed baselines were measured on | `FIRST=101 PROFILE=profiles/qwen3-1.7b_t4_final.json TRANSPORT=codec STEPS=controller scripts/measure.sh` | 20 |
-| 7 | receiver under GPU load; sustained bandwidth | `STEPS="stress sustain" scripts/measure.sh` | 20 |
+| 7 | receiver under GPU load | `STEPS=stress scripts/measure.sh` | 14 |
 | 8 | KV-of-text end to end, items 101-200: tokens vs cache, then 10 items a -> b on the final transport | `STEPS=kvtext scripts/measure.sh` | 130 |
 
 **The T4 pair, continued: documents** (by hand from the laptop these are synchronous over ssh: keep it awake, `caffeinate -i` on macOS)
@@ -257,6 +258,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 14 | Qwen3-4B on MultiFieldQA, all 149 documents, at 4 / 2 / 1 Gbps (around 4B's lower break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"` | 265 |
 | 14b | Qwen3-0.6B on MultiFieldQA, all 149 documents (as 1.7B and 4B), at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
 | 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
+| 15b | sustained bandwidth, last (300 s at full rate may spend the NIC's burst credits, which no later step then needs) | `STEPS=sustain scripts/measure.sh` | 6 |
 | 16 | pull; stop the T4 pair (the L4 pair takes its on-demand quota) | `PAIR=t4 scripts/aws.sh pull`, `PAIR=t4 scripts/aws.sh stop` | 10 |
 
 **The L4 pair (second)** (`g6.xlarge`: 24 GB, network up to 10 Gbps; ~5.5 h)
@@ -264,11 +266,12 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | # | what | command | ~min |
 |---|---|---|---|
 | 17 | L4 pair up, synced, empty results, the T4 profiles; self-checks on its GPU | `PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l4`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all'` | 30 |
-| 18 | what its link delivers, shaped and sustained (the NIC is rated "up to" 10 Gbps: burst credits may run out) | `scripts/link_check.sh "8000:2 4000:2 2000:2"`; `STEPS=sustain scripts/measure.sh` | 16 |
+| 18 | what its link delivers, shaped (the NIC is rated "up to" 10 Gbps: burst credits may run out; the sustained test runs last, step 21b) | `scripts/link_check.sh "8000:2 4000:2 2000:2"` | 10 |
 | 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
 | 20 | MultiFieldQA, 149 documents, links, and load at the controller's links | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 140 |
 | 20b | drift check: 20 documents, text and cache at 4 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"` | 8 |
 | 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimates, one for re-prefill and one for the answer (`kvnet.controller.OnlineLoad`), absorb the faster GPU, and every 20 messages without a re-prefill it tries one if it is predicted within 25%; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
+| 21b | sustained bandwidth, last | `STEPS=sustain scripts/measure.sh` | 6 |
 | 22 | pull; stop | `PAIR=l4 scripts/aws.sh pull`, `PAIR=l4 scripts/aws.sh stop` | 10 |
 
 **The L40S pair (third)** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~27 h)
@@ -276,7 +279,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | # | what | command | ~min |
 |---|---|---|---|
 | 23 | L40S pair up, synced, empty results, the T4 profiles; self-checks, including on Qwen3-8B | `PAIR=l40s TYPE=g6e.xlarge scripts/aws.sh up`, then `sync`, `fresh` and `profiles` (each with `PAIR=l40s`); `scripts/aws.sh ssh a 'cd kvnet && DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all'` | 35 |
-| 24 | what its link delivers, shaped and sustained (rated "up to" 20 Gbps) | `scripts/link_check.sh "16000:2 8000:2 4000:2"`; `STEPS=sustain scripts/measure.sh` | 16 |
+| 24 | what its link delivers, shaped (rated "up to" 20 Gbps; the sustained test runs last, step 28e) | `scripts/link_check.sh "16000:2 8000:2 4000:2"` | 10 |
 | 25 | send state vs recompute (0.6B to 8B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B Qwen/Qwen3-8B" scripts/bench_pass.sh` | 80 |
 | 26 | GSM8K with Qwen3-8B, items 101-200 (two copies fit one L40S; 8B runs in its native bfloat16 everywhere, `kvnet.agent` BF16_MODELS, smaller models in float16): every format and the causal variants | `STEPS=gsm8k MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b ITEMS="101 201" scripts/measure.sh` | 240 |
 | 27 | MultiFieldQA, 149 documents with 1.7B, links, and load at the controller's links; the same with 8B, links only | `LOAD_BWS="0 8000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "16000 8000 4000")"`; `MODEL=Qwen/Qwen3-8B TAG=lqfull8b STEPS="all links" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 320 |
@@ -284,6 +287,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 28c | the 1.7B GSM8K pass (step 3b) twice more, seeds 43 and 44, both at once (two passes per GPU, each on its own receiver port; accuracy only, so their timing is not used): every answer drawn again (accuracy over three draws; timing stays with the T4's seed 42) | `SEED="43 44" STEPS=gsm8k scripts/measure.sh` -> `gsm8k_s43_{a,b}.jsonl`, `gsm8k_s44_{a,b}.jsonl` | ~360 (est.; 1250 on the T4, one after the other) |
 | 28d | drift check: 20 documents, text and cache at 8 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "8000"` | 8 |
 | 28 | the controller live with the **T4** profile (last; it waits for the profile if step 23's `profiles` had none to bring) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 8000"` | 30 |
+| 28e | sustained bandwidth, last | `STEPS=sustain scripts/measure.sh` | 6 |
 | 29 | pull; stop; analyze everything | `PAIR=l40s scripts/aws.sh pull`, `PAIR=l40s scripts/aws.sh stop`, `scripts/analyze_final.sh` | 15 |
 
 `measure.sh` waits for its detached jobs; stopping it (Ctrl-C, or `session.sh stop`) leaves them running on the

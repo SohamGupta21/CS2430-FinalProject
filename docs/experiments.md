@@ -182,8 +182,10 @@ its end, leaving that pair running so its logs can be read: fix it, then run it 
 collecting results that cannot be used (exit 3 from a step; the session log says FATAL and why):
 - a health gate (`kvnet.gate`, after every GSM8K pass, KV-of-text pass, live controller run and document pass): GSM8K
   text or chain_text under 50% correct or kv_full under 30% (a broken model, prompt or grader; the midterm's 1.7B: 89%
-  and 81%); a document set's re-read F1 under 0.1; more than 5% of messages out of memory (30% next to the GPU
-  stressor); a format finishing under 95% of the items the others did; a shaped link's cache transfers getting under
+  and 81%); a document set's re-read F1 under 0.1; more than 15% of messages out of memory (40% next to the GPU
+  stressor; a GPU at its limit on a few of the longest documents is a result, not a broken run); a format finishing
+  under 95% of the items the others did (out-of-memory messages count as attempted); accuracy, F1 and out-of-memory
+  shares are judged from 10 messages up; a shaped link's cache transfers getting under
   half their setting (NIC credits gone, netem failing; under 70% is a warning); the drift check's same documents
   taking under 0.75x or over 1.33x as long, or under 80% of their answers matching;
 - a GPU that stops answering (`nvidia-smi`, checked on both hosts before every step);

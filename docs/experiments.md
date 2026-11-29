@@ -174,8 +174,10 @@ done fit_docs: ~34 h in all).
 **How to run it: one session per machine pair, run by host a.** `scripts/session.sh` holds the steps in the tables
 below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS
 permissions). `scripts/run_pairs.sh` runs the pairs in order from the laptop; keep the laptop awake and online
-(`caffeinate -is`, on power). If it sleeps or goes offline, the sessions carry on on the hosts: run it again and it
-picks up where it was (`results/run_pairs.state`). It stops with a notification saying why if a session stops before
+(`caffeinate -is`, on power) where you can. If it sleeps or goes offline, the sessions carry on on the hosts, and a pair
+whose session finished powers itself off 30 minutes after its last step (stopped: disks and results kept), so no
+machine sits idle: run it again (or wake it) and it picks up where it was (`results/run_pairs.state`), starting a
+stopped pair to pull it. It stops with a notification saying why if a session stops before
 its end, leaving that pair running so its logs can be read: fix it, then run it again.
 
 **What stops the run.** A major problem stops the session at once, without retrying, so the run never goes on

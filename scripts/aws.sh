@@ -14,6 +14,7 @@
 #                          profile) waits for them
 #   scripts/aws.sh check   read-only: your login, the GPU quota, a dry run (nothing launches) of launching TYPE, and
 #                          whether the machine image (AMI) is still there
+#   scripts/aws.sh state   the pair's machines' states (running, stopped, ...): read-only
 #   scripts/aws.sh stop    stop both and wait until they are (keeps disks: ~$0.02-0.04/hr for 2x100-200 GB)
 #   scripts/aws.sh down    terminate both (deletes disks)
 # Pairs (other GPUs): PAIR=l4 TYPE=g6.xlarge scripts/aws.sh up, PAIR=l40s TYPE=g6e.xlarge ... (machines kvnet-<pair>-a/b;
@@ -66,6 +67,7 @@ push_key() {  # push_key ROLE [HOSTS_FILE]: authorize our key on that host for t
 
 launch() {  # launch ROLE SUBNET [SG] [--dry-run]: one machine of this pair (tagged: the IAM policy keys on the Project tag)
   aws ec2 run-instances ${4:-} --image-id $AMI --instance-type "$TYPE" --subnet-id "$2" ${3:+--security-group-ids $3} \
+    --instance-initiated-shutdown-behavior stop \
     --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=200,VolumeType=gp3}' \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Project,Value=kvnet},{Key=Role,Value=$1},{Key=Name,Value=$NAME-$1}]" \
     --query 'Instances[0].InstanceId' --output text
@@ -191,6 +193,10 @@ check)
   echo "launch $TYPE as $NAME-a: $(verdict "$(launch a "$SUBNET" "$SG" --dry-run 2>&1)")"
   echo "machine image $AMI: $(aws ec2 describe-images --image-ids $AMI --query 'Images[0].[State,Name]' --output text 2>&1 | head -c 200)"
   echo "(the dry run checks the IAM policy only, not the quota or whether AWS has machines free)"
+  ;;
+state)  # one word per machine; nothing if the pair has none
+  i=$(ids)
+  [[ -z $i ]] || aws ec2 describe-instances --instance-ids $i --query 'Reservations[].Instances[].State.Name' --output text
   ;;
 stop)  # and wait until they are stopped: the next pair's up needs their quota back
   aws ec2 stop-instances --instance-ids $(ids) --query 'StoppingInstances[].CurrentState.Name' --output text

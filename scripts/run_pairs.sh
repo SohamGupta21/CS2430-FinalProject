@@ -5,8 +5,10 @@
 # (scripts/session.sh, run by host a); then check on it every POLL seconds, and once every step is done pull its
 # results, stop it and go on to the next pair.
 #   export AWS_PROFILE=kvnet; caffeinate -is scripts/run_pairs.sh       env: PAIRS="t4 l4 l40s"  POLL=600 (seconds)
-# Keep the laptop awake and online (caffeinate -is: no sleep while on power). If it sleeps, goes offline or this script
-# stops, the sessions carry on on the hosts: run it again. It keeps its progress in results/run_pairs.state ("<pair>
+# Best kept awake and online (caffeinate -is: no sleep while on power). If it sleeps, goes offline or this script stops,
+# the sessions carry on on the hosts, and a pair whose session finished powers itself off 30 min after its last step
+# (session.sh self_stop: stopped, results kept), so a sleeping laptop costs time, not machine hours: run it again (or
+# wake it: a pair it finds stopped it starts, pulls and stops). It keeps its progress in results/run_pairs.state ("<pair>
 # started", "<pair> done"): finished pairs are skipped, and a session it started is waited for (or, if it stopped,
 # synced and started again: it resumes), never moved aside. It starts every session itself: a pair started by hand is
 # not known here and would get fresh results (add "<pair> started" to the state file to keep them).
@@ -77,7 +79,7 @@ for p in $PAIRS; do
   until aw "$p" up; do say "$p: up failed (no capacity, or another pair still running?): trying again in 10 min"; sleep 600; done
   # a replaced pair (new machines, no kvnet/ on host a) starts fresh; only an explicit answer counts, never a failure.
   # Asked until host a answers (up to 10 min): up returns once the machine runs, before a new one's ssh is ready
-  repo=""
+  repo="" st=""
   if has "$p" started; then
     for _ in $(seq 20); do
       repo=$(aw "$p" ssh a "test -f kvnet/scripts/session.sh && echo repo || echo norepo" < /dev/null 2>/dev/null)
@@ -104,18 +106,24 @@ for p in $PAIRS; do
     fi
   fi
   away=0
-  while true; do
+  while [[ $st != done ]]; do  # done already: a pair that stopped itself after its last step, started again to pull it
     sleep "$POLL"
     st=$(status "$p")
     if [[ -n $st ]]; then away=0; else away=$((away + 1)); fi
     case $st in
-      done) break ;;
+      done) ;;
       running) say "$p: $(on_a "$p" "grep '^== ' results/session_$(plan "$p").log | tail -1" 2>/dev/null)" ;;
       stopped)  # a failed step (after its retries) or a major problem (FATAL, no retry): nothing more is collected
         why=$(on_a "$p" "grep -E '^== .*(FATAL|FAILED)' results/session_$(plan "$p").log | tail -1" 2>/dev/null)
         notify "$p: the session stopped: ${why:-see its log}. The pair is left running; look: PAIR=$p scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'"
         exit 1 ;;
       *)
+        if [[ $(aw "$p" state 2>/dev/null) =~ ^(stopped[[:space:]]*)+$ ]]; then  # session.sh powers both off after the last step
+          say "$p: the pair is stopped (it stops itself after its last step): starting it to pull its results"
+          aw "$p" up >/dev/null || say "$p: up failed: trying again at the next check"
+          away=0
+          continue
+        fi
         say "$p: could not reach host a (network?): trying again"
         if ((away * POLL >= 1800)); then  # 30 min: a new laptop IP is not allowed in the security group yet; up adds it
           notify "$p: host a unreachable for 30 min: running up again (adds this laptop's IP; the session runs on regardless)"

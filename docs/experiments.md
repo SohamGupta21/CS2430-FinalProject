@@ -22,8 +22,9 @@ nobody shares keys.
 
 - **Soham (once per teammate):** add them as a GitHub collaborator; create an IAM user with the
   `kvnet-gpu-only` inline policy (copy it from user `yash`); send the access key privately. The policy allows
-  only: describe/quotas/budget reads; launch `g4dn.xlarge` tagged `Project=kvnet`; start/stop/terminate
-  `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group.
+  only: describe/quotas/budget reads; launch `g4dn.xlarge`, `g6.xlarge` or `g6e.xlarge` tagged `Project=kvnet`; start/stop/terminate
+  `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group;
+  reading the Jev key from SSM (`/kvnet/jev_key`).
   Revoke anytime: IAM → Users → delete their access key. A $50/month budget alert emails Soham.
 - **Teammate:**
 
@@ -44,6 +45,8 @@ scripts/aws.sh stop                  # always stop when done; `down` deletes the
 - Every pass is **resumable**: rerun the same command after a crash or a dropped connection, and finished
   items are skipped. Each script prints its plan and time estimate first.
 - **Jev key** (only for `kvnet.jev`): set `JEV_API_KEY` or put it in `~/.config/kvnet/jev_key`; never commit it.
+  Teammates fetch it from SSM with their own IAM login:
+  `mkdir -p ~/.config/kvnet && aws ssm get-parameter --region us-east-1 --name /kvnet/jev_key --with-decryption --query Parameter.Value --output text > ~/.config/kvnet/jev_key && chmod 600 ~/.config/kvnet/jev_key`
   Ask Soham privately.
 
 ---
@@ -143,9 +146,9 @@ measurement. The Judger samples its GSM8K answers, so one pass is one draw of ev
 times (seeds 42, 43, 44) and accuracy is averaged over the draws; the extra seeds run last on their pair and change no
 timing. Each step is resumable and prints its plan first. GSM8K uses test items 101-300, which no midterm analysis
 looked at. Results come back to `results/final_raw/{a,b}/` (T4) and `results/final_raw_<pair>/{a,b}/` (never
-`results/aws/`, which holds the committed midterm files). Launching the L4 and L40S pairs needs `g6.xlarge` and
-`g6e.xlarge` in the teammates' IAM policy (Soham), and one pair at a time fits the 8-vCPU quota: stop one before the
-next.
+`results/aws/`, which holds the committed midterm files). The teammates' IAM policy allows `g6.xlarge` and
+`g6e.xlarge` (L4, L40S). On-Demand G quota is 8 vCPUs (one pair) with an increase to 56 requested (case
+179591409900353); until it is approved, run one pair at a time and stop it before launching the next.
 
 **How to run it: one session per machine pair, run by host a.** `scripts/session.sh` holds the steps in the tables
 below and runs them on host a, which drives host b over the private network (set up by `aws.sh sync`; no extra AWS

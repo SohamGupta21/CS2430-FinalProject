@@ -233,7 +233,7 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 19 | send state vs recompute (0.6B, 1.7B, 4B) | `TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh` | 60 |
 | 20 | MultiFieldQA, 149 documents, links, and load at the controller's links | `LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$(doc_links "8000 4000 2000")"` | 140 |
 | 20b | drift check: 20 documents, text and cache at 4 Gbps again, before the live controller | `TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000"` | 8 |
-| 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimate absorbs the faster GPU; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
+| 21 | the controller live with the **T4** profile (does it carry over to other hardware? its load estimates, one for re-prefill and one for the answer (`kvnet.controller.OnlineLoad`), absorb the faster GPU, and every 20 messages without a re-prefill it tries one if it is predicted within 25%; waits for the profile if step 17's `profiles` came before fit_docs) | `PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"` | 30 |
 | 22 | pull; stop | `PAIR=l4 scripts/aws.sh pull`, `PAIR=l4 scripts/aws.sh stop` | 10 |
 
 **The L40S pair (third)** (`g6e.xlarge`: 48 GB, network up to 20 Gbps; ~26 h)
@@ -327,7 +327,7 @@ Each experiment writes **one JSON line per question** (sender side):
 | `bw_mbps`, `rtt_ms`, `load` | link and receiver-load labels when run under `netem` / next to `kvnet.gpu_load` |
 | `segment`, `schedule` | `--schedule` runs only: which segment of the schedule the message ran in |
 | `oom`, `error` | the receiver ran out of GPU memory on this message: the row keeps what was sent (`payload_bytes`, `t_xfer`), not an answer or receiver times; analyze lists such rows and leaves them out, and a rerun does not retry them |
-| `controller`, `t_decide` | `--policy cost` only: its choice, predictions and link/load estimates; its decision time (counted in `t_e2e`) |
+| `controller`, `t_decide` | `--policy cost` only: its choice, predictions and link/load estimates (`load.factor` = re-prefill, `load.answer`, their measured `ratio`; `explore: true` on a message chosen to re-measure a re-prefill); its decision time (counted in `t_e2e`) |
 
 `kvnet.handoff_bench` rows (one per context length and repetition) and iperf3 `-J` files have their own
 shapes; `kvnet.analyze` reads them as they are.

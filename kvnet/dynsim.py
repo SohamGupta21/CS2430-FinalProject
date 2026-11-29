@@ -50,6 +50,7 @@ CHOICE = ("doc_text", "doc_kv")  # the same state two ways (identical answers): 
 # message is text, so only a re-probe sees it (KV)
 DEFAULT_SCHEDULE = "30:10:1,30:2:1,30:3:1.9,30:3:1,30:10:1"
 DEFAULT_JUMP, DEFAULT_REPROBE_S = 2.0, 30.0  # kvnet.agent's flags in scripts/longqa_controller.sh
+EXPLORE = 20  # kvnet.agent --explore's default: try a re-prefill after this many messages without one
 
 
 def parse_schedule(s):
@@ -79,10 +80,11 @@ def random_schedule(rng, n_segs=5, seg_len=(15, 40), gbps=(1, 2, 3, 5, 10, 20), 
     return segs
 
 
-def split(recs, fmts=CHOICE):
-    """(training records for the profile: fold 0; held-out documents: fold 1, item_id -> {"n": doc tokens, fmt: mean
-    PARTS, "bytes" and "answer_tokens" (None when the records lack n_answer_tokens)}). Only items every format
-    measured; item 0, each run's warmup, in neither."""
+def split(recs, fmts=CHOICE, world_fold=1):
+    """(training records for the profile: fold 0; the documents a World runs: fold world_fold (1, the held-out half;
+    sweep tunes on 0, the fitted half), item_id -> {"n": doc tokens, fmt: mean PARTS, "bytes" and "answer_tokens" (None
+    when the records lack n_answer_tokens)}). Only items every format measured; item 0, each run's warmup, in neither.
+    The folds are the agent's when ctl.register_docs has seen every document of the run (main does it)."""
     by = {}
     for r in recs:
         if r["fmt"] in fmts and r["item_id"] > 0:
@@ -95,7 +97,7 @@ def split(recs, fmts=CHOICE):
         | {f: {k: st.mean(ctl.part_times(r)[k] for r in by[(f, i)]) for k in ctl.PARTS}
            | {"bytes": st.mean(r["payload_bytes"] for r in by[(f, i)]), "answer_tokens": answer_tokens(by[(f, i)])}
            for f in fmts}
-        for i in ids if fold[i] == 1
+        for i in ids if fold[i] == world_fold
     }  # fmt: skip
     return train, test
 
@@ -139,12 +141,14 @@ class World:
         return float(self._lognormal(np.random.default_rng([self.seed, j, k]), 1)[0])
 
     def cost(self, fmt, j):
-        """Message j in fmt: (t_e2e without probes, t_xfer, t_recv_gen, payload bytes, answer tokens or None)."""
+        """Message j in fmt: (t_e2e without probes, t_xfer, t_recv_gen, payload bytes, answer tokens or None,
+        t_recv_prefill). The world's load slows both receiver parts alike."""
         _, g, load = self.msgs[j]
         m = self.test[self.items[j]][fmt]
         recv = load * (m["recv_prefill"] + m["recv_answer"])
         xfer = self.wire(m["bytes"], g, self.draws[j])
-        return m["sender_gen"] + m["encode"] + m["decode"] + recv + xfer, xfer, recv, m["bytes"], m["answer_tokens"]
+        return (m["sender_gen"] + m["encode"] + m["decode"] + recv + xfer, xfer, recv, m["bytes"], m["answer_tokens"],
+                load * m["recv_prefill"])
 
 
 class SimWire:
@@ -176,7 +180,7 @@ def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_
     if policy == "online":
         link = ctl.OnlineLink(alpha=alpha_link, jump=jump, clock=lambda: now[0])
         load = ctl.OnlineLoad(alpha=alpha_load) if load_est else None
-        c = ctl.Controller(profile, link, 1.0, load=load, choices=CHOICE)
+        c = ctl.Controller(profile, link, 1.0, load=load, choices=CHOICE, explore=EXPLORE if load_est else 0)
         ctl.probe_link(wire, link)
         t_connect = now[0]
     elif policy == "static":
@@ -196,13 +200,14 @@ def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_
         else:
             if policy == "online":
                 c.reprobe(wire, reprobe_s)
-                est = {"g_est": c.link.goodput * 8 / 1e9, "load_est": c.load_factor()}
+                est = {"g_est": c.link.goodput * 8 / 1e9, "load_est": c.load.factor if c.load is not None else 1.0}
             fmt = c.choose(n)[0]
         t_probe = now[0] - t0
-        e2e, xfer, recv, nbytes, ans = world.cost(fmt, j)
+        e2e, xfer, recv, nbytes, ans, pre = world.cost(fmt, j)
         now[0] += e2e
         if policy == "online":
-            c.observe(nbytes, xfer, {"fmt": fmt, "task": "longqa", "doc_tokens": n, "t_recv_gen": recv, "n_answer_tokens": ans})
+            c.observe(nbytes, xfer, {"fmt": fmt, "task": "longqa", "doc_tokens": n, "t_recv_gen": recv, "t_recv_prefill": pre,
+                                     "n_answer_tokens": ans})  # fmt: skip
         rows.append({"j": j, "seg": seg, "item": world.items[j], "n": n, "gbps": g, "load": load, "fmt": fmt,
                      "t_e2e": e2e + t_probe, "t_probe": t_probe, **est})  # fmt: skip
     return rows, t_connect
@@ -280,8 +285,9 @@ def robustness(recs, scheds, rtt_s=0.002, noise=0.1, seed=0, jump=DEFAULT_JUMP, 
 def sweep(recs, schedules, rtt_s=0.002, noise=0.1, seed=0, jumps=(None, 1.5, 2.0, 3.0), reprobes=(0.0, 10.0, 30.0, 60.0, 120.0),
           alphas=(0.3, 0.5)):  # fmt: skip
     """Online settings over several schedules (schedule k with seed + k, as robustness()): per (jump, reprobe_s, alpha)
-    the time over the told policy's, mean and worst across schedules. alpha applies to both EWMAs (link and load)."""
-    train, test = split(recs)
+    the time over the told policy's, mean and worst across schedules. alpha applies to both EWMAs (link and load).
+    Tuned on the fitted half (fold 0), so the held-out half that compare() and the live runs use stays untouched."""
+    train, test = split(recs, world_fold=0)
     profile = ctl.Profile(train, by_length=True)
     worlds = [World(test, s, rtt_s, noise, seed + k) for k, s in enumerate(schedules)]
     told = [sum(r["t_e2e"] for r in run(w, profile, "told")[0]) for w in worlds]
@@ -310,7 +316,9 @@ def main():
     p.add_argument("--tokenizer", default=None,
                    help="count answer tokens for records without n_answer_tokens (e.g. Qwen/Qwen3-0.6B; the pilot's)")
     args = p.parse_args()
-    recs = [r for r in ctl.load_jsonl(*args.longqa) if not r.get("oom")]  # the receiver ran out of memory: no times
+    every = ctl.load_jsonl(*args.longqa)
+    ctl.register_docs(every)  # every document of the run, oom rows included: the agent's folds (kvnet.controller)
+    recs = [r for r in every if not r.get("oom")]  # the receiver ran out of memory: no times
     if args.tokenizer:
         recs = count_answer_tokens(recs, args.tokenizer)
     sched = parse_schedule(args.schedule)

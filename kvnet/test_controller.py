@@ -195,6 +195,62 @@ def test_online_load_faster_receiver():
     assert abs(c.load.factor - 0.25) < 0.02, c.load.factor  # the old floor (0.5) held it at 0.5
 
 
+def scaled(recs, f_pre, f_ans):
+    """Records whose receiver re-prefills f_pre and answers f_ans times as fast as profiled (times multiplied)."""
+    out = []
+    for r in recs:
+        pre = r["t_recv_prefill"]
+        out.append({**r, "t_recv_prefill": f_pre * pre, "t_recv_gen": f_pre * pre + f_ans * (r["t_recv_gen"] - pre)})
+    return out
+
+
+def test_online_load_parts():
+    """Re-prefill 4x faster than profiled, the answer as profiled (a faster GPU's compute): the two factors separate."""
+    prof = ctl.Profile(longqa_records(answer_tokens=20))
+    c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())
+    for r in scaled(longqa_records(answer_tokens=20), 0.25, 1.0)[::2]:  # doc_text: both parts measured
+        c.observe(r["payload_bytes"], 1.0, r)
+    pre, ans = c.load.factors
+    assert abs(pre - 0.25) < 0.02 and abs(ans - 1.0) < 0.02, (pre, ans)
+    assert c.choose(2000)[1]["load"]["n_prefill"] == 24
+
+
+def test_prefill_follows_answer():
+    """After re-prefills at the profiled speed, a 3x load seen only through doc_kv answers moves the re-prefill
+    estimate too (at the measured ratio, 1 here): the controller does not keep a stale re-prefill time."""
+    prof = ctl.Profile(longqa_records(answer_tokens=20))
+    c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())
+    for r in longqa_records(answer_tokens=20)[::2][:8]:
+        c.observe(r["payload_bytes"], 1.0, r)
+    for r in longqa_records(load=3.0, answer_tokens=20)[1::2]:  # doc_kv only
+        c.observe(r["payload_bytes"], 1.0, r)
+    assert abs(c.load.factor - 3.0) < 0.05 and c.load.since_prefill == 24, (c.load.factor, c.load.since_prefill)
+
+
+def test_explore():
+    """After `explore` messages without a re-prefill, the fastest re-prefilling format is tried once if predicted
+    within explore_gap of the choice; not when it is predicted much slower, and never without OnlineLoad."""
+    prof = ctl.Profile(longqa_records(answer_tokens=20))
+    n = 13000  # just above the 12.35k break-even at 5 Gbps: doc_kv chosen, doc_text within a few percent
+    c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad(), explore=5)
+    assert c.choose(n)[0] == "doc_kv"
+    c.load.since_prefill = 5
+    fmt, rec = c.choose(n)
+    assert fmt == "doc_text" and rec["explore"]
+    assert c.choose(16000 * 4)[0] == "doc_kv"  # far past the break-even: outside the gap, no exploring
+    assert "explore" not in ctl.Controller(prof, GBPS5, 1.0, 5000, 2, explore=5).choose(n)[1]
+
+
+def test_allowed_choices():
+    """The accuracy bar is the best among the formats the controller may pick, not every profiled one."""
+    recs = longqa_records()
+    recs += [{**r, "fmt": "notes", "f1": 0.9} for r in recs if r["fmt"] == "doc_text"]  # better, but not a choice
+    prof = ctl.Profile(recs)
+    assert prof.allowed(0.05) == ["notes"]
+    assert sorted(prof.allowed(0.05, ["doc_text", "doc_kv"])) == ["doc_kv", "doc_text"]
+    assert ctl.Controller(prof, GBPS5, 0.05, 5000, 2, choices=["doc_text", "doc_kv"]).choose(16000)[0] == "doc_kv"
+
+
 def test_records_truncated_row():
     """A run killed mid-write leaves a partial last row: reading skips it (with a warning), and appending starts on a
     fresh line, so the next row survives intact."""

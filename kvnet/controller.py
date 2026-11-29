@@ -1,11 +1,9 @@
 """Per-message wire-format choice.
 
-Policies:
-  fixed:<fmt>  always <fmt>
-  cost         fastest predicted format among those within `acc_tol` of the best profiled accuracy
-  oracle       (replay only) fastest realized format among those that answered correctly, else fastest
-Profile = per-format medians from a compute pass; LinkModel = t_xfer(bytes) fit per (bw, rtt) from bwpass.
-A decision is O(#formats) arithmetic, so the controller adds ~microseconds per message.
+The cost policy: the fastest predicted format among those it may pick (choices) within `acc_tol` of the best
+profiled accuracy among them. (Fixed formats and the oracle are baselines in the analysis and kvnet.dynsim.)
+Profile = per-format times from a compute pass; LinkModel = t_xfer(bytes) fit per (bw, rtt) from bwpass. A decision is
+O(#formats) arithmetic; live, t_decide (~ms) is dominated by tokenizing the prompts whose length it needs.
 
 Live (kvnet.agent --policy cost): Controller decides each message before the sender reasons, since text and KV formats
 run different sender reasoning. Inputs: the Profile, this message's KV length (exact: its prompts' tokens + latent
@@ -18,7 +16,7 @@ sender's own transfers (probes at connect, then every message), with no label at
       --out profiles/qwen3-1.7b_t4_longqa.json                           # by length (--task longqa records)
 
 A format found in several --compute files (kv_full is in the midterm and the causal pass) is fit from the first file
-that has it, in --compute order, or from --prefer when that file has it; meta records each format's source and count.
+that has it, in --compute order; meta records each format's source and count.
 Live decisions record the profile's path and sha256, so analyze can load exactly the profile that decided.
 
 By length (--task longqa, where documents run 1k-16k tokens): the profile predicts each part of a message's time from
@@ -28,9 +26,10 @@ the document), encode, decode, the receiver's re-prefill and its answer (PARTS),
 never falls as the context grows), and the payload a + b k. Quality is mean F1 there. GSM8K profiles keep one mean
 compute time per format, as before: its hand-offs all have about the same length.
 
-Receiver load: the receiver's part of a by-length prediction (re-prefill + answer) is multiplied by a load factor,
-given or estimated online (OnlineLoad). Decode is not scaled: next to kvnet.gpu_load, re-prefill slowed 1.9x and the
-low-copy floor 1.03-1.06x (analyze, receiver-under-load section).
+Receiver load: the receiver's parts of a by-length prediction are scaled, given (one factor for both) or estimated
+online (OnlineLoad: one factor for the re-prefill, compute-bound, and one for the answer, decoding, memory-bound; they
+move differently under load and across GPUs). Decode is not scaled: next to kvnet.gpu_load, re-prefill slowed 1.9x and
+the low-copy floor 1.03-1.06x (analyze, receiver-under-load section).
 
 Changing links (both opt-in; the defaults behave as before): OnlineLink(jump=J) restarts its goodput estimate from a
 well-measured transfer more than J times off it instead of averaging toward it, and stale(s) says when no transfer has
@@ -137,21 +136,27 @@ class FmtProfile:
     answer_tokens: float | None = None  # mean answer tokens, when records carry n_answer_tokens (OnlineLoad uses it)
 
     def compute(self, n, load=1.0):
-        """Seconds outside the link for a context of n tokens; `load` scales the receiver's part (by length only)."""
+        """Seconds outside the link for a context of n tokens (by length only: `load` scales the receiver's parts, one
+        factor for both or a (re-prefill, answer) pair)."""
         if self.parts is None:
             return self.t_compute
+        f_pre, f_ans = load if isinstance(load, tuple) else (load, load)
         p = {k: poly(self.parts[k], n) for k in PARTS}
-        return p["sender_gen"] + p["encode"] + p["decode"] + load * (p["recv_prefill"] + p["recv_answer"])
+        return p["sender_gen"] + p["encode"] + p["decode"] + f_pre * p["recv_prefill"] + f_ans * p["recv_answer"]
 
     def payload(self, n):
         return self.bytes_per_ctx_token * n if self.parts is None else poly(self.parts["bytes"], n)
 
-    def receiver(self, n, answer_tokens=None):
-        """Unloaded receiver time (re-prefill + answer), the answer scaled to answer_tokens when both counts are known."""
+    def receiver_parts(self, n, answer_tokens=None):
+        """Unloaded (re-prefill, answer) seconds, the answer scaled to answer_tokens when both counts are known."""
         answer = poly(self.parts["recv_answer"], n)
         if answer_tokens and self.answer_tokens:
             answer *= answer_tokens / self.answer_tokens
-        return poly(self.parts["recv_prefill"], n) + answer
+        return poly(self.parts["recv_prefill"], n), answer
+
+    def receiver(self, n, answer_tokens=None):
+        """Unloaded receiver time (re-prefill + answer)."""
+        return sum(self.receiver_parts(n, answer_tokens))
 
 
 class Profile:
@@ -192,9 +197,11 @@ class Profile:
     def to_dict(self):  # GSM8K profiles keep their old keys (no parts)
         return {f: {k: v for k, v in asdict(p).items() if v is not None} for f, p in self.fmts.items()}
 
-    def allowed(self, acc_tol):
-        best = max(p.acc for p in self.fmts.values())
-        return [f for f, p in self.fmts.items() if p.acc >= best - acc_tol]
+    def allowed(self, acc_tol, choices=None):
+        """The formats among choices (default: every profiled one) within acc_tol of the best accuracy among them."""
+        cand = {f: p for f, p in self.fmts.items() if choices is None or f in choices}
+        best = max(p.acc for p in cand.values())
+        return [f for f, p in cand.items() if p.acc >= best - acc_tol]
 
 
 class LinkModel:
@@ -293,28 +300,56 @@ def probe_link(wire, link, target_s=0.05, max_bytes=32 << 20):
         if t >= target_s or n >= max_bytes:
             link.seed(n, t)
             return time.perf_counter() - t0
-        n *= 4
+        n = min(n * 4, max_bytes)
 
 
 class OnlineLoad:
-    """Receiver load as a slowdown factor on the receiver's part of a message (re-prefill + answer): starts at 1 (the
-    receiver as profiled) and after each message moves toward observed / predicted receiver time, an EWMA of samples
-    clipped to [lo, hi]. The prediction uses the answer's own length when the reply reports it (n_answer_tokens), so a
-    long answer does not read as load. Without that count a sample also carries answer-length noise: it matters only
-    near the break-even, where either choice costs about the same. Needs a by-length profile. lo = 0.1 lets the factor
-    follow a receiver up to 10x faster than profiled (a T4 profile on an L40S), not only a slower, loaded one."""
+    """Receiver slowdowns against the profile, one per part: the answer (decoding, memory-bound) and the re-prefill
+    (compute-bound). They move differently: next to kvnet.gpu_load and across GPUs (a T4 profile on an L40S: decoding
+    ~2.7x faster, prefill more). Each starts at 1 (the receiver as profiled) and after each message moves toward
+    observed / predicted, an EWMA of samples clipped to [lo, hi]. Every message measures the answer (scaled to its own
+    length when the reply counts tokens, so a long answer does not read as load); only a re-prefill (doc_text) measures
+    the re-prefill. The re-prefill factor is ratio x the answer factor: ratio starts at 1 (the two move together); a
+    re-prefill message measures both parts at once, and their slowdowns' ratio in that one message sets it (the first
+    sample) or moves it (an EWMA), free of the two estimates' lag. Between samples a load change the answers see still
+    moves the re-prefill estimate, at the last measured proportion. since_prefill counts messages since the last re-prefill sample:
+    Controller(explore=N) tries a re-prefilling format after N without one, if it is predicted within explore_gap of
+    the choice, so a stale ratio cannot keep that format out for good. Needs a by-length profile. lo = 0.1 follows a
+    receiver up to 10x faster than profiled, not only a slower, loaded one."""
 
     def __init__(self, alpha=0.3, lo=0.1, hi=4.0):
         self.alpha, self.lo, self.hi = alpha, lo, hi
-        self.factor, self.n_obs = 1.0, 0
+        self.answer, self.ratio = 1.0, 1.0
+        self.n_obs = self.n_prefill = self.since_prefill = 0
 
-    def observe(self, t_obs, t_pred):
-        if t_pred > 0:
-            self.factor = (1 - self.alpha) * self.factor + self.alpha * min(max(t_obs / t_pred, self.lo), self.hi)
+    @property
+    def factors(self):
+        """(re-prefill, answer) factors: FmtProfile.compute's load."""
+        return self.ratio * self.answer, self.answer
+
+    @property
+    def factor(self):
+        """The re-prefill factor (the one that decides between re-reading and loading a cache)."""
+        return self.factors[0]
+
+    def _ewma(self, old, ratio):
+        return (1 - self.alpha) * old + self.alpha * min(max(ratio, self.lo), self.hi)
+
+    def observe(self, obs_prefill, pred_prefill, obs_answer, pred_answer):
+        ans = obs_answer / pred_answer if pred_answer > 0 and obs_answer > 0 else None
+        if ans is not None:
+            self.answer = self._ewma(self.answer, ans)
             self.n_obs += 1
+        if ans is not None and pred_prefill > 1e-3 and obs_prefill > 0:  # a re-prefill (doc_kv's receiver has none)
+            sample = min(max(obs_prefill / pred_prefill / ans, 0.1), 10.0)
+            self.ratio = sample if self.n_prefill == 0 else (1 - self.alpha) * self.ratio + self.alpha * sample
+            self.n_prefill, self.since_prefill = self.n_prefill + 1, 0
+        else:
+            self.since_prefill += 1
 
     def describe(self):
-        return {"mode": "online", "factor": self.factor, "n_obs": self.n_obs}
+        return {"mode": "online", "factor": self.factor, "answer": self.answer, "ratio": self.ratio, "n_obs": self.n_obs,
+                "n_prefill": self.n_prefill}
 
 
 def predict(profile, link, fmt, n_ctx, bw, rtt, load=1.0):
@@ -322,8 +357,11 @@ def predict(profile, link, fmt, n_ctx, bw, rtt, load=1.0):
     return p.compute(n_ctx, load) + link.t(p.payload(n_ctx), bw, rtt)
 
 
-def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=0.03, load=1.0):
-    return min(profile.allowed(acc_tol), key=lambda f: predict(profile, link, f, n_ctx, bw, rtt, load))
+ACC_TOL = 0.2  # the live default (scripts/controller_check.sh); the replays show 0, 0.1, 0.2 and 1
+
+
+def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=ACC_TOL, load=1.0, choices=None):
+    return min(profile.allowed(acc_tol, choices), key=lambda f: predict(profile, link, f, n_ctx, bw, rtt, load))
 
 
 class Controller:
@@ -331,21 +369,30 @@ class Controller:
     load: None = the receiver as profiled; a number = a given slowdown; OnlineLoad = estimated from the replies.
     choices: formats it may pick (default: every profiled one), before the accuracy tolerance."""
 
-    def __init__(self, profile, link, acc_tol=0.2, bw=None, rtt=None, profile_ref=None, load=None, choices=None):
+    def __init__(self, profile, link, acc_tol=ACC_TOL, bw=None, rtt=None, profile_ref=None, load=None, choices=None,
+                 explore=0, explore_gap=0.25):
         self.profile, self.link, self.acc_tol, self.bw, self.rtt = profile, link, acc_tol, bw, rtt
         self.profile_ref = profile_ref  # {"path", "sha256"} of the profile file, recorded with every decision
         self.t_probe = 0.0  # set by the caller after probing an OnlineLink (once per connection)
         self.load, self.choices = load, choices
+        self.explore, self.explore_gap = explore, explore_gap  # OnlineLoad only: see its doc
 
     def load_factor(self):
-        return 1.0 if self.load is None else self.load.factor if isinstance(self.load, OnlineLoad) else float(self.load)
+        """None: 1; a given number; OnlineLoad: its (re-prefill, answer) pair."""
+        return 1.0 if self.load is None else self.load.factors if isinstance(self.load, OnlineLoad) else float(self.load)
 
     def choose(self, n_ctx):
         t0 = time.perf_counter()
-        allowed = [f for f in self.profile.allowed(self.acc_tol) if self.choices is None or f in self.choices]
+        allowed = self.profile.allowed(self.acc_tol, self.choices)
         load = self.load_factor()
         pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt, load) for f in allowed}
         fmt = min(pred, key=pred.get)
+        explored = False
+        if self.explore and isinstance(self.load, OnlineLoad) and self.load.since_prefill >= self.explore:
+            pre = [f for f in pred if self.profile.fmts[f].parts and poly(self.profile.fmts[f].parts["recv_prefill"], n_ctx) > 1e-3]
+            alt = min(pre, key=pred.get) if pre else None
+            if alt and alt != fmt and pred[alt] <= (1 + self.explore_gap) * pred[fmt]:
+                fmt, explored = alt, True  # a fresh re-prefill sample; costs at most explore_gap on this message
         t_decide = time.perf_counter() - t0
         rec = {"policy": "cost", "acc_tol": self.acc_tol, "choice": fmt, "n_ctx_pred": n_ctx, "pred_e2e": pred,
                "link": self.link.describe(self.bw, self.rtt), "t_decide": t_decide, "t_probe": self.t_probe,
@@ -354,6 +401,8 @@ class Controller:
             rec["load"] = self.load.describe() if isinstance(self.load, OnlineLoad) else {"mode": "given", "factor": load}
         if self.choices is not None:
             rec["choices"] = list(self.choices)
+        if explored:
+            rec["explore"] = True
         return fmt, rec
 
     def reprobe(self, wire, max_age_s):
@@ -370,7 +419,9 @@ class Controller:
             self.link.observe(nbytes, t_xfer)
         p = self.profile.fmts.get(rec["fmt"]) if rec is not None else None
         if isinstance(self.load, OnlineLoad) and p is not None and p.parts is not None:
-            self.load.observe(rec["t_recv_gen"], p.receiver(ctx_tokens(rec), rec.get("n_answer_tokens")))
+            pre, ans = p.receiver_parts(ctx_tokens(rec), rec.get("n_answer_tokens"))
+            obs_pre = rec.get("t_recv_prefill", 0.0)
+            self.load.observe(obs_pre, pre, rec["t_recv_gen"] - obs_pre, ans)
 
 
 def save_profile(path, profile, link, meta):
@@ -399,29 +450,26 @@ def main():
     p.add_argument("--compute", nargs="+", required=True,
                    help="compute passes, one argument each; a pass split across hosts is comma-joined (a.jsonl,b.jsonl). "
                         "A format in several passes comes from the first listed")  # fmt: skip
-    p.add_argument("--prefer", default=None, help="one of the --compute arguments: wins for every format it contains")
     p.add_argument("--bw", default=None, help="bwpass output: the link fits --link given uses (online runs need none)")
     p.add_argument("--train", choices=["even", "all"], default="even",
                    help="even: fit on fold 0, fold 1 stays held out (folds(): item parity for GSM8K, alternate within "
                         "each length bucket for longqa)")  # fmt: skip
     p.add_argument("--out", required=True)
     args = p.parse_args()
-    if args.prefer and args.prefer not in args.compute:
-        raise SystemExit("--prefer must be one of the --compute arguments")
     # one pass = one argument, its comma-joined files pooled (e.g. the two hosts' halves of one causal pass)
     loaded = {arg: [r for path in arg.split(",") for r in load_jsonl(path)] for arg in args.compute}
     fold = record_folds([r for rs in loaded.values() for r in rs])  # GSM8K: item parity, as before
     keep = lambda r: r["item_id"] > 0 and not r.get("oom") and (args.train == "all" or fold[r["item_id"]] == 0)  # noqa: E731
     by_pass = {arg: [r for r in rs if keep(r)] for arg, rs in loaded.items()}
     source = {}  # format -> the one pass it is fit from
-    for arg in ([args.prefer] if args.prefer else []) + [x for x in args.compute if x != args.prefer]:
+    for arg in args.compute:
         for f in dict.fromkeys(r["fmt"] for r in by_pass[arg]):
             source.setdefault(f, arg)
     recs = [r for arg, rs in by_pass.items() for r in rs if source[r["fmt"]] == arg]
     profile, link = Profile(recs), LinkModel(load_jsonl(args.bw) if args.bw else [])
     by_length = any(fp.parts for fp in profile.fmts.values())
     meta = {"model": recs[0]["model"], "train": args.train, "n_items": len({r["item_id"] for r in recs}),
-            "sources": [*args.compute, *([args.bw] if args.bw else [])], "prefer": args.prefer, "format_source": source,
+            "sources": [*args.compute, *([args.bw] if args.bw else [])], "format_source": source,
             "format_counts": {f: sum(r["fmt"] == f for r in recs) for f in source}}  # fmt: skip
     if by_length:  # GSM8K profiles keep their old meta keys
         xs = [ctx_tokens(r) for r in recs]

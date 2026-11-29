@@ -67,6 +67,8 @@ def test_drift():
     assert run("drift", [{**r, "t_e2e": r["t_e2e"] * 1.05} for r in base], base) == 0
     assert run("drift", [{**r, "t_e2e": r["t_e2e"] * 1.6} for r in base], base) == gate.FATAL
     assert run("drift", [{**r, "answer": "different"} for r in base], base) == gate.FATAL
+    few = doc_rows(n=2)  # a smoke run's 4 pairs: one differing answer (75%) is no evidence, not a stop
+    assert run("drift", [{**r, "answer": "different"} if k == 0 else r for k, r in enumerate(few)], few) == 0
 
 
 if __name__ == "__main__":

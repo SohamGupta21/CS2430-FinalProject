@@ -75,8 +75,17 @@ for p in $PAIRS; do
   if has "$p" done; then say "$p: done before (pulled and stopped), skipped"; continue; fi
   say "$p: bringing the pair up ($(type_of "$p"))"
   until aw "$p" up; do say "$p: up failed (no capacity, or another pair still running?): trying again in 10 min"; sleep 600; done
-  # a replaced pair (new machines, no kvnet/ on host a) starts fresh; only an explicit answer counts, never a failure
-  if has "$p" started && [[ $(aw "$p" ssh a "test -f kvnet/scripts/session.sh && echo repo || echo norepo" < /dev/null 2>/dev/null) == norepo ]]; then
+  # a replaced pair (new machines, no kvnet/ on host a) starts fresh; only an explicit answer counts, never a failure.
+  # Asked until host a answers (up to 10 min): up returns once the machine runs, before a new one's ssh is ready
+  repo=""
+  if has "$p" started; then
+    for _ in $(seq 20); do
+      repo=$(aw "$p" ssh a "test -f kvnet/scripts/session.sh && echo repo || echo norepo" < /dev/null 2>/dev/null)
+      [[ $repo == repo || $repo == norepo ]] && break
+      sleep 30
+    done
+  fi
+  if [[ $repo == norepo ]]; then
     say "$p: host a has no kvnet/ (a replaced pair?): its session starts fresh"
     { grep -vx "$p started" "$STATE" || true; } > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"  # grep: 1 when nothing is left
   fi

@@ -13,6 +13,7 @@
 #                                      above ~4.6 Gbps unloaded, so these straddle it; netem has only been checked up to
 #                                      2.5 Gbps: run scripts/link_check.sh "6000:2 4000:2 2000:2" first
 #   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BWS=4000  DOC_MAX=16000  PORT=5558
+#        DOC_MIN=1000 (documents of DOC_MIN-DOC_MAX tokens; item ids count within that range: give another range its own TAG)
 #        DTYPE (empty: fp16 on CUDA; bfloat16 if a model overflows)
 #        SUBSET=multifieldqa_en_e (the LongBench-E set; multi-passage QA, final runs:
 #          SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000")
@@ -24,7 +25,7 @@
 #    uv run python -m kvnet.analyze ... --longqa results/aws/a/${TAG}_bw*.jsonl
 set -euo pipefail
 BWS=${1:-"6000 4000 2000"} RTT=2 TAG=${TAG:-lqfull} N=${N:-149} STRIPES=${STRIPES:-8} STEPS=${STEPS:-"all links"}
-LOAD_BWS=${LOAD_BWS:-${LOAD_BW:-4000}} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
+LOAD_BWS=${LOAD_BWS:-${LOAD_BW:-4000}} DOC_MIN=${DOC_MIN:-1000} DOC_MAX=${DOC_MAX:-16000} PORT=${PORT:-5558}
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
@@ -62,7 +63,7 @@ run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
   echo "bw=$bw Mbps: $fmts -> $out ($(date +%H:%M:%S))"
   shape $bw $RTT
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
-  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens 1000 $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
+  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens $DOC_MIN $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
     || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
   gate a docs "results/$out" || exit $?  # F1, out of memory, what the link delivered (kvnet.gate; 3 stops the session)
 }

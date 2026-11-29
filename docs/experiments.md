@@ -27,7 +27,11 @@ nobody shares keys.
   `kvnet-gpu-only` inline policy (copy it from user `yash`); send the access key privately. The policy allows
   only: describe/quotas/budget reads; launch `g4dn.xlarge`, `g6.xlarge` or `g6e.xlarge` tagged `Project=kvnet`; start/stop/terminate
   `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group;
-  reading the Jev key from SSM (`/kvnet/jev_key`).
+  reading the Jev key from SSM (`/kvnet/jev_key`). A spot pair (`SPOT=1`, section 4) also needs, in the same
+  policy: `ec2:RunInstances` on `spot-instances-request/*` (request tag `Project=kvnet`), `ec2:CreateTags` on
+  `spot-instances-request/*` (condition `ec2:CreateAction=RunInstances`), and `ec2:CancelSpotInstanceRequests` on
+  `spot-instances-request/*` tagged `Project=kvnet` (`down` cancels before terminating); `scripts/aws.sh check` shows
+  whether they are there.
   Revoke anytime: IAM → Users → delete their access key. A $50/month budget alert emails Soham.
 - **Teammate:**
 

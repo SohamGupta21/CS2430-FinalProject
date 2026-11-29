@@ -7,10 +7,8 @@ import statistics as st
 import matplotlib.pyplot as plt
 import numpy as np
 
-from kvnet.analyze.common import INK, STYLE, ci95, section, short, style_axes
+from kvnet.analyze.common import CRITIC, INK, STYLE, boxed, ci95, holm, section, short, style_axes
 from kvnet.constants import DROP, RANDOM_DROP
-
-CRITIC = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)  # the answer template the Critic's prompt asks for
 
 
 def mcnemar(b, c):  # exact two-sided McNemar test: binomial(b + c, 1/2) on the discordant pairs
@@ -38,7 +36,7 @@ CAUSAL_NAMES = {"kv_full": "full cache", "kv_drop_critic": "drop Critic's\npromp
                 "kv_drop_randspan": "random\nspan*"}  # * size-matched to the Critic's prompt  # fmt: skip
 
 
-def causal_figure(out, fmts, box_share, share, acc, ci, n):
+def causal_figure(out, fmts, box_share, share, acc, ci, n, tag=""):
     """fig11 (one ICML column): per shipped format, boxed share, Critic-template share and accuracy (95% Wilson CI)."""
     fig, ax = plt.subplots(figsize=(3.4 if len(fmts) <= 4 else 7.0, 2.5), dpi=300)  # one column, or two with the controls
     x, w = np.arange(len(fmts)), 0.26
@@ -58,34 +56,65 @@ def causal_figure(out, fmts, box_share, share, acc, ci, n):
     ax.legend(frameon=False, fontsize=6, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.13))
     fig.tight_layout()
     for ext in ("png", "pdf"):
-        fig.savefig(out / f"fig11_causal.{ext}", bbox_inches="tight")
+        fig.savefig(out / f"fig11_causal{tag}.{ext}", bbox_inches="tight")
     plt.close(fig)
 
 
 @section
-def causal_section(md, recs, by, out=None, same_pass=False):
-    """kv_full vs kv_drop_* on the same items. Each item's formats share one sender generation (one comma group per
-    host in compute_pass.sh) and the Judger is seeded per message, so a difference comes from the dropped span.
-    Main outcome: boxed share and accuracy among boxed answers; standard accuracy second; each paired against kv_full
-    from the same run with an exact McNemar test (accuracy among boxed: on the items boxed under both formats).
-    Every unboxed answer is classified (unboxed_kind), so copying another agent's format shows up even if it is not
-    the Critic's. same_pass: the causal formats ran inside the compute pass (the final GSM8K pass), so there is no
-    second kv_full run to check reproducibility against."""
+def causal_section(md, recs, by, out=None, same_pass=False, primary=None):
+    """kv_full vs kv_drop_* on the same items, per model (the T4 pair's 1.7B pass first; 8B's L40S pass also runs the
+    variants). Each item's formats share one sender generation (one comma group per host in compute_pass.sh) and the
+    Judger is seeded per message, so a difference comes from the dropped span. same_pass: the primary model's causal
+    formats ran inside its compute pass (the final GSM8K pass), so there is no second kv_full run to check against."""
+    models = sorted({r["model"] for r in recs}, key=lambda m: (m != primary, m))
+    for model in models:
+        tag = "" if model == primary or len(models) == 1 else "_" + short(model).lower().replace("qwen3-", "")
+        causal_one(md, [r for r in recs if r["model"] == model], by, out, same_pass and model == primary, tag)
+
+
+def causal_one(md, recs, by, out, same_pass, tag):
+    """One model's causal test. Outcomes, each paired against kv_full with an exact McNemar test: boxed share, accuracy
+    and the Critic-template share; accuracy among boxed answers on the items boxed under both formats (boxing itself
+    changes with the drop, so each format's own boxed items are a different set of questions: shown, not tested). Then
+    kv_drop_critic against its controls directly: the Planner's prompt (not size-matched) and the size-matched random
+    drops. Every p-value here is also given Holm-adjusted over all of this model's tests. Every unboxed answer is
+    classified (unboxed_kind), so copying another agent's format shows up even if it is not the Critic's."""
     rb = {(r["fmt"], r["item_id"]): r for r in recs}
     fmts = [f for f in ("kv_full", *DROP) if any(k[0] == f for k in rb)]
     if "kv_full" not in fmts or len(fmts) < 2:
         md.append("\n(--causal needs kv_full and at least one kv_drop_* format from the same run: section skipped)")
         return
     items = sorted({i for _, i in rb if all((f, i) in rb for f in fmts)})
-    boxed = lambda r: "\\boxed" in r["answer"]  # noqa: E731
     tmpl = lambda r: bool(CRITIC.search(r["answer"]))  # noqa: E731
+    right = lambda r: r["correct"]  # noqa: E731
     model = rb[("kv_full", items[0])]["model"]
-    full = [rb[("kv_full", i)] for i in items]
+    rows = {f: [rb[(f, i)] for i in items] for f in fmts}
+    tests = {}  # key -> (lost, gained, p): every McNemar test of this model, adjusted together below
 
-    def paired(outcome, rs, base=full):  # "lost/gained (p)": kv_full yes and this format no / the reverse
+    def test(key, outcome, rs, base):  # lost/gained = base yes and rs no / the reverse
         lost = sum(outcome(a) and not outcome(b) for a, b in zip(base, rs))
         gained = sum(outcome(b) and not outcome(a) for a, b in zip(base, rs))
-        return f"{lost}/{gained} (p = {mcnemar(lost, gained):.3g})", mcnemar(lost, gained)
+        tests[key] = (lost, gained, mcnemar(lost, gained))
+
+    both = {}
+    for f in fmts[1:]:
+        test((f, "boxed"), boxed, rows[f], rows["kv_full"])
+        test((f, "acc"), right, rows[f], rows["kv_full"])
+        test((f, "tmpl"), tmpl, rows[f], rows["kv_full"])
+        both[f] = [(a, b) for a, b in zip(rows["kv_full"], rows[f]) if boxed(a) and boxed(b)]
+        if both[f]:
+            test((f, "acc_boxed"), right, [b for _, b in both[f]], [a for a, _ in both[f]])
+    ctrls = [c for c in ("kv_drop_planner", *RANDOM_DROP) if c in fmts and "kv_drop_critic" in fmts]
+    for c in ctrls:  # kv_drop_critic yes and the control no / the reverse
+        test((c, "vs_critic_boxed"), boxed, rows[c], rows["kv_drop_critic"])
+        test((c, "vs_critic_tmpl"), tmpl, rows[c], rows["kv_drop_critic"])
+    adj = dict(zip(tests, holm([t[2] for t in tests.values()])))
+
+    def cell(key):
+        if key not in tests:
+            return "-"
+        lost, gained, pv = tests[key]
+        return f"{lost}/{gained} (p = {pv:.3g}; Holm {adj[key]:.3g})"
 
     md.append(f"\n## Causal test: does the Critic's prompt make the Judger copy its template? ({len(items)} items, {short(model)})\n\n"
               "The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes "
@@ -94,96 +123,73 @@ def causal_section(md, recs, by, out=None, same_pass=False):
               + ("kv_drop_random / kv_drop_randspan (size-matched controls) remove as many positions as kv_drop_critic, scattered / "
                  "as one run, from the Planner's and Refiner's prompts (never sinks or latent steps; seeded per item). "
                  if any(f in fmts for f in RANDOM_DROP) else "")
-              + "Kept keys are re-rotated. All formats of an item share one sender generation. Main outcome: boxed share and accuracy among boxed answers; accuracy second. "
-              "lost/gained = kv_full yes and this format no / the reverse; p = exact McNemar (accuracy among boxed: on the items "
-              "boxed under both).\n\n"
-              "| format | n | boxed | boxed: lost/gained (p) | acc among boxed | acc among boxed: lost/gained (p) | acc (95% CI) | "
-              "acc: lost/gained (p) | payload | positions kept | dropped |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
-    p_box, p_tmpl, share, box_share, kinds, drops, acc, ci = {}, {}, {}, {}, {}, {}, {}, {}
+              + "Kept keys are re-rotated. All formats of an item share one sender generation. lost/gained = kv_full yes and this "
+              f"format no / the reverse; p = exact McNemar; Holm = adjusted over this model's {len(tests)} tests. Accuracy among "
+              "boxed answers is compared on the items boxed under both formats (each format's own boxed items differ: the drop "
+              "changes boxing).\n\n"
+              "| format | n | boxed | boxed: lost/gained | acc (95% CI) | acc: lost/gained | both boxed: n, acc kv_full / this | "
+              "both boxed: lost/gained | payload | positions kept | dropped |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+    share, box_share, kinds, drops, acc, ci = {}, {}, {}, {}, {}, {}
     for f in fmts:
-        rs = [rb[(f, i)] for i in items]
-        k = sum(r["correct"] for r in rs)
-        lo, hi = ci95(k, len(rs))
-        acc[f], ci[f] = k / len(rs), (lo, hi)
-        bx = [r for r in rs if boxed(r)]
-        acc_boxed = f"{st.mean(r['correct'] for r in bx):.2f}" if bx else "-"
-        box_share[f], share[f] = len(bx) / len(rs), st.mean(map(tmpl, rs))
+        rs = rows[f]
+        k = sum(map(right, rs))
+        acc[f], ci[f] = k / len(rs), ci95(k, len(rs))
+        box_share[f], share[f] = st.mean(map(boxed, rs)), st.mean(map(tmpl, rs))
         kinds[f] = [unboxed_kind(r["answer"]) for r in rs if not boxed(r)]
         kept = [r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
         drops[f] = [r["n_ctx_tokens"] - r["kv_positions"] for r in rs if r.get("kv_positions") is not None]
-        cells = ["-"] * 3
-        if f != "kv_full":
-            cells[0], p_box[f] = paired(boxed, rs)
-            both = [(a, b) for a, b in zip(full, rs) if boxed(a) and boxed(b)]
-            cells[1] = paired(lambda r: r["correct"], [b for _, b in both], [a for a, _ in both])[0] if both else "-"
-            cells[2] = paired(lambda r: r["correct"], rs)[0]
-            p_tmpl[f] = paired(tmpl, rs)[1]
-        md.append(f"| {f} | {len(rs)} | {box_share[f]:.2f} | {cells[0]} | {acc_boxed} | {cells[1]} | {k / len(rs):.2f} ({lo:.2f}-{hi:.2f}) | "
-                  f"{cells[2]} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | "
+        bb = both.get(f) or []
+        bb_acc = f"{len(bb)}, {st.mean(right(a) for a, _ in bb):.2f} / {st.mean(right(b) for _, b in bb):.2f}" if bb else "-"
+        md.append(f"| {f} | {len(rs)} | {box_share[f]:.2f} | {cell((f, 'boxed'))} | {acc[f]:.2f} ({ci[f][0]:.2f}-{ci[f][1]:.2f}) | "
+                  f"{cell((f, 'acc'))} | {bb_acc} | {cell((f, 'acc_boxed'))} | {st.median(r['payload_bytes'] for r in rs) / 1e6:.1f} MB | "
                   f"{st.median(kept) if kept else '-'} | {st.median(drops[f]) if drops[f] else '-'} |")  # fmt: skip
 
     md.append("\nWhy answers are unboxed: Critic template anywhere in the answer; unfinished = thinking never closed (token cap); "
               "plan-style = after </think>, Planner/Refiner-style headings or a step list instead of an answer.\n\n"
-              f"| format | unboxed | {' | '.join(UNBOXED)} | Critic template, all answers | template: dropped/added (p) |\n"
+              f"| format | unboxed | {' | '.join(UNBOXED)} | Critic template, all answers | template: lost/gained |\n"
               f"|---|---|{'---|' * len(UNBOXED)}---|---|")  # fmt: skip
     for f in fmts:
         counts = " | ".join(str(kinds[f].count(c)) for c in UNBOXED)
-        tm = "-" if f == "kv_full" else paired(tmpl, [rb[(f, i)] for i in items])[0]
-        md.append(f"| {f} | {len(kinds[f])} | {counts} | {share[f]:.2f} | {tm} |")
+        md.append(f"| {f} | {len(kinds[f])} | {counts} | {share[f]:.2f} | {cell((f, 'tmpl'))} |")
+
+    def versus(c, what, x, key):  # kv_drop_critic against control c on one outcome, read from the paired test
+        lost, gained, pv = tests[(c, key)]
+        if pv >= 0.05:
+            return f"{what} {x['kv_drop_critic']:.0%} vs {x[c]:.0%}: no evidence of a difference (p = {pv:.3g})"
+        more = "kv_drop_critic" if x["kv_drop_critic"] > x[c] else c
+        return f"{what} {x['kv_drop_critic']:.0%} vs {x[c]:.0%}: higher after {more} (p = {pv:.3g}; Holm {adj[(c, key)]:.3g})"
 
     notes = []
-    for f in [x for x in RANDOM_DROP if x in fmts and "kv_drop_critic" in fmts]:  # the size-matched controls, paired with
-        crit, rs = [rb[("kv_drop_critic", i)] for i in items], [rb[(f, i)] for i in items]  # kv_drop_critic itself
-        same = sum(a == b for a, b in zip(drops["kv_drop_critic"], drops[f])) if drops[f] else 0
-        by_agent = [r["dropped_by_agent"] for r in rs if r.get("dropped_by_agent")]
+    for c in ctrls:
+        if c == "kv_drop_planner":
+            dc, dp = (st.median(drops[f]) if drops[f] else None for f in ("kv_drop_critic", "kv_drop_planner"))
+            size = f" (not size-matched: it drops a median {dp:.0f} positions, kv_drop_critic {dc:.0f})" if dc and dp else ""
+            notes.append(f"kv_drop_critic against kv_drop_planner{size}, paired directly: {versus(c, 'boxed share', box_share, 'vs_critic_boxed')}; "
+                         f"{versus(c, 'Critic template', share, 'vs_critic_tmpl')}. A specific effect of the Critic's prompt needs this "
+                         "direct difference, not one test significant and the other not.")  # fmt: skip
+            continue
+        same = sum(a == b for a, b in zip(drops["kv_drop_critic"], drops[c])) if drops[c] else 0
+        by_agent = [r["dropped_by_agent"] for r in rows[c] if r.get("dropped_by_agent")]
         where = (f" (median {st.median(a[0] for a in by_agent):.0f} from the Planner's block, {st.median(a[2] for a in by_agent):.0f} "
                  "from the Refiner's)" if by_agent else "")  # fmt: skip
-        box_cmp, p_b = paired(boxed, rs, crit)
-        tmpl_cmp, p_t = paired(tmpl, rs, crit)
-        how = "scattered positions" if f == "kv_drop_random" else "one contiguous run"
-        tv = ("removing the Critic's prompt ends the copying beyond what removing as many other prompt positions does: specific to "
-              "its content" if p_t < 0.05 and share[f] > share["kv_drop_critic"] else
-              "a size-matched removal elsewhere changes it as much: not specific to the Critic's prompt")  # fmt: skip
-        bv = ("no different from the size-matched removal: consistent with a size effect" if p_b >= 0.05 else
-              "higher than after the size-matched removal: specific to the Critic's prompt" if box_share["kv_drop_critic"] > box_share[f] else
-              "lower than after the size-matched removal")  # fmt: skip
-        notes.append(f"Size-matched control {f}: as many positions as kv_drop_critic drops (equal on {same} of {len(items)} items), {how} "
-                     f"from the other agents' prompts{where}. Paired with kv_drop_critic (kv_drop_critic yes and {f} no / the reverse): "
-                     f"boxed share {box_share['kv_drop_critic']:.0%} vs {box_share[f]:.0%}, {box_cmp}; Critic template "
-                     f"{share['kv_drop_critic']:.0%} vs {share[f]:.0%}, {tmpl_cmp}. Template: {tv}. Boxed share after kv_drop_critic: {bv}.")  # fmt: skip
-    if "kv_drop_critic" in drops and "kv_drop_planner" in drops and drops["kv_drop_critic"] and drops["kv_drop_planner"]:
-        dc, dp = st.median(drops["kv_drop_critic"]), st.median(drops["kv_drop_planner"])
-        ctl_ran = any(f in fmts for f in RANDOM_DROP)  # without them, the midterm's wording
-        notes.append(f"{'kv_drop_planner' if ctl_ran else 'The control'} is not size-matched: kv_drop_critic drops a median {dc:.0f} "
-                     f"positions, kv_drop_planner {dp:.0f} ({dc / dp:.2f}x); a pure size effect would show up in both, scaled"
-                     + ("; kv_drop_random / kv_drop_randspan are." if ctl_ran else "."))  # fmt: skip
+        how = "scattered positions" if c == "kv_drop_random" else "one contiguous run"
+        notes.append(f"Size-matched control {c}: as many positions as kv_drop_critic drops (equal on {same} of {len(items)} items), {how} "
+                     f"from the other agents' prompts{where}. Against kv_drop_critic: {versus(c, 'boxed share', box_share, 'vs_critic_boxed')}; "
+                     f"{versus(c, 'Critic template', share, 'vs_critic_tmpl')}.")  # fmt: skip
     if "kv_drop_critic" in kinds:
         pc, pf = kinds["kv_drop_critic"].count("plan-style"), kinds["kv_full"].count("plan-style")
         notes.append(f"After kv_drop_critic the Judger falls back to plan-style output: {pc} of its {len(kinds['kv_drop_critic'])} unboxed "
                      f"answers (kv_full: {pf}). It copies another agent's format instead of the Critic's." if pc > pf else
                      f"No fallback to plan-style output after kv_drop_critic: {pc} plan-style unboxed answers (kv_full: {pf}).")  # fmt: skip
-    crit, ctrl = p_box.get("kv_drop_critic"), p_box.get("kv_drop_planner")
-    if crit is not None and ctrl is not None:
-        moved = lambda f, x, pv: f"{x['kv_full']:.0%} -> {x[f]:.0%}, p = {pv[f]:.3g}"  # noqa: E731
-        verdict = {(True, False): "consistent with the Critic's prompt causing the copying",
-                   (True, True): "the effect is not specific to the Critic's prompt",
-                   (False, False): "no evidence here that the Critic's prompt causes it",
-                   (False, True): "only the control changes it, so the Critic's prompt is not supported as the cause"}[(crit < 0.05, ctrl < 0.05)]  # fmt: skip
-        notes.append(f"Boxed share, kv_full -> drop: Critic's prompt {moved('kv_drop_critic', box_share, p_box)}; Planner's prompt "
-                     f"(control) {moved('kv_drop_planner', box_share, p_box)}. Critic-template share: "
-                     f"{moved('kv_drop_critic', share, p_tmpl)} vs {moved('kv_drop_planner', share, p_tmpl)}. At p < 0.05 on the "
-                     f"boxed share: {verdict}.")  # fmt: skip
     mid = [i for i in items if ("kv_full", i) in by]
     if same_pass:
         notes.append("Reproducibility: these formats ran in the compute pass itself, on the same sender generations as every "
                      "other format, so there is no second kv_full run to compare with.")  # fmt: skip
-    elif mid and by[("kv_full", mid[0])]["model"] == model:
+    elif mid and by[("kv_full", mid[0])]["model"] == model:  # the midterm: a separate causal pass
         same = sum(rb[("kv_full", i)]["answer"] == by[("kv_full", i)]["answer"] for i in mid)
         pred = sum(rb[("kv_full", i)]["pred"] == by[("kv_full", i)]["pred"] for i in mid)
         notes.append(f"Reproducibility: this run's kv_full vs the compute pass's kv_full on the same {len(mid)} items: identical "
                      f"answer on {same}, same final answer on {pred}.")  # fmt: skip
-    else:
-        notes.append("Reproducibility vs the compute pass: skipped (no shared items, or a different model).")
     md.extend(f"\n{n}" for n in notes)
     if out is not None:
-        causal_figure(out, fmts, box_share, share, acc, ci, len(items))
+        causal_figure(out, fmts, box_share, share, acc, ci, len(items), tag)

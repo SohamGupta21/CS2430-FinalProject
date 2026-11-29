@@ -3,6 +3,7 @@
 import functools
 import math
 import random
+import re
 import traceback
 
 import matplotlib.pyplot as plt
@@ -25,6 +26,23 @@ CHAIN_STYLE = {  # same slots as their text / kv_full / kv_int8 counterparts
 }
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e6e5e0"
 N_SENDERS = 3  # Planner, Critic, Refiner
+CRITIC = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)  # the answer template the Critic's prompt asks for
+ESCALATE_FROM = ("kv_topk", "kv_latent_only")  # compressed caches whose unboxed answers flag likely errors (midterm)
+
+
+def boxed(r):
+    """The Judger's answer has a \\boxed{...} (graded from it; else from the last number: kvnet.grading)."""
+    return "\\boxed{" in r["answer"]
+
+
+def holm(ps):
+    """Holm-Bonferroni adjusted p-values, in the order given: a family of tests read together (one section's)."""
+    order = sorted(range(len(ps)), key=lambda i: ps[i])
+    adj, run = [0.0] * len(ps), 0.0
+    for rank, i in enumerate(order):
+        run = max(run, min(1.0, (len(ps) - rank) * ps[i]))
+        adj[i] = run
+    return adj
 
 
 def ci95(k, n):  # Wilson interval

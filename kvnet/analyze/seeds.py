@@ -10,19 +10,11 @@ import statistics as st
 
 import numpy as np
 
-from kvnet.analyze.causal import CRITIC
-from kvnet.analyze.common import STYLE, cut_off, gpu_short, section, short
+from kvnet.analyze.common import CRITIC, ESCALATE_FROM, STYLE, boxed, cut_off, gpu_short, holm, section, short
 from kvnet.constants import DROP
 from kvnet.controller import choose_cost
 
 N_BOOT, N_PERM = 2000, 10000
-ESCALATE_FROM = ("kv_topk", "kv_latent_only")
-
-
-def boxed(r):
-    return "\\boxed{" in r["answer"]
-
-
 def draws_by_model(recs):
     """{model: {seed: {(fmt, item): row}}}; rows from before the seed was recorded are seed 42 (the agents' default)."""
     out = {}
@@ -111,15 +103,21 @@ def seeds_section(md, recs, by=None, prof=None, link=None, bws=(), rtt=2.0, acc_
         md.append(f"\nNoise floor: one format's accuracy moved by up to {spread[worst] * 100:.1f} points between draws ({worst}; "
                   f"median over formats {st.median(spread.values()) * 100:.1f}). A single pass cannot resolve differences "
                   "between formats smaller than that; the paired intervals below can.")  # fmt: skip
+        gpu_of = {s: gpus[s][0] for s in d.seeds if len(gpus[s]) == 1}
+        groups = {g: [s for s in d.seeds if gpu_of.get(s) == g] for g in dict.fromkeys(gpu_of.values())}
+        if len(groups) > 1:
+            gpu_shift(md, d, groups, spread)
         ref = "kv_full" if "kv_full" in d.fmts else d.fmts[0]
         base = {k: d.mean(ref, fn) for k, fn in (("acc", lambda r: r["correct"]), ("box", boxed),
                                                     ("tmpl", lambda r: bool(CRITIC.search(r["answer"]))))}  # fmt: skip
+        others = [f for f in d.fmts if f != ref]
+        p_acc = {f: d.p(d.mean(f, lambda r: r["correct"]) - base["acc"]) for f in others}
+        p_adj = dict(zip(others, holm([p_acc[f] for f in others])))
         md.append(f"\nPaired against {ref} (format minus {ref}, in points; per draw = the same difference within each single "
-                  "draw):\n\n| format | accuracy (95% CI) | p | per draw | boxed share (95% CI) | Critic template share (95% CI) |\n"
-                  "|---|---|---|---|---|---|")  # fmt: skip
-        for f in d.fmts:
-            if f == ref:
-                continue
+                  f"draw; Holm = p adjusted over these {len(others)} accuracy comparisons):\n\n"
+                  "| format | accuracy (95% CI) | p | Holm | per draw | boxed share (95% CI) | Critic template share (95% CI) |\n"
+                  "|---|---|---|---|---|---|---|")  # fmt: skip
+        for f in others:
             cells = []
             for k, fn in (("acc", lambda r: r["correct"]), ("box", boxed), ("tmpl", lambda r: bool(CRITIC.search(r["answer"])))):
                 diff = d.mean(f, fn) - base[k]
@@ -127,12 +125,35 @@ def seeds_section(md, recs, by=None, prof=None, link=None, bws=(), rtt=2.0, acc_
                 cells.append((diff, lo, hi))
             (da, la, ha), (db, lb, hb), (dt, lt, ht) = cells
             per = [st.mean(a["correct"] for a in d.rows(f, s)) - st.mean(a["correct"] for a in d.rows(ref, s)) for s in d.seeds]
-            md.append(f"| {f} | {pct(da.mean())} ({pct(la)} to {pct(ha)}) | {d.p(da):.3g} | {' / '.join(pct(x) for x in per)} | "
+            md.append(f"| {f} | {pct(da.mean())} ({pct(la)} to {pct(ha)}) | {p_acc[f]:.3g} | {p_adj[f]:.3g} | {' / '.join(pct(x) for x in per)} | "
                       f"{pct(db.mean())} ({pct(lb)} to {pct(hb)}) | {pct(dt.mean())} ({pct(lt)} to {pct(ht)}) |")  # fmt: skip
         escalation_over_draws(md, d)
         if by is not None and prof is not None and link is not None and model == next(iter(by.values()))["model"]:
             controller_over_draws(md, d, by, prof, link, bws, rtt, acc_tol)
     models_over_draws(md, per_model)
+
+
+def gpu_shift(md, d, groups, spread):
+    """The draws ran on more than one GPU (1.7B: seed 42 on the T4 pair, 43 and 44 on the L40S pair). The noise floor
+    from draws on one GPU alone (pure sampling), and per format the accuracy difference between GPUs, paired over
+    questions (each GPU's draws averaged), with Holm-adjusted p: rounding differences between GPUs that change answers
+    would show here, beyond the sampling noise."""
+    same = {g: ss for g, ss in groups.items() if len(ss) > 1}
+    for g, ss in same.items():
+        sp = {f: max(per) - min(per) for f in d.fmts if (per := [st.mean(r["correct"] for r in d.rows(f, s)) for s in ss])}
+        w = max(sp, key=sp.get)
+        md.append(f"\nNoise floor on one GPU ({g}: seeds {', '.join(map(str, ss))}): up to {sp[w] * 100:.1f} points ({w}; median "
+                  f"{st.median(sp.values()) * 100:.1f}), against {max(spread.values()) * 100:.1f} across all draws.")  # fmt: skip
+    (ga, sa), (gb, sb) = list(groups.items())[:2]
+    diffs = {f: np.array([st.mean(d.by_seed[s][(f, i)]["correct"] for s in sa) - st.mean(d.by_seed[s][(f, i)]["correct"] for s in sb)
+                          for i in d.items], dtype=float) for f in d.fmts}  # fmt: skip
+    ps = {f: d.p(x) for f, x in diffs.items()}
+    adj = dict(zip(ps, holm(list(ps.values()))))
+    md.append(f"\nGPU against GPU: {ga} draws (seeds {', '.join(map(str, sa))}) minus {gb} draws (seeds {', '.join(map(str, sb))}), "
+              "accuracy in points, paired over questions:\n\n| format | difference (95% CI) | p | Holm |\n|---|---|---|---|")  # fmt: skip
+    for f, x in diffs.items():
+        lo, hi = d.ci(x)
+        md.append(f"| {f} | {pct(x.mean())} ({pct(lo)} to {pct(hi)}) | {ps[f]:.3g} | {adj[f]:.3g} |")
 
 
 def escalation_over_draws(md, d):

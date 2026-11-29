@@ -59,11 +59,14 @@ def main():
     p.add_argument("--longqa_extra", nargs="*", default=[],
                    help="more kvnet.agent --task longqa outputs: other datasets (--lq_subset) or models, one section each")
     p.add_argument("--longqa_live", nargs="*", default=[], help="scripts/longqa_controller.sh outputs (controller live, long documents)")
+    p.add_argument("--longqa_drift", nargs="*", default=[],
+                   help="session.sh drift outputs (lqdrift_bw*.jsonl, any pair): the same documents again before the live controller")
     p.add_argument("--longqa_dynamic", nargs="*", default=[],
                    help="scripts/longqa_dynamic.sh outputs (fixed + cost passes under one --schedule)")
     p.add_argument("--lq_gbps", type=float, nargs="+", default=[1, 2, 3, 5, 10, 20], help="longqa controller replay: link goodputs")
     p.add_argument("--lq_loads", type=float, nargs="+", default=[1.0, 1.9],
-                   help="longqa controller replay: receiver slowdowns (1.9 = re-prefill next to kvnet.gpu_load, measured)")  # fmt: skip
+                   help="longqa controller replay: receiver slowdowns for sets without a loaded pass of their own or the primary "
+                        "set's (1.9 = the midterm's re-prefill slowdown next to kvnet.gpu_load); measured ones replace them")  # fmt: skip
     p.add_argument("--lq_schedule", default=dynsim.DEFAULT_SCHEDULE,
                    help="longqa: link and load changes for the simulated run, n:gbps:load-factor,... (kvnet.dynsim; not the live --schedule)")
     p.add_argument("--lq_tokenizer", default=None,
@@ -88,6 +91,10 @@ def main():
         gpus = sorted({gpu_short(r.get("gpu")) for r in recs})
         md = [f"# Results\n\n{short(recs[0]['model'])}, 2x {'/'.join(gpus)}, GSM8K test items {min(items)}-{max(items)} "
               f"({len(items)} items finished by every format; each run's warmup item 0 dropped).\n"]  # fmt: skip
+    checked = out / "verify.txt"  # scripts/analyze_final.sh saves kvnet.verify's report here first
+    if checked.exists() and (last := checked.read_text().strip().splitlines()[-1:]):
+        bad = not last[0].startswith("0 problem")
+        md.append(f"kvnet.verify on the raw files: {last[0]} (verify.txt)" + (": sections over the files it lists are incomplete.\n" if bad else ".\n"))
 
     gsm8k.summary_table(md, by, fmts, items)
     gsm8k.link_table(md, link)
@@ -110,16 +117,19 @@ def main():
         gsm8k.across_models_section(md, recs, load_jsonl(*args.compute_extra))
 
     gsm8k.network_share(md, by, items, fmts, link, rtts[0])
-    causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0 and not r.get("oom")]  # also replay lookups for kv_drop_* picks
-    if args.live:
-        gsm8k.controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof, causal_recs, args.profile)
+    causal_recs = [r for r in load_jsonl(*args.causal) if r["item_id"] > 0 and not r.get("oom")]  # every model's
+    primary = recs[0]["model"]
+    if args.live:  # replay lookups for kv_drop_* picks: the primary model's causal rows (item ids repeat across models)
+        gsm8k.controller_live_section(md, load_jsonl(*args.live), by, link, fmts, prof,
+                                      [r for r in causal_recs if r["model"] == primary], args.profile)
     gsm8k.transport_agreement(md, by, load_jsonl(*args.live) if args.live else [], load_jsonl(*args.spot) if args.spot else [])
     if args.sustain:
         handoff.sustain_section(md, out, args.sustain)
     handoff.sustain_extra(md, args.sustain_extra)
     handoff.linkcheck_section(md, args.linkcheck)
     if args.causal:
-        causal.causal_section(md, causal_recs, by, out, same_pass=set(args.causal) <= set(args.compute))
+        same = set(args.causal) <= set(args.compute) | set(args.compute_extra)  # the variants ran inside the GSM8K passes
+        causal.causal_section(md, causal_recs, by, out, same_pass=same, primary=primary)
     if args.compute_seeds:  # the same passes with other seeds: accuracy averaged over draws, and the noise floor
         seeds.seeds_section(md, recs + load_jsonl(*args.compute_extra) + load_jsonl(*args.compute_seeds), by, prof, link, bws,
                             rtts[0], args.acc_tol)  # fmt: skip

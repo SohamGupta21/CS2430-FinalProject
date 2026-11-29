@@ -3,14 +3,17 @@ the controller replay (fig4) and Jev, the spot check, KV-of-text (fig5), the acc
 share of each format's time, the controller live, and escalation on an unboxed answer (fig15a: quality vs latency)."""
 
 import random
-import re
 import statistics as st
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
 
-from kvnet.analyze.common import CHAIN_STYLE, GRID, INK2, STYLE, auc, ci95, compute_s, cut_off, gpu_short, handoff_s, section, short, style_axes
+from kvnet.analyze.common import (
+    CHAIN_STYLE, CRITIC, ESCALATE_FROM, GRID, INK2, STYLE, auc, boxed, ci95, compute_s, cut_off, gpu_short, handoff_s, section, short,
+    style_axes,
+)  # fmt: skip
 from kvnet.constants import DROP, RANDOM_DROP
 from kvnet.controller import Controller, Profile, choose_cost, file_sha256, load_jsonl, load_profile
 
@@ -235,8 +238,16 @@ def jev_vs_random(test, routed, accurate, fast, e2e, by, jev, n_draws=N_DRAWS, s
 
 
 @section
+def boot95(stat, n, n_boot=2000, seed=0):
+    """95% percentile interval of stat(index array) over n_boot resamples of n items with replacement."""
+    idx = np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
+    vals = np.sort([stat(ix) for ix in idx])
+    return vals[int(0.025 * n_boot)], vals[int(0.975 * n_boot) - 1]
+
+
 def spot_section(md, by, link, spot_paths):
-    """Spot check: measured e2e (real runs under netem) vs compute pass + link model for the same items."""
+    """Spot check: measured e2e (real runs under netem) vs compute pass + link model for the same items; the error's
+    95% interval resamples the items (about 10 per row: the composition check is coarse)."""
     spot = [r for r in load_jsonl(*spot_paths) if r["item_id"] > 0 and not r.get("oom")]
     if spot:
         groups, other_path = {}, 0
@@ -247,12 +258,15 @@ def spot_section(md, by, link, spot_paths):
                     continue
                 groups.setdefault((r["fmt"], r["bw_mbps"]), []).append(r)
         if groups:
-            md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | error | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")
+            md.append("\n## Validation: measured e2e vs compute-pass + link model\n\n| fmt | bw | n | measured mean | predicted mean | "
+                      "error (95% CI) | measured xfer | predicted xfer |\n|---|---|---|---|---|---|---|---|")  # fmt: skip
         for (f, bw), rs in sorted(groups.items()):
-            meas = st.mean(r["t_e2e"] for r in rs)
-            pred = st.mean(compute_s(by[(f, r["item_id"])]) + link.t(by[(f, r["item_id"])]["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
+            m = np.array([r["t_e2e"] for r in rs])
+            p = np.array([compute_s(by[(f, r["item_id"])]) + link.t(by[(f, r["item_id"])]["payload_bytes"], bw, r["rtt_ms"]) for r in rs])
+            lo, hi = boot95(lambda ix: p[ix].mean() / m[ix].mean() - 1, len(rs))
             mx, px = st.mean(r["t_xfer"] for r in rs), st.mean(link.t(r["payload_bytes"], bw, r["rtt_ms"]) for r in rs)
-            md.append(f"| {f} | {bw:g} | {len(rs)} | {meas:.1f} s | {pred:.1f} s | {(pred - meas) / meas * 100:+.0f}% | {mx:.2f} s | {px:.2f} s |")
+            md.append(f"| {f} | {bw:g} | {len(rs)} | {m.mean():.1f} s | {p.mean():.1f} s | {p.mean() / m.mean() - 1:+.0%} "
+                      f"({lo:+.0%} to {hi:+.0%}) | {mx:.2f} s | {px:.2f} s |")  # fmt: skip
         if other_path:
             md.append(f"\n{other_path} spot rows went over a different transport than their compute pass and are left out here "
                       "(KV-of-text shows them measured across machines).")  # fmt: skip
@@ -333,8 +347,8 @@ def kv_of_text_measured(md, spot, chain):
         return
     md.append("\nMeasured across machines (real a -> b runs: one sender generation per item, handed off each way; medians "
               "over items every format finished):\n\n"
-              "| link | format | transport | items | encode | transfer | decode | re-prefill | hand-off | speedup vs chain_text | "
-              "same final answer as chain_text |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+              "| link | format | transport | items | encode | transfer | decode | re-prefill | hand-off | speedup vs chain_text "
+              "(95% CI over items) | same final answer as chain_text |\n|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
     for bw, rtt in sorted({(r["bw_mbps"], r["rtt_ms"]) for r in spot}):
         by = {(r["fmt"], r["item_id"]): r for r in spot if (r["bw_mbps"], r["rtt_ms"]) == (bw, rtt)}
         fs = [f for f in chain if any(k[0] == f for k in by)]
@@ -342,14 +356,17 @@ def kv_of_text_measured(md, spot, chain):
         if not ids or "chain_text" not in fs:
             continue
         hand = {f: st.median(handoff_s(by[(f, i)], by[(f, i)]["t_xfer"]) for i in ids) for f in fs}
+        each = {f: np.array([handoff_s(by[(f, i)], by[(f, i)]["t_xfer"]) for i in ids]) for f in fs}
         name = f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
         for f in fs:
             rs = [by[(f, i)] for i in ids]
             med = lambda key: st.median(r[key] for r in rs) * 1e3  # noqa: E731
             path = f"{rs[0].get('transport') or 'codec'}" + (f" x{rs[0]['stripes']}" if (rs[0].get("stripes") or 1) > 1 else "")
             same = st.mean(by[(f, i)]["pred"] == by[("chain_text", i)]["pred"] for i in ids)
+            lo, hi = boot95(lambda ix, f=f: np.median(each["chain_text"][ix]) / np.median(each[f][ix]), len(ids))
             md.append(f"| {name} | {f} | {path} | {len(ids)} | {med('t_encode'):.0f} ms | {med('t_xfer'):.0f} ms | {med('t_decode'):.0f} ms | "
-                      f"{med('t_recv_prefill'):.0f} ms | {hand[f] * 1e3:.0f} ms | {hand['chain_text'] / hand[f]:.2f}x | {same:.2f} |")  # fmt: skip
+                      f"{med('t_recv_prefill'):.0f} ms | {hand[f] * 1e3:.0f} ms | {hand['chain_text'] / hand[f]:.2f}x ({lo:.2f}-{hi:.2f}) | "
+                      f"{same:.2f} |")  # fmt: skip
 
 
 @section
@@ -426,10 +443,12 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
               "The sender asks the controller before reasoning; the link is estimated online (probe at connect, then every "
               "transfer), not given. Replay = compute pass (causal pass for kv_drop_* picks) + bwpass link model for the same "
               "items and picks; agreement = same pick as with the link known, re-run with " + source + "; best fixed = fastest "
-              "fixed format on these items (replay). Results here are latency, picks, agreement and overhead; accuracy carries "
-              "its Wilson 95% interval and, at ~10 items per link, cannot compare formats.\n\n"
-              "| link | n | link estimate | picks | live e2e | replay e2e | live acc (95% CI) | agreement | best fixed (replay) | decision | probe |\n"
-              "|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
+              "fixed format on these items (replay, picked afterwards on them: an optimistic baseline); vs best fixed = the "
+              "controller's picks replayed against it, like for like (live e2e also carries the live run's transport and link). "
+              "Results here are latency, picks, agreement and overhead; accuracy carries its Wilson 95% interval and, at ~10 "
+              "items per link, cannot compare formats.\n\n"
+              "| link | n | link estimate | picks | live e2e | replay e2e | live acc (95% CI) | agreement | best fixed (replay) | "
+              "vs best fixed (replay) | decision | probe |\n|---|---|---|---|---|---|---|---|---|---|---|---|")  # fmt: skip
     acc_ci = lambda xs: f"{st.mean(xs):.2f} [{ci95(sum(xs), len(xs))[0]:.2f}-{ci95(sum(xs), len(xs))[1]:.2f}]"  # noqa: E731
     for (bw, rtt), rs in sorted(groups.items(), key=lambda kv: (kv[0][1] or 0, kv[0][0] or 0)):
         if bw is None or rtt is None:
@@ -443,7 +462,7 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
         same = [r for r in rs if (r["fmt"], r["item_id"]) in look]
         replay = st.mean(compute_s(look[(r["fmt"], r["item_id"])]) + link.t(look[(r["fmt"], r["item_id"])]["payload_bytes"], bw, rtt)
                          for r in same) if known and same else None  # fmt: skip
-        agree, best = "-", "-"
+        agree, best, vs = "-", "-", "-"
         if known and (bw, rtt) in plink.fit:
             tol = rs[0]["controller"]["acc_tol"]
             ctl = Controller(prof, plink, tol, bw, rtt, choices=rs[0]["controller"].get("choices"))
@@ -455,8 +474,10 @@ def controller_live_section(md, live, by, link, fmts, prof, causal=(), profile_p
                 e2e = {f: st.mean(compute_s(look[(f, i)]) + link.t(look[(f, i)]["payload_bytes"], bw, rtt) for i in ids) for f in cands}
                 f = min(e2e, key=e2e.get)
                 best = f"{f} {e2e[f]:.1f} s, acc {acc_ci([look[(f, i)]['correct'] for i in ids])}"
+                if replay is not None and len(same) == len(rs):
+                    vs = f"{replay / e2e[f] - 1:+.1%}"
         md.append(f"| {name} | {len(rs)} | {est_s} | {picks} | {st.mean(r['t_e2e'] for r in rs):.1f} s | "
-                  f"{'-' if replay is None else f'{replay:.1f} s'} | {acc_ci([r['correct'] for r in rs])} | {agree} | {best} | "
+                  f"{'-' if replay is None else f'{replay:.1f} s'} | {acc_ci([r['correct'] for r in rs])} | {agree} | {best} | {vs} | "
                   f"{st.median(r['t_decide'] for r in rs) * 1e3:.1f} ms | {rs[0]['controller'].get('t_probe', 0) * 1e3:.0f} ms |")  # fmt: skip
 
 
@@ -465,7 +486,6 @@ def accuracy_audit(md, by, fmts, items):
     """With the whole cache the Judger often finishes reasoning, then answers in the Critic's 'Original Plan: /
     Feedback:' template (that prompt is in the cache) instead of \\boxed{}. Unboxed answers are graded by their
     last number (extract_gsm8k_answer), which is right less often than a boxed answer."""
-    critic = re.compile(r"^\s*(\*\*)?Original Plan:", re.M)
     acc = lambda rs: f"{st.mean(r['correct'] for r in rs):.2f}" if rs else "-"  # noqa: E731
     capped = all(cut_off(by[(f, i)]) is not None for f in fmts for i in items)  # rows that report the Judger's token cap
     md.append("\n## Accuracy audit: answers without \\boxed{}\n\nWithout \\boxed{} the grader takes the last number in the answer."
@@ -476,22 +496,15 @@ def accuracy_audit(md, by, fmts, items):
               + "\n|---|---|---|---|---|---|" + ("---|---|" if capped else ""))  # fmt: skip
     for f in fmts:
         rs = [by[(f, i)] for i in items]
-        boxed = [r for r in rs if "\\boxed" in r["answer"]]
-        unboxed = [r for r in rs if "\\boxed" not in r["answer"]]
+        bx = [r for r in rs if boxed(r)]
+        unboxed = [r for r in rs if not boxed(r)]
         cap = ""
         if capped:
             done = [r for r in rs if not cut_off(r)]
             cap = f" {1 - len(done) / len(rs):.0%} | {acc(done)} |"
-        md.append(f"| {f} | {st.mean(r['correct'] for r in rs):.2f} | {len(boxed) / len(rs):.2f} | "
-                  f"{acc(boxed)} | {acc(unboxed)} | "
-                  f"{sum(bool(critic.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |{cap}")  # fmt: skip
-
-
-ESCALATE_FROM = ("kv_topk", "kv_latent_only")  # compressed caches; their unboxed answers flag likely errors (midterm data)
-
-
-def boxed(r):
-    return "\\boxed{" in r["answer"]
+        md.append(f"| {f} | {st.mean(r['correct'] for r in rs):.2f} | {len(bx) / len(rs):.2f} | "
+                  f"{acc(bx)} | {acc(unboxed)} | "
+                  f"{sum(bool(CRITIC.search(r['answer'])) for r in unboxed)}/{len(unboxed)} |{cap}")  # fmt: skip
 
 
 @section

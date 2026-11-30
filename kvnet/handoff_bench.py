@@ -98,10 +98,34 @@ def codec_breakdown(cache, dev):
     return rec
 
 
+# host memory a local-bench size holds at its peak, in cache sizes: the pinned pool, a pinned PCIe copy and the
+# codec's byte copies (measured ~4.0x on a T4 host at 32k tokens; 0.6B: 15 GB of 16, killed by the kernel)
+HOST_COPIES = 4.5
+
+
+def host_mem_available():
+    """Bytes the kernel can hand out without swapping (MemAvailable); None where there is no /proc/meminfo."""
+    try:
+        with open("/proc/meminfo") as m:
+            return next(int(line.split()[1]) * 1024 for line in m if line.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError):
+        return None
+
+
 def run_local(model, args, gen, meta, f):
     dev = model.device
     pool = fastkv.HostPool()
+    per_token = None  # cache bytes per token, from the first size measured
     for n in args.sizes:
+        free = host_mem_available()
+        if per_token and free is not None and HOST_COPIES * per_token * n > free:
+            # the kernel's out-of-memory killer ends the process outright (no exception, nothing flushed): skip instead,
+            # recorded like a GPU out-of-memory
+            need = HOST_COPIES * per_token * n
+            print(f"n={n}: host memory: needs ~{need / 1e9:.1f} GB, {free / 1e9:.1f} GB available; stopping (larger sizes would too)", flush=True)
+            f.write(json.dumps({**meta, "mode": "local", "n_tokens": n, "oom": True, "host_mem": True,
+                                "oom_error": f"host memory: needs ~{need / 1e9:.1f} GB, {free / 1e9:.1f} GB available"}) + "\n")  # fmt: skip
+            break
         ids = torch.randint(0, VOCAB, (1, n), generator=gen).to(dev)
         try:
             for rep in range(args.reps + 1):  # rep 0 warms up kernels (and pins the fast path's buffer) for this shape
@@ -133,9 +157,10 @@ def run_local(model, args, gen, meta, f):
                 if rep:
                     f.write(json.dumps(rec) + "\n")
                     f.flush()
+            per_token = rec["payload_bytes"] / n
             print(f"n={n:6d}  {rec['payload_bytes'] / 1e6:8.1f} MB  prefill {rec['t_prefill'] * 1e3:7.0f} ms  "
                   f"codec {(rec['t_encode'] + rec['t_decode']) * 1e3:6.0f} ms  fast {(t_fast_pack + t_fast_unpack) * 1e3:5.0f} ms  "
-                  f"int8 {(rec['t_q8_encode'] + rec['t_q8_decode']) * 1e3:6.0f} ms (err {rec['q8_rel_err']:.4f})")  # fmt: skip
+                  f"int8 {(rec['t_q8_encode'] + rec['t_q8_decode']) * 1e3:6.0f} ms (err {rec['q8_rel_err']:.4f})", flush=True)  # fmt: skip
         except RuntimeError as e:  # GPU OOM, or pinning GBs of host memory refused (a plain RuntimeError)
             if not isinstance(e, torch.OutOfMemoryError) and "out of memory" not in str(e).lower():
                 raise

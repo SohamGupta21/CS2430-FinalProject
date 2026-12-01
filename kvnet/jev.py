@@ -44,9 +44,9 @@ def ask(question, key, model="jev-latest"):
 
 
 def main():
-    from data import load_gsm8k
+    from kvnet import lm  # noqa: F401, I001  (puts LatentMAS on sys.path: before its `data` module)
 
-    from kvnet import lm  # noqa: F401  (LatentMAS on sys.path)
+    from data import load_gsm8k  # noqa: I001
 
     p = argparse.ArgumentParser()
     p.add_argument("--max_samples", type=int, default=101, help="GSM8K test items [--first, --max_samples)")

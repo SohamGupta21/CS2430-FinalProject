@@ -41,6 +41,12 @@ nobody shares keys.
   `kvnet-gpu-only` policy, so a `t3.micro` launched with `--iam-instance-profile Name=kvnet-coordinator`,
   `--security-group-ids <kvnet SG>` and tag `Project=kvnet` can run `scripts/run_pairs.sh` without a laptop. It gets
   AWS credentials from the role (no keys on the box); Instance Connect and the SG's intra-group rule cover SSH to the pairs.
+- **Regions:** the policies cover `us-east-1`, `us-east-2` and `us-west-2` (anything else is denied). Each has a
+  `kvnet` security group (all traffic within the group): us-east-1 `sg-04eac70ce4531beb8`, us-east-2
+  `sg-05c536071b7f22df2`, us-west-2 `sg-086d4695835105e19`. On-Demand G quota: us-east-1 8 (56 requested),
+  us-east-2 and us-west-2 8 requested (Dec 1). AMI IDs differ per region; look up the Deep Learning AMI in each.
+- **Debugging a denied dry run:** teammates can run `aws sts decode-authorization-message --encoded-message <msg>`
+  on the encoded message to see the exact action and resource that was refused.
   Revoke anytime: IAM → Users → delete their access key. A $50/month budget alert emails Soham.
 - **Teammate:**
 

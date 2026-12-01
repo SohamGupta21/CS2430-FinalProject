@@ -85,17 +85,28 @@ def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_l
     name = _base(fmt)
     layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
     k0 = layers[0][0]
+    T = k0.shape[-2]
+    keep = None
+    if name == "kv_latent_only" and N_SINK + latent_steps < T:
+        keep = torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)])
+    elif name in DROP or name == "doc_kv_noinstr":
+        keep = drop_keep(name, T, prompt_lens, latent_steps, seed)
+    if keep is not None:  # compacted one layer at a time: the same values, but only one layer's float32 re-rotation
+        # temporaries on the host (the whole cache at once took ~6 copies of it: a 15k-token document's 1.75 GB cache
+        # ran the T4 host's 16 GB out, HotpotQA's doc_kv_noinstr)
+        kv = torch.empty((len(layers), 2, *k0.shape[:-2], len(keep), k0.shape[-1]), dtype=k0.dtype)
+        layer = torch.empty((2, *k0.shape), dtype=k0.dtype)
+        for i, (k, v) in enumerate(layers):
+            layer[0].copy_(k)
+            layer[1].copy_(v)
+            kv[i] = _compact(layer, keep, rope_theta)
+        return kv
     kv = torch.empty((len(layers), 2, *k0.shape), dtype=k0.dtype)  # (L, 2, B, H, T, D) on the host
     for i, (k, v) in enumerate(layers):  # layer by layer: no stacked copy of the whole cache on the GPU first
         kv[i, 0].copy_(k)
         kv[i, 1].copy_(v)
-    T = kv.shape[-2]
-    if name == "kv_latent_only" and N_SINK + latent_steps < T:
-        kv = _compact(kv, torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)]), rope_theta)
-    elif name == "kv_topk":
+    if name == "kv_topk":
         kv = _topk(kv, keep_ratio, rope_theta)
-    elif name in DROP or name == "doc_kv_noinstr":
-        kv = _compact(kv, drop_keep(name, T, prompt_lens, latent_steps, seed), rope_theta)
     return kv
 
 

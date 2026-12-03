@@ -1,0 +1,6 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.10it/s]
+n=   256 bw=0.0  text      93 ms  kv     187 ms  fast     107 ms  striped x8      71 ms  pipelined x8      65 ms  (xfer 122 ms)
+n=  1024 bw=0.0  text     209 ms  kv     635 ms  fast     277 ms  striped x8     397 ms  pipelined x8     490 ms  (xfer 320 ms)
+n=  4096 bw=0.0  text     796 ms  kv    2352 ms  fast     959 ms  striped x8    1431 ms  pipelined x8    1290 ms  (xfer 1131 ms)
+n= 16384 bw=0.0  text    5122 ms  kv    9446 ms  fast    3688 ms  striped x8    5169 ms  pipelined x8    4458 ms  (xfer 4440 ms)

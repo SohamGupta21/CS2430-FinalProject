@@ -1,0 +1,28 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+n=   256      29.4 MB  prefill      31 ms  codec     52 ms  fast     5 ms  int8     35 ms (err 0.0199)
+n=   512      58.7 MB  prefill      32 ms  codec    112 ms  fast    10 ms  int8     92 ms (err 0.0200)
+n=  1024     117.4 MB  prefill      32 ms  codec    219 ms  fast    19 ms  int8    185 ms (err 0.0202)
+n=  2048     234.9 MB  prefill      71 ms  codec    432 ms  fast    38 ms  int8    383 ms (err 0.0202)
+n=  4096     469.8 MB  prefill     185 ms  codec    880 ms  fast    75 ms  int8    796 ms (err 0.0203)
+n=  8192     939.5 MB  prefill     487 ms  codec   2059 ms  fast   151 ms  int8   2185 ms (err 0.0204)
+n= 16384    1879.0 MB  prefill    1329 ms  codec   3644 ms  fast   299 ms  int8   3664 ms (err 0.0202)
+n=32768: host memory: needs ~16.9 GB, 4.7 GB available; stopping (larger sizes would too)
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards:  50%|█████     | 1/2 [00:01<00:01,  1.20s/it]Loading checkpoint shards: 100%|██████████| 2/2 [00:01<00:00,  1.66it/s]
+n=   256      29.4 MB  prefill      32 ms  codec     51 ms  fast     5 ms  int8     12 ms (err 0.0127)
+n=   512      58.7 MB  prefill      37 ms  codec     54 ms  fast    10 ms  int8     86 ms (err 0.0130)
+n=  1024     117.4 MB  prefill      72 ms  codec    219 ms  fast    19 ms  int8    188 ms (err 0.0133)
+n=  2048     234.9 MB  prefill     151 ms  codec    434 ms  fast    38 ms  int8    378 ms (err 0.0134)
+n=  4096     469.8 MB  prefill     357 ms  codec    860 ms  fast    75 ms  int8    781 ms (err 0.0137)
+n=  8192     939.5 MB  prefill     858 ms  codec   1822 ms  fast   150 ms  int8   1636 ms (err 0.0137)
+n= 16384    1879.0 MB  prefill    2028 ms  codec   3744 ms  fast   298 ms  int8   3363 ms (err 0.0137)
+n=32768: host memory: needs ~16.9 GB, 4.6 GB available; stopping (larger sizes would too)
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]Loading checkpoint shards:  33%|███▎      | 1/3 [00:00<00:00,  4.65it/s]Loading checkpoint shards:  67%|██████▋   | 2/3 [00:00<00:00,  4.07it/s]Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00,  6.14it/s]
+n=   256      37.7 MB  prefill      57 ms  codec     81 ms  fast     6 ms  int8     66 ms (err 0.0194)
+n=   512      75.5 MB  prefill      87 ms  codec    159 ms  fast    12 ms  int8    137 ms (err 0.0194)
+n=  1024     151.0 MB  prefill     196 ms  codec    318 ms  fast    25 ms  int8    265 ms (err 0.0196)
+n=  2048     302.0 MB  prefill     377 ms  codec    570 ms  fast    49 ms  int8    550 ms (err 0.0196)
+n=  4096     604.0 MB  prefill     880 ms  codec   1122 ms  fast    96 ms  int8   1028 ms (err 0.0196)
+n=  8192    1208.0 MB  prefill    2037 ms  codec   2224 ms  fast   193 ms  int8   2113 ms (err 0.0197)
+n=16384: host memory: needs ~10.9 GB, 4.8 GB available; stopping (larger sizes would too)

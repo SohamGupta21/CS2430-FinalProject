@@ -1,0 +1,7 @@
+policy,mean_pct_over_best_fixed,worst_pct_over_best_fixed
+Always re-read text,19.2,60.4
+Always send cache,17.6,109.3
+Length-blind,3.9,18.8
+By document length,1.3,13.3
+By length + receiver load,-0.1,0.0
+Oracle,-0.2,0.0

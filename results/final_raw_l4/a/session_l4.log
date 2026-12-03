@@ -1,0 +1,2727 @@
+== prefetch: start 2026-12-01T10:44:03Z
+   prefetch "Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B"
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s]Fetching 10 files:  80%|████████  | 8/10 [00:00<00:00, 44.19it/s]Fetching 10 files: 100%|██████████| 10/10 [00:13<00:00,  1.33s/it]
+model Qwen/Qwen3-0.6B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s]Fetching 12 files:  83%|████████▎ | 10/12 [00:00<00:00, 35.75it/s]Fetching 12 files:  92%|█████████▏| 11/12 [00:16<00:01,  1.51s/it]Fetching 12 files: 100%|██████████| 12/12 [00:32<00:00,  2.69s/it]Fetching 12 files: 100%|██████████| 12/12 [00:32<00:00,  2.69s/it]
+model Qwen/Qwen3-1.7B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Fetching 13 files:  77%|███████▋  | 10/13 [00:00<00:00, 44.06it/s]Fetching 13 files:  85%|████████▍ | 11/13 [00:14<00:02,  1.30s/it]Fetching 13 files:  92%|█████████▏| 12/13 [01:01<00:05,  5.10s/it]Fetching 13 files: 100%|██████████| 13/13 [01:02<00:00,  4.80s/it]Fetching 13 files: 100%|██████████| 13/13 [01:02<00:00,  4.80s/it]
+model Qwen/Qwen3-4B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/1cfa9a7208912126459214e8b04321603b3df60c
+Generating train split:   0%|          | 0/7473 [00:00<?, ? examples/s]Generating train split:  13%|█▎        | 1000/7473 [00:01<00:06, 978.47 examples/s]Generating train split: 100%|██████████| 7473/7473 [00:01<00:00, 7035.51 examples/s]
+Generating test split:   0%|          | 0/1319 [00:00<?, ? examples/s]Generating test split: 100%|██████████| 1319/1319 [00:00<00:00, 361445.64 examples/s]
+GSM8K test split cached
+LongBench data cached
+prefetch: ok, 158 GB free
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s]Fetching 10 files:  80%|████████  | 8/10 [00:00<00:00, 42.80it/s]Fetching 10 files: 100%|██████████| 10/10 [00:12<00:00,  1.27s/it]
+model Qwen/Qwen3-0.6B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s]Fetching 12 files:  83%|████████▎ | 10/12 [00:00<00:00, 13.73it/s]Fetching 12 files:  92%|█████████▏| 11/12 [00:17<00:01,  1.57s/it]Fetching 12 files: 100%|██████████| 12/12 [00:32<00:00,  2.69s/it]Fetching 12 files: 100%|██████████| 12/12 [00:32<00:00,  2.69s/it]
+model Qwen/Qwen3-1.7B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Fetching 13 files:  77%|███████▋  | 10/13 [00:01<00:00,  6.40it/s]Fetching 13 files:  85%|████████▍ | 11/13 [00:14<00:02,  1.36s/it]Fetching 13 files:  92%|█████████▏| 12/13 [01:01<00:05,  5.13s/it]Fetching 13 files: 100%|██████████| 13/13 [01:02<00:00,  4.82s/it]Fetching 13 files: 100%|██████████| 13/13 [01:02<00:00,  4.82s/it]
+model Qwen/Qwen3-4B: /home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/1cfa9a7208912126459214e8b04321603b3df60c
+Generating train split:   0%|          | 0/7473 [00:00<?, ? examples/s]Generating train split:  13%|█▎        | 1000/7473 [00:00<00:06, 1078.42 examples/s]Generating train split: 100%|██████████| 7473/7473 [00:00<00:00, 7703.60 examples/s]
+Generating test split:   0%|          | 0/1319 [00:00<?, ? examples/s]Generating test split: 100%|██████████| 1319/1319 [00:00<00:00, 457629.83 examples/s]
+GSM8K test split cached
+LongBench data cached
+prefetch: ok, 158 GB free
+== prefetch: done 2026-12-01T10:47:56Z
+== selftest: start 2026-12-01T10:47:56Z
+   DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+== kvnet.tests.test_grading
+ok  test_grade
+ok  test_regrade
+all passed
+== kvnet.tests.test_gate
+gate gsm8k: ok (1 file(s))
+GATE: /tmp/tmp4pu4585p/f0.jsonl: text is 20% correct (floor 50%): a broken model, prompt or grader?
+GATE: /tmp/tmp4pu4585p/f0.jsonl: kv_full is 20% correct (floor 30%): a broken model, prompt or grader?
+gate: 2 major problem(s): stopping here (exit 3)
+GATE: /tmp/tmpxqyo_wod/f0.jsonl: the receiver could not fit 20% of messages (more than 15%)
+GATE: /tmp/tmpxqyo_wod/f0.jsonl: formats finished fewer items than the most complete one (60): {'text': 40}
+gate: 2 major problem(s): stopping here (exit 3)
+GATE: /tmp/tmpqpwakv2k/f0.jsonl: formats finished fewer items than the most complete one (40): {'kv_full': 30}
+gate: 1 major problem(s): stopping here (exit 3)
+ok  test_gsm8k
+gate docs: ok (1 file(s))
+GATE: /tmp/tmp0l1_a9rb/f0.jsonl: doc_text's mean F1 is 0.02 (floor 0.1): a broken model, prompt or scorer?
+gate: 1 major problem(s): stopping here (exit 3)
+GATE: /tmp/tmpppq1emyy/f0.jsonl: at 4000 Mbps the cache transfers got 1.50 Gbps (38% of the setting): the link no longer delivers its setting (NIC credits, netem?)
+gate: 1 major problem(s): stopping here (exit 3)
+gate warning: /tmp/tmpyna9krnq/f0.jsonl: at 4000 Mbps the cache transfers got 2.50 Gbps (62% of the setting)
+gate docs: ok (1 file(s))
+gate docs: ok (1 file(s))
+gate docs: ok (1 file(s))
+GATE: /tmp/tmph3k5g5qb/f0.jsonl: the receiver could not fit 25% of messages (more than 15%)
+gate: 1 major problem(s): stopping here (exit 3)
+ok  test_docs
+drift: 60 messages, median e2e again / first 1.050, identical answers 100%
+gate drift: ok (2 file(s))
+drift: 60 messages, median e2e again / first 1.600, identical answers 100%
+GATE: /tmp/tmp5tg_qk84/f0.jsonl: the same documents took 1.60x as long as in /tmp/tmp5tg_qk84/f1.jsonl: the machines changed
+gate: 1 major problem(s): stopping here (exit 3)
+drift: 60 messages, median e2e again / first 1.000, identical answers 0%
+GATE: /tmp/tmplnx3q6cc/f0.jsonl: only 0% of answers match /tmp/tmplnx3q6cc/f1.jsonl (greedy decoding): different code or model?
+gate: 1 major problem(s): stopping here (exit 3)
+drift: 4 messages, median e2e again / first 1.000, identical answers 75%
+gate drift: ok (2 file(s))
+ok  test_drift
+all passed
+== kvnet.tests.test_transport_codec
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The attention mask is not set and cannot be inferred from input because pad token is same as eos token. As a consequence, you may observe unexpected behavior. Please pass your input's `attention_mask` to obtain reliable results.
+  kv_full           786.4 KB  zstd 0.78x
+  kv_int8           399.4 KB  zstd 0.95x
+  kv_int4           221.2 KB  zstd 0.91x
+  kv_latent_only    172.0 KB  zstd 0.78x
+  kv_topk           196.6 KB  zstd 0.78x
+  chain_kv          786.4 KB  zstd 0.78x
+  chain_kv_int8     399.4 KB  zstd 0.95x
+  doc_kv            786.4 KB  zstd 0.78x
+ok test_codec
+ok test_drop_spans
+ok test_rope_rotate
+  50 MB loopback in 59 ms (7.2 Gbps)
+ok test_transport
+  kv_fast 7.4 MB: 1 stream 8 ms, 4 stripes 12 ms, exact
+ok test_fastkv
+  pipelined kv_fast 49.2 MB, 1 stream and 5 stripes: exact, every layer uploaded on arrival
+ok test_fastkv_pipelined
+ok test_upload_oom_falls_back
+  CUDA 470 MB, pack + send + unpack: 1 stream 781 -> 145 ms pipelined, 4 streams 130 -> 85 ms pipelined; exact
+ok test_fastkv_cuda
+ok test_upload_order
+  Qwen/Qwen3-0.6B: 3.67 MB for 16 tokens, continuation identical
+ok test_real_cache
+== kvnet.tests.test_controller
+ok  test_fit_nonneg
+ok  test_gsm8k_profile_unchanged
+ok  test_folds
+ok  test_by_length_choice
+ok  test_online_load
+ok  test_online_link
+ok  test_probe_link_and_reprobe
+ok  test_profile_roundtrip
+ok  test_choices
+ok  test_online_load_faster_receiver
+ok  test_online_load_parts
+ok  test_prefill_follows_answer
+ok  test_explore
+ok  test_allowed_choices
+ok  test_records_truncated_row
+== kvnet.tests.test_dynsim
+ok  test_parse_schedule
+ok  test_split
+ok  test_told_is_oracle_without_noise
+ok  test_link_changes
+ok  test_load_changes
+ok  test_common_draws
+== kvnet.tests.test_schedule
+ok  test_parse_schedule
+ok  test_conditions
+ok  test_stressor_refuses
+ok  test_receiver_oom
+ok  test_sender_oom_row
+item 0 text: warmup again after a restart (recorded before, not again)
+ok  test_resume_rewarm
+ok  test_longqa_prompts
+ok  test_confidence
+== kvnet.tests.test_agent_parity --model_name Qwen/Qwen3-1.7B --device cuda
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards:  50%|█████     | 1/2 [00:03<00:03,  3.27s/it]Loading checkpoint shards: 100%|██████████| 2/2 [00:03<00:00,  1.66s/it]
+ok item 0: 64.6 MB, 563 tokens, xfer 53 ms, pred=2 gold=18
+ok item 1: 51.5 MB, 449 tokens, xfer 12 ms, pred=3 gold=3
+== kvnet.tests.test_agent_transport --model_name Qwen/Qwen3-1.7B --device cuda
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 69.24it/s]
+ok item 0 text            codec x1    0.00 MB  xfer codec    0 ms, fast    0 ms, pipelined    0 ms  same answer
+ok item 0 kv_full         fast x3   64.57 MB  xfer codec  108 ms, fast   50 ms, pipelined   12 ms  same answer
+ok item 0 kv_latent_only  fast x3    1.61 MB  xfer codec    2 ms, fast    2 ms, pipelined    2 ms  same answer
+ok item 0 kv_int8         codec x1   32.79 MB  xfer codec   68 ms, fast   54 ms, pipelined   30 ms  same answer
+ok item 0 kv_drop_critic  fast x3   42.09 MB  xfer codec   34 ms, fast    9 ms, pipelined    8 ms  same answer
+ok item 1 text            codec x1    0.00 MB  xfer codec    0 ms, fast    0 ms, pipelined    0 ms  same answer
+ok item 1 kv_full         fast x3   51.49 MB  xfer codec   42 ms, fast    8 ms, pipelined    9 ms  same answer
+ok item 1 kv_latent_only  fast x3    1.61 MB  xfer codec    1 ms, fast    1 ms, pipelined    2 ms  same answer
+ok item 1 kv_int8         codec x1   26.15 MB  xfer codec   15 ms, fast   12 ms, pipelined   12 ms  same answer
+ok item 1 kv_drop_critic  fast x3   33.37 MB  xfer codec   21 ms, fast    7 ms, pipelined    8 ms  same answer
+== kvnet.tests.test_kv_of_text --model_name Qwen/Qwen3-1.7B --device cuda
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 71.39it/s]
+ok cache == KV(ids): 725 tokens, max relative diff 1.1e-05
+ok item 0 chain_text    725 tokens    0.00 MB  encode    0 ms  decode    0 ms  re-prefill   263 ms  same answer as chain_text: True
+ok item 0 chain_kv      725 tokens  166.30 MB  encode  148 ms  decode    2 ms  re-prefill     0 ms  same answer as chain_text: True
+ok item 0 chain_kv_int8 725 tokens   42.22 MB  encode  432 ms  decode  198 ms  re-prefill     0 ms  same answer as chain_text: True
+ok item 1 chain_text    611 tokens    0.00 MB  encode    0 ms  decode    0 ms  re-prefill   226 ms  same answer as chain_text: True
+ok item 1 chain_kv      611 tokens  140.15 MB  encode    1 ms  decode    2 ms  re-prefill     0 ms  same answer as chain_text: True
+ok item 1 chain_kv_int8 611 tokens   35.58 MB  encode  378 ms  decode  165 ms  re-prefill     0 ms  same answer as chain_text: True
+selftest (all): all passed
+== selftest: done 2026-12-01T10:56:01Z
+== links: start 2026-12-01T10:56:01Z
+   scripts/link_check.sh "8000:2 4000:2 2000:2"
+set        rtt     streams  achieved   of set
+8000 Mbps  2 ms    1        4.97 Gbps  62%
+8000 Mbps  2 ms    8        8.87 Gbps  111%
+4000 Mbps  2 ms    1        3.97 Gbps  99%
+4000 Mbps  2 ms    8        4.46 Gbps  111%
+2000 Mbps  2 ms    1        2.17 Gbps  109%
+2000 Mbps  2 ms    8        2.22 Gbps  111%
+== links: done 2026-12-01T10:57:12Z
+== bench: start 2026-12-01T10:57:12Z
+   aside bench_final_a.jsonl bench_final_b.jsonl bench_link_final.jsonl && TAG=final MODELS="Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Qwen/Qwen3-4B" scripts/bench_pass.sh
+step 0: waiting for boot-time apt on both hosts (10:57:13)
+a: ip-172-31-25-19: ready
+b: ip-172-31-22-112: ready
+a: GPU, driver, PCIe gen (current, max), width (current, max): NVIDIA L4, 580.126.09, 1, 4, 8, 16
+b: GPU, driver, PCIe gen (current, max), width (current, max): NVIDIA L4, 580.126.09, 1, 4, 8, 16
+step 1: local bench, Qwen/Qwen3-0.6B (10:57:13)
+a: n=   256      29.4 MB  prefill      31 ms  codec     52 ms  fast     5 ms  int8     35 ms (err 0.0199)
+a: n=   512      58.7 MB  prefill      32 ms  codec    112 ms  fast    10 ms  int8     92 ms (err 0.0200)
+a: n=  1024     117.4 MB  prefill      32 ms  codec    219 ms  fast    19 ms  int8    185 ms (err 0.0202)
+a: n=  2048     234.9 MB  prefill      71 ms  codec    432 ms  fast    38 ms  int8    383 ms (err 0.0202)
+a: n=  4096     469.8 MB  prefill     185 ms  codec    880 ms  fast    75 ms  int8    796 ms (err 0.0203)
+a: n=  8192     939.5 MB  prefill     487 ms  codec   2059 ms  fast   151 ms  int8   2185 ms (err 0.0204)
+a: n= 16384    1879.0 MB  prefill    1329 ms  codec   3644 ms  fast   299 ms  int8   3664 ms (err 0.0202)
+a: n=32768: host memory: needs ~16.9 GB, 4.7 GB available; stopping (larger sizes would too)
+b: n=   256      29.4 MB  prefill      30 ms  codec     20 ms  fast     5 ms  int8     25 ms (err 0.0199)
+b: n=   512      58.7 MB  prefill      30 ms  codec     48 ms  fast    10 ms  int8     33 ms (err 0.0200)
+b: n=  1024     117.4 MB  prefill      31 ms  codec    215 ms  fast    19 ms  int8    181 ms (err 0.0202)
+b: n=  2048     234.9 MB  prefill      69 ms  codec    428 ms  fast    38 ms  int8    374 ms (err 0.0202)
+b: n=  4096     469.8 MB  prefill     181 ms  codec    852 ms  fast    75 ms  int8    781 ms (err 0.0203)
+b: n=  8192     939.5 MB  prefill     479 ms  codec   1697 ms  fast   150 ms  int8   1633 ms (err 0.0204)
+b: n= 16384    1879.0 MB  prefill    1307 ms  codec   3471 ms  fast   300 ms  int8   3287 ms (err 0.0202)
+b: n=32768: host memory: needs ~16.9 GB, 4.8 GB available; stopping (larger sizes would too)
+step 1: local bench, Qwen/Qwen3-1.7B (11:02:16)
+a: n=   256      29.4 MB  prefill      32 ms  codec     51 ms  fast     5 ms  int8     12 ms (err 0.0127)
+a: n=   512      58.7 MB  prefill      37 ms  codec     54 ms  fast    10 ms  int8     86 ms (err 0.0130)
+a: n=  1024     117.4 MB  prefill      72 ms  codec    219 ms  fast    19 ms  int8    188 ms (err 0.0133)
+a: n=  2048     234.9 MB  prefill     151 ms  codec    434 ms  fast    38 ms  int8    378 ms (err 0.0134)
+a: n=  4096     469.8 MB  prefill     357 ms  codec    860 ms  fast    75 ms  int8    781 ms (err 0.0137)
+a: n=  8192     939.5 MB  prefill     858 ms  codec   1822 ms  fast   150 ms  int8   1636 ms (err 0.0137)
+a: n= 16384    1879.0 MB  prefill    2028 ms  codec   3744 ms  fast   298 ms  int8   3363 ms (err 0.0137)
+a: n=32768: host memory: needs ~16.9 GB, 4.6 GB available; stopping (larger sizes would too)
+b: n=   256      29.4 MB  prefill      31 ms  codec     51 ms  fast     5 ms  int8     11 ms (err 0.0127)
+b: n=   512      58.7 MB  prefill      37 ms  codec     53 ms  fast    10 ms  int8     84 ms (err 0.0130)
+b: n=  1024     117.4 MB  prefill      71 ms  codec    214 ms  fast    19 ms  int8    184 ms (err 0.0133)
+b: n=  2048     234.9 MB  prefill     149 ms  codec    423 ms  fast    38 ms  int8    372 ms (err 0.0134)
+b: n=  4096     469.8 MB  prefill     352 ms  codec    837 ms  fast    75 ms  int8    768 ms (err 0.0137)
+b: n=  8192     939.5 MB  prefill     843 ms  codec   1684 ms  fast   150 ms  int8   1603 ms (err 0.0137)
+b: n= 16384    1879.0 MB  prefill    1988 ms  codec   3424 ms  fast   300 ms  int8   3298 ms (err 0.0137)
+b: n=32768: host memory: needs ~16.9 GB, 4.7 GB available; stopping (larger sizes would too)
+step 1: local bench, Qwen/Qwen3-4B (11:07:09)
+b: n=   256      37.7 MB  prefill      56 ms  codec     71 ms  fast     6 ms  int8     20 ms (err 0.0194)
+b: n=   512      75.5 MB  prefill      88 ms  codec    144 ms  fast    12 ms  int8    123 ms (err 0.0194)
+b: n=  1024     151.0 MB  prefill     195 ms  codec    310 ms  fast    24 ms  int8    263 ms (err 0.0196)
+b: n=  2048     302.0 MB  prefill     369 ms  codec    562 ms  fast    48 ms  int8    497 ms (err 0.0196)
+b: n=  4096     604.0 MB  prefill     867 ms  codec   1178 ms  fast    96 ms  int8   1660 ms (err 0.0196)
+b: n=  8192    1208.0 MB  prefill    2002 ms  codec   2158 ms  fast   193 ms  int8   2070 ms (err 0.0197)
+b: n=16384: host memory: needs ~10.9 GB, 4.8 GB available; stopping (larger sizes would too)
+a: n=   256      37.7 MB  prefill      57 ms  codec     81 ms  fast     6 ms  int8     66 ms (err 0.0194)
+a: n=   512      75.5 MB  prefill      87 ms  codec    159 ms  fast    12 ms  int8    137 ms (err 0.0194)
+a: n=  1024     151.0 MB  prefill     196 ms  codec    318 ms  fast    25 ms  int8    265 ms (err 0.0196)
+a: n=  2048     302.0 MB  prefill     377 ms  codec    570 ms  fast    49 ms  int8    550 ms (err 0.0196)
+a: n=  4096     604.0 MB  prefill     880 ms  codec   1122 ms  fast    96 ms  int8   1028 ms (err 0.0196)
+a: n=  8192    1208.0 MB  prefill    2037 ms  codec   2224 ms  fast   193 ms  int8   2113 ms (err 0.0197)
+a: n=16384: host memory: needs ~10.9 GB, 4.8 GB available; stopping (larger sizes would too)
+step 2: hand-offs a -> b (11:10:30)
+iperf3 bw=0 -P 1: done
+iperf3 bw=0 -P 8: done
+n=   256 bw=0.0  text      36 ms  kv     120 ms  fast      54 ms  striped x8      31 ms  pipelined x8      28 ms  (xfer 63 ms)
+n=  1024 bw=0.0  text      73 ms  kv     476 ms  fast     210 ms  striped x8     119 ms  pipelined x8     103 ms  (xfer 256 ms)
+n=  4096 bw=0.0  text     354 ms  kv    1873 ms  fast     834 ms  striped x8     463 ms  pipelined x8     433 ms  (xfer 1019 ms)
+n= 16384 bw=0.0  text    1988 ms  kv    8100 ms  fast    3330 ms  striped x8    2071 ms  pipelined x8    2060 ms  (xfer 4203 ms)
+iperf3 bw=1000 -P 1: done
+iperf3 bw=1000 -P 8: done
+n=   256 bw=1000.0  text      34 ms  kv     337 ms  fast     244 ms  striped x8     244 ms  pipelined x8     243 ms  (xfer 254 ms)
+n=  1024 bw=1000.0  text      75 ms  kv    1236 ms  fast     968 ms  striped x8     968 ms  pipelined x8     953 ms  (xfer 1015 ms)
+n=  4096 bw=1000.0  text     354 ms  kv    4904 ms  fast    3864 ms  striped x8    3864 ms  pipelined x8    3796 ms  (xfer 4047 ms)
+n= 16384 bw=1000.0  text    1977 ms  kv   20227 ms  fast   15446 ms  striped x8   15446 ms  pipelined x8   15174 ms  (xfer 16311 ms)
+done (11:20:21)
+== bench: done 2026-12-01T11:20:22Z
+== docs: start 2026-12-01T11:20:22Z
+   links=$(doc_links "8000 4000 2000" 4000) && LOAD_BWS="0 4000" STEPS="all links load" scripts/longqa_full.sh "$links"
+doc_links: 8000 Mbps delivered 8.87 Gbps: kept
+doc_links: 4000 Mbps delivered 4.46 Gbps: kept
+doc_links: 2000 Mbps delivered 2.22 Gbps: kept
+plan: 149 documents, steps: all links load (links: 8000 4000 2000 Mbps; load at 0 4000), stripes 8, ~173 min (11:20:23)
+bw=0 Mbps: doc_text doc_kv doc_kv_noinstr notes -> lqfull_bw0.jsonl (11:20:48)
+item 0 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.4s (xfer 320 ms)  correct=False
+item 0 doc_kv_noinstr 193.8 MB  e2e 1.4s (xfer 160 ms)  correct=False
+item 0 notes 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.3s (xfer 550 ms)  correct=True
+item 1 doc_kv_noinstr 359.7 MB  e2e 1.2s (xfer 292 ms)  correct=True
+item 1 notes 0.0 MB  e2e 2.2s (xfer 3 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 2.6s (xfer 872 ms)  correct=False
+item 2 doc_kv_noinstr 569.1 MB  e2e 2.6s (xfer 463 ms)  correct=False
+item 2 notes 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 4.0s (xfer 983 ms)  correct=False
+item 3 doc_kv_noinstr 1053.5 MB  e2e 7.0s (xfer 857 ms)  correct=False
+item 3 notes 0.0 MB  e2e 9.6s (xfer 2 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.2s (xfer 132 ms)  correct=False
+item 4 doc_kv_noinstr 152.8 MB  e2e 2.3s (xfer 125 ms)  correct=False
+item 4 notes 0.0 MB  e2e 5.4s (xfer 3 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 2.7s (xfer 400 ms)  correct=False
+item 5 doc_kv_noinstr 424.6 MB  e2e 3.5s (xfer 365 ms)  correct=False
+item 5 notes 0.0 MB  e2e 9.8s (xfer 3 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.9s (xfer 3 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 1.9s (xfer 843 ms)  correct=False
+item 6 doc_kv_noinstr 856.4 MB  e2e 3.5s (xfer 694 ms)  correct=False
+item 6 notes 0.0 MB  e2e 5.3s (xfer 3 ms)  correct=True
+item 7 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 6.0s (xfer 1795 ms)  correct=False
+item 7 doc_kv_noinstr 1081.7 MB  e2e 7.4s (xfer 881 ms)  correct=False
+item 7 notes 0.0 MB  e2e 10.5s (xfer 3 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 0.9s (xfer 170 ms)  correct=False
+item 8 doc_kv_noinstr 189.7 MB  e2e 1.1s (xfer 159 ms)  correct=False
+item 8 notes 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 0.8s (xfer 285 ms)  correct=False
+item 9 doc_kv_noinstr 320.9 MB  e2e 1.1s (xfer 266 ms)  correct=False
+item 9 notes 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 1.3s (xfer 544 ms)  correct=False
+item 10 doc_kv_noinstr 568.5 MB  e2e 2.7s (xfer 506 ms)  correct=False
+item 10 notes 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 3 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 3.2s (xfer 1487 ms)  correct=False
+item 11 doc_kv_noinstr 1447.0 MB  e2e 7.9s (xfer 1226 ms)  correct=False
+item 11 notes 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.4s (xfer 180 ms)  correct=True
+item 12 doc_kv_noinstr 194.3 MB  e2e 0.6s (xfer 167 ms)  correct=True
+item 12 notes 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 0.6s (xfer 254 ms)  correct=False
+item 13 doc_kv_noinstr 288.6 MB  e2e 0.9s (xfer 247 ms)  correct=False
+item 13 notes 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.1s (xfer 503 ms)  correct=True
+item 14 doc_kv_noinstr 536.1 MB  e2e 2.3s (xfer 459 ms)  correct=True
+item 14 notes 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 15 doc_text 0.0 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 4.1s (xfer 1072 ms)  correct=False
+item 15 doc_kv_noinstr 1100.7 MB  e2e 7.6s (xfer 974 ms)  correct=False
+item 15 notes 0.0 MB  e2e 10.8s (xfer 3 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 3 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 0.6s (xfer 178 ms)  correct=False
+item 16 doc_kv_noinstr 194.2 MB  e2e 0.8s (xfer 168 ms)  correct=False
+item 16 notes 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 0.9s (xfer 301 ms)  correct=True
+item 17 doc_kv_noinstr 328.0 MB  e2e 1.2s (xfer 275 ms)  correct=True
+item 17 notes 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 2.6s (xfer 681 ms)  correct=False
+item 18 doc_kv_noinstr 726.4 MB  e2e 3.1s (xfer 620 ms)  correct=False
+item 18 notes 0.0 MB  e2e 9.1s (xfer 3 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 2.4s (xfer 961 ms)  correct=False
+item 19 doc_kv_noinstr 967.5 MB  e2e 5.3s (xfer 850 ms)  correct=False
+item 19 notes 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 0.4s (xfer 203 ms)  correct=False
+item 20 doc_kv_noinstr 222.6 MB  e2e 0.6s (xfer 185 ms)  correct=False
+item 20 notes 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 0.9s (xfer 311 ms)  correct=True
+item 21 doc_kv_noinstr 327.8 MB  e2e 1.2s (xfer 274 ms)  correct=True
+item 21 notes 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 1.6s (xfer 647 ms)  correct=True
+item 22 doc_kv_noinstr 684.5 MB  e2e 3.0s (xfer 591 ms)  correct=False
+item 22 notes 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=False
+item 23 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 3.0s (xfer 958 ms)  correct=False
+item 23 doc_kv_noinstr 980.9 MB  e2e 6.0s (xfer 878 ms)  correct=False
+item 23 notes 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 0.5s (xfer 209 ms)  correct=False
+item 24 doc_kv_noinstr 226.7 MB  e2e 0.8s (xfer 200 ms)  correct=False
+item 24 notes 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 0.8s (xfer 364 ms)  correct=False
+item 25 doc_kv_noinstr 378.0 MB  e2e 1.3s (xfer 343 ms)  correct=False
+item 25 notes 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 2.9s (xfer 525 ms)  correct=False
+item 26 doc_kv_noinstr 549.1 MB  e2e 4.1s (xfer 492 ms)  correct=False
+item 26 notes 0.0 MB  e2e 6.4s (xfer 3 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 3.1s (xfer 974 ms)  correct=False
+item 27 doc_kv_noinstr 952.0 MB  e2e 6.1s (xfer 863 ms)  correct=False
+item 27 notes 0.0 MB  e2e 6.6s (xfer 3 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 2.0s (xfer 134 ms)  correct=False
+item 28 doc_kv_noinstr 151.6 MB  e2e 2.3s (xfer 137 ms)  correct=False
+item 28 notes 0.0 MB  e2e 6.0s (xfer 3 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 0.8s (xfer 357 ms)  correct=True
+item 29 doc_kv_noinstr 378.7 MB  e2e 1.2s (xfer 336 ms)  correct=True
+item 29 notes 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 1.5s (xfer 589 ms)  correct=False
+item 30 doc_kv_noinstr 594.4 MB  e2e 2.8s (xfer 525 ms)  correct=False
+item 30 notes 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 2.1s (xfer 930 ms)  correct=False
+item 31 doc_kv_noinstr 953.3 MB  e2e 5.1s (xfer 835 ms)  correct=False
+item 31 notes 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 1.8s (xfer 184 ms)  correct=False
+item 32 doc_kv_noinstr 207.8 MB  e2e 2.0s (xfer 172 ms)  correct=False
+item 32 notes 0.0 MB  e2e 5.5s (xfer 2 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 1.1s (xfer 356 ms)  correct=True
+item 33 doc_kv_noinstr 377.2 MB  e2e 1.5s (xfer 326 ms)  correct=True
+item 33 notes 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 1.3s (xfer 568 ms)  correct=True
+item 34 doc_kv_noinstr 564.3 MB  e2e 2.6s (xfer 513 ms)  correct=True
+item 34 notes 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 35 doc_text 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 2.9s (xfer 1411 ms)  correct=False
+item 35 doc_kv_noinstr 1308.2 MB  e2e 7.1s (xfer 1191 ms)  correct=False
+item 35 notes 0.0 MB  e2e 10.2s (xfer 2 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 0.8s (xfer 297 ms)  correct=True
+item 36 doc_kv_noinstr 327.4 MB  e2e 1.1s (xfer 285 ms)  correct=True
+item 36 notes 0.0 MB  e2e 2.2s (xfer 3 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 1.6s (xfer 679 ms)  correct=True
+item 37 doc_kv_noinstr 684.5 MB  e2e 3.1s (xfer 628 ms)  correct=False
+item 37 notes 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 38 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 2.2s (xfer 1033 ms)  correct=True
+item 38 doc_kv_noinstr 1029.4 MB  e2e 5.4s (xfer 962 ms)  correct=True
+item 38 notes 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 1.3s (xfer 340 ms)  correct=False
+item 39 doc_kv_noinstr 363.2 MB  e2e 1.9s (xfer 315 ms)  correct=False
+item 39 notes 0.0 MB  e2e 5.7s (xfer 3 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 2.4s (xfer 580 ms)  correct=False
+item 40 doc_kv_noinstr 587.1 MB  e2e 3.2s (xfer 516 ms)  correct=False
+item 40 notes 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 3.7s (xfer 1113 ms)  correct=False
+item 41 doc_kv_noinstr 1101.0 MB  e2e 7.2s (xfer 1028 ms)  correct=False
+item 41 notes 0.0 MB  e2e 7.5s (xfer 3 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 0.9s (xfer 264 ms)  correct=False
+item 42 doc_kv_noinstr 288.2 MB  e2e 1.2s (xfer 245 ms)  correct=False
+item 42 notes 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 2.9s (xfer 497 ms)  correct=False
+item 43 doc_kv_noinstr 519.7 MB  e2e 3.8s (xfer 454 ms)  correct=False
+item 43 notes 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 4.6s (xfer 2 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 4.8s (xfer 1924 ms)  correct=False
+item 44 doc_kv_noinstr 1705.4 MB  e2e 10.3s (xfer 1769 ms)  correct=False
+item 44 notes 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 0.8s (xfer 342 ms)  correct=True
+item 45 doc_kv_noinstr 379.6 MB  e2e 1.2s (xfer 328 ms)  correct=True
+item 45 notes 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 1.4s (xfer 558 ms)  correct=True
+item 46 doc_kv_noinstr 588.9 MB  e2e 2.5s (xfer 514 ms)  correct=True
+item 46 notes 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 47 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 4.0s (xfer 998 ms)  correct=False
+item 47 doc_kv_noinstr 1038.7 MB  e2e 7.1s (xfer 935 ms)  correct=False
+item 47 notes 0.0 MB  e2e 10.0s (xfer 3 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 0.9s (xfer 310 ms)  correct=False
+item 48 doc_kv_noinstr 359.1 MB  e2e 1.3s (xfer 296 ms)  correct=False
+item 48 notes 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 3.1s (xfer 596 ms)  correct=False
+item 49 doc_kv_noinstr 650.9 MB  e2e 3.2s (xfer 556 ms)  correct=False
+item 49 notes 0.0 MB  e2e 6.3s (xfer 2 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 2.3s (xfer 932 ms)  correct=False
+item 50 doc_kv_noinstr 982.2 MB  e2e 5.3s (xfer 863 ms)  correct=False
+item 50 notes 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 0.8s (xfer 314 ms)  correct=True
+item 51 doc_kv_noinstr 363.8 MB  e2e 1.2s (xfer 300 ms)  correct=True
+item 51 notes 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 2.6s (xfer 673 ms)  correct=False
+item 52 doc_kv_noinstr 744.1 MB  e2e 4.4s (xfer 643 ms)  correct=False
+item 52 notes 0.0 MB  e2e 6.2s (xfer 3 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 2.1s (xfer 888 ms)  correct=False
+item 53 doc_kv_noinstr 941.0 MB  e2e 5.0s (xfer 813 ms)  correct=False
+item 53 notes 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 0.8s (xfer 318 ms)  correct=True
+item 54 doc_kv_noinstr 360.1 MB  e2e 1.2s (xfer 300 ms)  correct=True
+item 54 notes 0.0 MB  e2e 3.2s (xfer 2 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 1.8s (xfer 820 ms)  correct=False
+item 55 doc_kv_noinstr 908.6 MB  e2e 3.2s (xfer 783 ms)  correct=False
+item 55 notes 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 2.2s (xfer 992 ms)  correct=False
+item 56 doc_kv_noinstr 1091.9 MB  e2e 5.8s (xfer 960 ms)  correct=False
+item 56 notes 0.0 MB  e2e 6.8s (xfer 2 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 0.9s (xfer 392 ms)  correct=False
+item 57 doc_kv_noinstr 440.2 MB  e2e 1.4s (xfer 372 ms)  correct=False
+item 57 notes 0.0 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 2.3s (xfer 692 ms)  correct=True
+item 58 doc_kv_noinstr 784.4 MB  e2e 4.0s (xfer 655 ms)  correct=True
+item 58 notes 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 59 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 3.9s (xfer 941 ms)  correct=False
+item 59 doc_kv_noinstr 1061.7 MB  e2e 6.3s (xfer 903 ms)  correct=False
+item 59 notes 0.0 MB  e2e 7.7s (xfer 3 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 1.0s (xfer 207 ms)  correct=False
+item 60 doc_kv_noinstr 237.9 MB  e2e 1.1s (xfer 193 ms)  correct=False
+item 60 notes 0.0 MB  e2e 3.7s (xfer 2 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 1.0s (xfer 446 ms)  correct=False
+item 61 doc_kv_noinstr 497.7 MB  e2e 1.7s (xfer 416 ms)  correct=False
+item 61 notes 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 3.0s (xfer 980 ms)  correct=False
+item 62 doc_kv_noinstr 1089.2 MB  e2e 6.5s (xfer 948 ms)  correct=False
+item 62 notes 0.0 MB  e2e 7.4s (xfer 3 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 0.9s (xfer 286 ms)  correct=False
+item 63 doc_kv_noinstr 332.4 MB  e2e 1.2s (xfer 277 ms)  correct=False
+item 63 notes 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 1.7s (xfer 665 ms)  correct=False
+item 64 doc_kv_noinstr 744.3 MB  e2e 3.5s (xfer 620 ms)  correct=False
+item 64 notes 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 2.7s (xfer 1134 ms)  correct=False
+item 65 doc_kv_noinstr 1189.5 MB  e2e 6.5s (xfer 1051 ms)  correct=False
+item 65 notes 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=True
+item 66 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 0.7s (xfer 324 ms)  correct=False
+item 66 doc_kv_noinstr 364.0 MB  e2e 1.1s (xfer 296 ms)  correct=False
+item 66 notes 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 1.5s (xfer 587 ms)  correct=False
+item 67 doc_kv_noinstr 637.1 MB  e2e 2.6s (xfer 521 ms)  correct=False
+item 67 notes 0.0 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 2.8s (xfer 1003 ms)  correct=False
+item 68 doc_kv_noinstr 1108.0 MB  e2e 6.3s (xfer 922 ms)  correct=False
+item 68 notes 0.0 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 0.6s (xfer 243 ms)  correct=False
+item 69 doc_kv_noinstr 287.9 MB  e2e 0.9s (xfer 246 ms)  correct=False
+item 69 notes 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 1.0s (xfer 445 ms)  correct=True
+item 70 doc_kv_noinstr 497.9 MB  e2e 2.2s (xfer 409 ms)  correct=False
+item 70 notes 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 3.9s (xfer 921 ms)  correct=False
+item 71 doc_kv_noinstr 1030.2 MB  e2e 7.2s (xfer 868 ms)  correct=False
+item 71 notes 0.0 MB  e2e 10.2s (xfer 3 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 2.7s (xfer 384 ms)  correct=False
+item 72 doc_kv_noinstr 443.7 MB  e2e 3.2s (xfer 372 ms)  correct=False
+item 72 notes 0.0 MB  e2e 5.3s (xfer 3 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 0.9s (xfer 412 ms)  correct=True
+item 73 doc_kv_noinstr 472.4 MB  e2e 1.5s (xfer 392 ms)  correct=False
+item 73 notes 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 3.4s (xfer 864 ms)  correct=False
+item 74 doc_kv_noinstr 958.9 MB  e2e 5.8s (xfer 785 ms)  correct=False
+item 74 notes 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 1.3s (xfer 333 ms)  correct=False
+item 75 doc_kv_noinstr 378.7 MB  e2e 1.7s (xfer 314 ms)  correct=False
+item 75 notes 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 1.1s (xfer 494 ms)  correct=False
+item 76 doc_kv_noinstr 565.2 MB  e2e 2.3s (xfer 459 ms)  correct=False
+item 76 notes 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 2.6s (xfer 1095 ms)  correct=False
+item 77 doc_kv_noinstr 1164.1 MB  e2e 6.3s (xfer 1016 ms)  correct=False
+item 77 notes 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.6s (xfer 3 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 0.7s (xfer 308 ms)  correct=False
+item 78 doc_kv_noinstr 333.4 MB  e2e 1.0s (xfer 276 ms)  correct=False
+item 78 notes 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 3.3s (xfer 674 ms)  correct=False
+item 79 doc_kv_noinstr 749.6 MB  e2e 4.8s (xfer 614 ms)  correct=False
+item 79 notes 0.0 MB  e2e 8.4s (xfer 3 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 4.3s (xfer 1858 ms)  correct=False
+item 80 doc_kv_noinstr 1706.0 MB  e2e 9.8s (xfer 1678 ms)  correct=False
+item 80 notes 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 2.7s (xfer 400 ms)  correct=False
+item 81 doc_kv_noinstr 439.3 MB  e2e 3.5s (xfer 362 ms)  correct=False
+item 81 notes 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 3.5s (xfer 812 ms)  correct=False
+item 82 doc_kv_noinstr 909.5 MB  e2e 5.4s (xfer 746 ms)  correct=False
+item 82 notes 0.0 MB  e2e 10.6s (xfer 3 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 2.5s (xfer 848 ms)  correct=False
+item 83 doc_kv_noinstr 933.6 MB  e2e 4.8s (xfer 761 ms)  correct=False
+item 83 notes 0.0 MB  e2e 9.4s (xfer 3 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 1.7s (xfer 393 ms)  correct=False
+item 84 doc_kv_noinstr 438.7 MB  e2e 2.5s (xfer 403 ms)  correct=False
+item 84 notes 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 1.4s (xfer 558 ms)  correct=False
+item 85 doc_kv_noinstr 565.5 MB  e2e 2.6s (xfer 479 ms)  correct=False
+item 85 notes 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 4.5s (xfer 1282 ms)  correct=False
+item 86 doc_kv_noinstr 1188.5 MB  e2e 8.2s (xfer 1060 ms)  correct=True
+item 86 notes 0.0 MB  e2e 7.8s (xfer 3 ms)  correct=True
+item 87 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 1.0s (xfer 401 ms)  correct=False
+item 87 doc_kv_noinstr 443.3 MB  e2e 1.9s (xfer 362 ms)  correct=False
+item 87 notes 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 3.4s (xfer 738 ms)  correct=False
+item 88 doc_kv_noinstr 820.6 MB  e2e 5.0s (xfer 679 ms)  correct=False
+item 88 notes 0.0 MB  e2e 7.7s (xfer 3 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 2.3s (xfer 961 ms)  correct=False
+item 89 doc_kv_noinstr 1077.0 MB  e2e 5.7s (xfer 914 ms)  correct=False
+item 89 notes 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 0.5s (xfer 202 ms)  correct=False
+item 90 doc_kv_noinstr 237.1 MB  e2e 0.8s (xfer 202 ms)  correct=False
+item 90 notes 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 3.0s (xfer 828 ms)  correct=False
+item 91 doc_kv_noinstr 903.2 MB  e2e 4.7s (xfer 742 ms)  correct=False
+item 91 notes 0.0 MB  e2e 6.3s (xfer 2 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 3.6s (xfer 1039 ms)  correct=False
+item 92 doc_kv_noinstr 1091.9 MB  e2e 7.0s (xfer 911 ms)  correct=False
+item 92 notes 0.0 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 0.7s (xfer 247 ms)  correct=True
+item 93 doc_kv_noinstr 287.9 MB  e2e 1.0s (xfer 248 ms)  correct=True
+item 93 notes 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=False
+item 94 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 2.7s (xfer 793 ms)  correct=False
+item 94 doc_kv_noinstr 871.4 MB  e2e 4.5s (xfer 714 ms)  correct=False
+item 94 notes 0.0 MB  e2e 4.7s (xfer 2 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 3.7s (xfer 1241 ms)  correct=False
+item 95 doc_kv_noinstr 1266.2 MB  e2e 7.8s (xfer 1129 ms)  correct=False
+item 95 notes 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 2.6s (xfer 377 ms)  correct=False
+item 96 doc_kv_noinstr 427.1 MB  e2e 2.3s (xfer 358 ms)  correct=False
+item 96 notes 0.0 MB  e2e 4.2s (xfer 2 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 2.6s (xfer 701 ms)  correct=False
+item 97 doc_kv_noinstr 801.7 MB  e2e 4.1s (xfer 722 ms)  correct=False
+item 97 notes 0.0 MB  e2e 6.2s (xfer 2 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 3.1s (xfer 949 ms)  correct=False
+item 98 doc_kv_noinstr 967.3 MB  e2e 6.0s (xfer 834 ms)  correct=False
+item 98 notes 0.0 MB  e2e 4.9s (xfer 3 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 1.2s (xfer 557 ms)  correct=True
+item 99 doc_kv_noinstr 648.8 MB  e2e 2.8s (xfer 530 ms)  correct=True
+item 99 notes 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 3.9s (xfer 937 ms)  correct=False
+item 100 doc_kv_noinstr 1058.2 MB  e2e 5.9s (xfer 915 ms)  correct=False
+item 100 notes 0.0 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 1.9s (xfer 751 ms)  correct=True
+item 101 doc_kv_noinstr 856.1 MB  e2e 3.6s (xfer 726 ms)  correct=True
+item 101 notes 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 102 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 4.0s (xfer 1030 ms)  correct=False
+item 102 doc_kv_noinstr 1076.6 MB  e2e 7.4s (xfer 928 ms)  correct=False
+item 102 notes 0.0 MB  e2e 7.3s (xfer 3 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 2.6s (xfer 572 ms)  correct=False
+item 103 doc_kv_noinstr 660.4 MB  e2e 4.1s (xfer 554 ms)  correct=False
+item 103 notes 0.0 MB  e2e 5.3s (xfer 3 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 4.2s (xfer 1731 ms)  correct=False
+item 104 doc_kv_noinstr 1527.3 MB  e2e 9.3s (xfer 1431 ms)  correct=False
+item 104 notes 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 2.2s (xfer 677 ms)  correct=False
+item 105 doc_kv_noinstr 734.7 MB  e2e 3.4s (xfer 622 ms)  correct=False
+item 105 notes 0.0 MB  e2e 4.9s (xfer 3 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 2.1s (xfer 959 ms)  correct=False
+item 106 doc_kv_noinstr 965.2 MB  e2e 5.0s (xfer 828 ms)  correct=False
+item 106 notes 0.0 MB  e2e 9.0s (xfer 3 ms)  correct=True
+item 107 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 2.5s (xfer 748 ms)  correct=False
+item 107 doc_kv_noinstr 801.6 MB  e2e 3.8s (xfer 690 ms)  correct=False
+item 107 notes 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 4.9s (xfer 1363 ms)  correct=False
+item 108 doc_kv_noinstr 1310.0 MB  e2e 9.0s (xfer 1223 ms)  correct=False
+item 108 notes 0.0 MB  e2e 8.5s (xfer 2 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 3.0s (xfer 563 ms)  correct=False
+item 109 doc_kv_noinstr 609.9 MB  e2e 4.4s (xfer 514 ms)  correct=False
+item 109 notes 0.0 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 3.2s (xfer 1433 ms)  correct=True
+item 110 doc_kv_noinstr 1311.0 MB  e2e 7.0s (xfer 1128 ms)  correct=True
+item 110 notes 0.0 MB  e2e 10.4s (xfer 2 ms)  correct=False
+item 111 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 3.5s (xfer 737 ms)  correct=False
+item 111 doc_kv_noinstr 847.7 MB  e2e 5.2s (xfer 706 ms)  correct=False
+item 111 notes 0.0 MB  e2e 7.7s (xfer 3 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 4.6s (xfer 1248 ms)  correct=False
+item 112 doc_kv_noinstr 1240.4 MB  e2e 8.4s (xfer 1115 ms)  correct=False
+item 112 notes 0.0 MB  e2e 10.1s (xfer 3 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 2.6s (xfer 773 ms)  correct=False
+item 113 doc_kv_noinstr 791.9 MB  e2e 4.4s (xfer 668 ms)  correct=False
+item 113 notes 0.0 MB  e2e 5.3s (xfer 3 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 2.0s (xfer 877 ms)  correct=False
+item 114 doc_kv_noinstr 979.9 MB  e2e 5.1s (xfer 824 ms)  correct=False
+item 114 notes 0.0 MB  e2e 2.2s (xfer 3 ms)  correct=True
+item 115 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 3.5s (xfer 871 ms)  correct=False
+item 115 doc_kv_noinstr 917.4 MB  e2e 5.3s (xfer 782 ms)  correct=False
+item 115 notes 0.0 MB  e2e 3.2s (xfer 3 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 4.2s (xfer 1800 ms)  correct=False
+item 116 doc_kv_noinstr 1789.5 MB  e2e 10.1s (xfer 1672 ms)  correct=False
+item 116 notes 0.0 MB  e2e 8.9s (xfer 3 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 3.1s (xfer 815 ms)  correct=False
+item 117 doc_kv_noinstr 886.9 MB  e2e 3.4s (xfer 738 ms)  correct=False
+item 117 notes 0.0 MB  e2e 5.8s (xfer 3 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 3.7s (xfer 1121 ms)  correct=False
+item 118 doc_kv_noinstr 1143.2 MB  e2e 6.6s (xfer 994 ms)  correct=False
+item 118 notes 0.0 MB  e2e 10.8s (xfer 3 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 2.7s (xfer 829 ms)  correct=False
+item 119 doc_kv_noinstr 883.1 MB  e2e 4.0s (xfer 757 ms)  correct=False
+item 119 notes 0.0 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 3.9s (xfer 901 ms)  correct=False
+item 120 doc_kv_noinstr 983.3 MB  e2e 6.8s (xfer 820 ms)  correct=False
+item 120 notes 0.0 MB  e2e 10.7s (xfer 3 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 2.2s (xfer 588 ms)  correct=False
+item 121 doc_kv_noinstr 659.5 MB  e2e 3.3s (xfer 541 ms)  correct=False
+item 121 notes 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 3.5s (xfer 912 ms)  correct=False
+item 122 doc_kv_noinstr 995.8 MB  e2e 6.7s (xfer 851 ms)  correct=False
+item 122 notes 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 1.6s (xfer 752 ms)  correct=False
+item 123 doc_kv_noinstr 801.2 MB  e2e 3.0s (xfer 682 ms)  correct=False
+item 123 notes 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 3.1s (xfer 857 ms)  correct=False
+item 124 doc_kv_noinstr 941.0 MB  e2e 6.3s (xfer 799 ms)  correct=False
+item 124 notes 0.0 MB  e2e 9.7s (xfer 3 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 1.6s (xfer 705 ms)  correct=False
+item 125 doc_kv_noinstr 734.1 MB  e2e 3.3s (xfer 619 ms)  correct=False
+item 125 notes 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 3.9s (xfer 948 ms)  correct=False
+item 126 doc_kv_noinstr 1009.4 MB  e2e 7.0s (xfer 875 ms)  correct=False
+item 126 notes 0.0 MB  e2e 11.2s (xfer 3 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 1.8s (xfer 646 ms)  correct=False
+item 127 doc_kv_noinstr 712.8 MB  e2e 3.5s (xfer 608 ms)  correct=False
+item 127 notes 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 2.9s (xfer 950 ms)  correct=False
+item 128 doc_kv_noinstr 1061.2 MB  e2e 6.2s (xfer 927 ms)  correct=False
+item 128 notes 0.0 MB  e2e 9.8s (xfer 3 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 2.7s (xfer 741 ms)  correct=False
+item 129 doc_kv_noinstr 813.3 MB  e2e 4.0s (xfer 680 ms)  correct=False
+item 129 notes 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 4.0s (xfer 1743 ms)  correct=False
+item 130 doc_kv_noinstr 1545.4 MB  e2e 8.8s (xfer 1468 ms)  correct=False
+item 130 notes 0.0 MB  e2e 9.4s (xfer 3 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 1.8s (xfer 818 ms)  correct=False
+item 131 doc_kv_noinstr 856.9 MB  e2e 3.0s (xfer 738 ms)  correct=False
+item 131 notes 0.0 MB  e2e 4.7s (xfer 3 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 5.7s (xfer 1693 ms)  correct=False
+item 132 doc_kv_noinstr 1545.9 MB  e2e 10.6s (xfer 1524 ms)  correct=False
+item 132 notes 0.0 MB  e2e 11.8s (xfer 3 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 3.0s (xfer 852 ms)  correct=False
+item 133 doc_kv_noinstr 872.3 MB  e2e 4.0s (xfer 749 ms)  correct=False
+item 133 notes 0.0 MB  e2e 9.2s (xfer 3 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 5.2s (xfer 1975 ms)  correct=False
+item 134 doc_kv_noinstr 1705.3 MB  e2e 10.5s (xfer 1707 ms)  correct=False
+item 134 notes 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 3.6s (xfer 1021 ms)  correct=False
+item 135 doc_kv_noinstr 1067.7 MB  e2e 6.4s (xfer 930 ms)  correct=False
+item 135 notes 0.0 MB  e2e 6.6s (xfer 2 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 5.1s (xfer 1588 ms)  correct=False
+item 136 doc_kv_noinstr 1458.6 MB  e2e 9.9s (xfer 1439 ms)  correct=False
+item 136 notes 0.0 MB  e2e 9.9s (xfer 3 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 5.0s (xfer 1888 ms)  correct=False
+item 137 doc_kv_noinstr 1615.3 MB  e2e 9.5s (xfer 1640 ms)  correct=False
+item 137 notes 0.0 MB  e2e 5.1s (xfer 3 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 3.8s (xfer 1593 ms)  correct=False
+item 138 doc_kv_noinstr 1487.0 MB  e2e 8.1s (xfer 1447 ms)  correct=False
+item 138 notes 0.0 MB  e2e 8.3s (xfer 3 ms)  correct=True
+item 139 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 3.3s (xfer 1092 ms)  correct=False
+item 139 doc_kv_noinstr 1131.7 MB  e2e 6.5s (xfer 980 ms)  correct=False
+item 139 notes 0.0 MB  e2e 4.2s (xfer 2 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 4.1s (xfer 1393 ms)  correct=False
+item 140 doc_kv_noinstr 1291.8 MB  e2e 8.1s (xfer 1204 ms)  correct=False
+item 140 notes 0.0 MB  e2e 10.6s (xfer 3 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 2.7s (xfer 1077 ms)  correct=False
+item 141 doc_kv_noinstr 1131.6 MB  e2e 6.5s (xfer 966 ms)  correct=False
+item 141 notes 0.0 MB  e2e 6.9s (xfer 2 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 3.6s (xfer 1513 ms)  correct=False
+item 142 doc_kv_noinstr 1378.8 MB  e2e 8.2s (xfer 1378 ms)  correct=False
+item 142 notes 0.0 MB  e2e 5.6s (xfer 2 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 3.6s (xfer 1364 ms)  correct=False
+item 143 doc_kv_noinstr 1325.8 MB  e2e 7.7s (xfer 1218 ms)  correct=False
+item 143 notes 0.0 MB  e2e 11.0s (xfer 3 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 4.1s (xfer 1691 ms)  correct=False
+item 144 doc_kv_noinstr 1525.1 MB  e2e 8.9s (xfer 1521 ms)  correct=False
+item 144 notes 0.0 MB  e2e 12.0s (xfer 3 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 4.2s (xfer 1388 ms)  correct=False
+item 145 doc_kv_noinstr 1282.3 MB  e2e 8.3s (xfer 1201 ms)  correct=False
+item 145 notes 0.0 MB  e2e 5.6s (xfer 2 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 5.4s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 5.5s (xfer 1646 ms)  correct=False
+item 146 doc_kv_noinstr 1478.8 MB  e2e 10.1s (xfer 1346 ms)  correct=False
+item 146 notes 0.0 MB  e2e 12.6s (xfer 3 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 2.5s (xfer 1086 ms)  correct=True
+item 147 doc_kv_noinstr 1131.6 MB  e2e 6.0s (xfer 947 ms)  correct=True
+item 147 notes 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 2.6s (xfer 1143 ms)  correct=True
+item 148 doc_kv_noinstr 1211.2 MB  e2e 6.4s (xfer 1088 ms)  correct=True
+item 148 notes 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=True
+gate docs: ok (1 file(s))
+bw=8000 Mbps: doc_text doc_kv -> lqfull_bw8000.jsonl (11:52:52)
+item 0 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.3s (xfer 242 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.1s (xfer 378 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 2.3s (xfer 593 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 4.1s (xfer 1100 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.2s (xfer 162 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 2.7s (xfer 443 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 1.9s (xfer 921 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 5.4s (xfer 1197 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.0s (xfer 200 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 0.9s (xfer 357 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 1.4s (xfer 589 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 3 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 3.3s (xfer 1597 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.5s (xfer 208 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 0.7s (xfer 306 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.2s (xfer 557 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 4.4s (xfer 1300 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 0.7s (xfer 208 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 0.9s (xfer 350 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 2.7s (xfer 776 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 2.4s (xfer 1034 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.4s (xfer 3 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 0.5s (xfer 233 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 0.9s (xfer 348 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 1.7s (xfer 726 ms)  correct=True
+item 23 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 3.1s (xfer 1065 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 0.6s (xfer 244 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 0.8s (xfer 403 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 3.0s (xfer 586 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 3.2s (xfer 1009 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 2.0s (xfer 160 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 0.8s (xfer 393 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 1.5s (xfer 626 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 2.2s (xfer 1026 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 1.8s (xfer 217 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 1.2s (xfer 394 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 1.3s (xfer 603 ms)  correct=True
+item 35 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 2.9s (xfer 1399 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 0.8s (xfer 337 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 1.7s (xfer 747 ms)  correct=True
+item 38 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 2.3s (xfer 1152 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 1.3s (xfer 384 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 2.4s (xfer 619 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 3.7s (xfer 2 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 3.8s (xfer 1203 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 0.9s (xfer 300 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 2.9s (xfer 565 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 4.8s (xfer 1933 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 0.9s (xfer 400 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 1.4s (xfer 3 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 1.5s (xfer 621 ms)  correct=True
+item 47 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 4.0s (xfer 1102 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 1.0s (xfer 372 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 3.2s (xfer 685 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 2.4s (xfer 1075 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 0.9s (xfer 375 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 2.7s (xfer 796 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 2.3s (xfer 1036 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 0.8s (xfer 370 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 2.0s (xfer 973 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 2.4s (xfer 1160 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 0.9s (xfer 462 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 2.4s (xfer 831 ms)  correct=True
+item 59 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 4.2s (xfer 1153 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 1.1s (xfer 250 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 1.1s (xfer 520 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 3.1s (xfer 1149 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 1.0s (xfer 358 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 1.9s (xfer 793 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 2.9s (xfer 1307 ms)  correct=False
+item 66 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 0.8s (xfer 389 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 1.5s (xfer 649 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 3.0s (xfer 1165 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 0.6s (xfer 309 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 1.0s (xfer 509 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 4.0s (xfer 1082 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 2.8s (xfer 465 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 1.0s (xfer 490 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 3.5s (xfer 999 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 1.3s (xfer 388 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 1.2s (xfer 590 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 2.7s (xfer 1239 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 0.7s (xfer 348 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 3.4s (xfer 769 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 4.4s (xfer 1903 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 2.7s (xfer 451 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 3.6s (xfer 964 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 2.6s (xfer 960 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 1.7s (xfer 452 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 1.4s (xfer 588 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 4.5s (xfer 1276 ms)  correct=False
+item 87 doc_text 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 1.1s (xfer 463 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 3.6s (xfer 854 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 2.5s (xfer 1093 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 0.6s (xfer 247 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 3.1s (xfer 924 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 3.7s (xfer 1144 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 0.8s (xfer 297 ms)  correct=True
+item 94 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 2.8s (xfer 891 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 3.8s (xfer 1389 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 2.7s (xfer 439 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 2.6s (xfer 817 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 3.2s (xfer 983 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 1.3s (xfer 674 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 4.0s (xfer 1075 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 2.1s (xfer 870 ms)  correct=True
+item 102 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 4.1s (xfer 1108 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 2.7s (xfer 675 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 4.2s (xfer 1782 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 1.9s (xfer 3 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 1.9s (xfer 758 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 2.1s (xfer 994 ms)  correct=False
+item 107 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 2.6s (xfer 821 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 4.9s (xfer 3 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 5.1s (xfer 1464 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 3.0s (xfer 627 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 3.2s (xfer 1428 ms)  correct=True
+item 111 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 3.6s (xfer 863 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 4.7s (xfer 1360 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 2.5s (xfer 834 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 2.1s (xfer 1049 ms)  correct=False
+item 115 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 3.5s (xfer 938 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 4.4s (xfer 1971 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 3.2s (xfer 901 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 3.8s (xfer 1205 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 2.7s (xfer 929 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 4.0s (xfer 1001 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 2.4s (xfer 694 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 3.7s (xfer 1020 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 1.7s (xfer 827 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 3.2s (xfer 1002 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 1.7s (xfer 751 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 4.0s (xfer 1067 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 1.9s (xfer 745 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 3.0s (xfer 1089 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 2.8s (xfer 832 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 4.0s (xfer 1759 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 1.8s (xfer 882 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 5.6s (xfer 2 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 5.8s (xfer 1823 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 3.0s (xfer 891 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 5.1s (xfer 1891 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 3.6s (xfer 1084 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 5.1s (xfer 1615 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 4.9s (xfer 1849 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 3.9s (xfer 1738 ms)  correct=False
+item 139 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 3.4s (xfer 1183 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 4.2s (xfer 1434 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 2.8s (xfer 1183 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 3.6s (xfer 1577 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 3.7s (xfer 1485 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 4.2s (xfer 1791 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 4.2s (xfer 1412 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 5.4s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 5.4s (xfer 1578 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 2.6s (xfer 1190 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 2.7s (xfer 1319 ms)  correct=True
+gate docs: ok (1 file(s))
+bw=4000 Mbps: doc_text doc_kv -> lqfull_bw4000.jsonl (12:03:31)
+item 0 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.5s (xfer 409 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.4s (xfer 738 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 2.9s (xfer 1158 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 5.2s (xfer 2135 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.4s (xfer 319 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 3.1s (xfer 867 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 2.8s (xfer 1738 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 6.5s (xfer 2192 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.2s (xfer 393 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 1.2s (xfer 658 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 1.9s (xfer 1157 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 4.7s (xfer 2929 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.7s (xfer 403 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 0.9s (xfer 593 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.7s (xfer 1091 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 5.3s (xfer 2230 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 0.9s (xfer 402 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 1.2s (xfer 672 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 3.4s (xfer 1476 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 3.4s (xfer 1962 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 0.7s (xfer 460 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 1.2s (xfer 672 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 2.3s (xfer 1391 ms)  correct=True
+item 23 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 4.1s (xfer 1989 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 0.8s (xfer 468 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 1.2s (xfer 773 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 3.6s (xfer 1118 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 4.1s (xfer 1930 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 2.2s (xfer 317 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 1.2s (xfer 774 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 1.4s (xfer 3 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 2.1s (xfer 1212 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 3.1s (xfer 1933 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 2.0s (xfer 430 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 1.5s (xfer 771 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 1.9s (xfer 1148 ms)  correct=True
+item 35 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 4.1s (xfer 2649 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 1.1s (xfer 671 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 2.3s (xfer 1391 ms)  correct=True
+item 38 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 3.2s (xfer 2087 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 1.7s (xfer 743 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 3.0s (xfer 1194 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 4.8s (xfer 2231 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 1.2s (xfer 592 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 3.4s (xfer 1058 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 6.3s (xfer 3450 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 1.3s (xfer 776 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 1.4s (xfer 3 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 2.1s (xfer 1198 ms)  correct=True
+item 47 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 5.0s (xfer 2105 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 1.3s (xfer 735 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 3.8s (xfer 1323 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 3.3s (xfer 1991 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 1.2s (xfer 744 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 3.5s (xfer 1511 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 3.1s (xfer 1908 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 1.2s (xfer 737 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 2.8s (xfer 1843 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 3.4s (xfer 2212 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 1.4s (xfer 898 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 3.2s (xfer 1592 ms)  correct=True
+item 59 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 5.1s (xfer 2152 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 1.3s (xfer 490 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 1.6s (xfer 1014 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 4.2s (xfer 2207 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 1.3s (xfer 681 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 2.6s (xfer 1511 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 4.0s (xfer 2413 ms)  correct=False
+item 66 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 1.2s (xfer 744 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 1.5s (xfer 3 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 2.2s (xfer 1295 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 4.1s (xfer 2245 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 0.9s (xfer 591 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 1.5s (xfer 1014 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 5.1s (xfer 2088 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 3.2s (xfer 905 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 1.5s (xfer 963 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 4.5s (xfer 1944 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 1.7s (xfer 774 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 1.7s (xfer 1150 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 3.8s (xfer 2358 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 1.0s (xfer 683 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 4.1s (xfer 1522 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 5.9s (xfer 3452 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 3.1s (xfer 896 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 4.5s (xfer 1845 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 3.5s (xfer 1893 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 2.1s (xfer 895 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 2.0s (xfer 1151 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 5.6s (xfer 2408 ms)  correct=False
+item 87 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 1.5s (xfer 904 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 4.4s (xfer 1665 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 3.6s (xfer 2183 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 0.8s (xfer 489 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 4.1s (xfer 1832 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 4.8s (xfer 2213 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 1.1s (xfer 591 ms)  correct=True
+item 94 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 3.7s (xfer 1768 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 4.9s (xfer 2564 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 3.1s (xfer 872 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 3.5s (xfer 1627 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 4.1s (xfer 1961 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 2.0s (xfer 1319 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 5.0s (xfer 2145 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 2.9s (xfer 1737 ms)  correct=True
+item 102 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 5.2s (xfer 2182 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 3.4s (xfer 1342 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 5.5s (xfer 3091 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 2.7s (xfer 1492 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 3.0s (xfer 1957 ms)  correct=False
+item 107 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 3.4s (xfer 1627 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 6.2s (xfer 2653 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 3.7s (xfer 1240 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 4.4s (xfer 2655 ms)  correct=True
+item 111 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 4.5s (xfer 1720 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 5.9s (xfer 2512 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 3.3s (xfer 1607 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 3.1s (xfer 1987 ms)  correct=False
+item 115 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 4.4s (xfer 1861 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 6.0s (xfer 3620 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 4.1s (xfer 1799 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 3.7s (xfer 2 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 4.9s (xfer 2321 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 3.6s (xfer 1794 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 4.9s (xfer 1994 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 2.2s (xfer 3 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 3.0s (xfer 1340 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 4.7s (xfer 2019 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 2.5s (xfer 1626 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 4.1s (xfer 1908 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 2.4s (xfer 1491 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 5.0s (xfer 2046 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 2.6s (xfer 1448 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 4.1s (xfer 2151 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 3.6s (xfer 1651 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 5.4s (xfer 3128 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 1.7s (xfer 2 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 2.7s (xfer 1739 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 7.1s (xfer 3129 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 3.9s (xfer 1770 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 6.6s (xfer 3450 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 4.7s (xfer 2164 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 6.5s (xfer 2952 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 6.3s (xfer 3269 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 5.2s (xfer 3010 ms)  correct=False
+item 139 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 4.5s (xfer 2293 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 5.4s (xfer 2616 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 3.9s (xfer 2293 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 4.8s (xfer 2791 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 4.9s (xfer 2685 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 5.4s (xfer 3087 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 5.4s (xfer 2597 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 5.4s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 6.9s (xfer 2993 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 3.7s (xfer 2293 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 3.9s (xfer 2453 ms)  correct=True
+gate docs: ok (1 file(s))
+bw=2000 Mbps: doc_text doc_kv -> lqfull_bw2000.jsonl (12:16:06)
+item 0 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.9s (xfer 801 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 2.2s (xfer 1469 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 4.0s (xfer 2313 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 7.3s (xfer 4266 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.7s (xfer 635 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 4.0s (xfer 1730 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 4.5s (xfer 3471 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 8.6s (xfer 4380 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.5s (xfer 784 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 1.8s (xfer 1312 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 3.1s (xfer 2310 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 3 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 7.6s (xfer 5853 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 1.1s (xfer 802 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 1.5s (xfer 1183 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 2.8s (xfer 2179 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 7.5s (xfer 4456 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 3 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 1.3s (xfer 802 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 1.9s (xfer 1341 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 4.9s (xfer 2947 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 5.3s (xfer 3919 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 1.1s (xfer 917 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 1.9s (xfer 1340 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 1.5s (xfer 3 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 3.7s (xfer 2778 ms)  correct=True
+item 23 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 6.1s (xfer 3974 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 1.3s (xfer 933 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 2.0s (xfer 1543 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 4.6s (xfer 2232 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 6.1s (xfer 3857 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 2.5s (xfer 631 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 2.0s (xfer 1545 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 3.3s (xfer 2415 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 5.1s (xfer 3862 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 2.4s (xfer 857 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 2.3s (xfer 1539 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 3.0s (xfer 2293 ms)  correct=True
+item 35 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 6.8s (xfer 5293 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 1.8s (xfer 1339 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 1.5s (xfer 3 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 3.7s (xfer 2778 ms)  correct=True
+item 38 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 5.3s (xfer 4169 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 2.4s (xfer 1485 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 4.2s (xfer 2386 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 7.0s (xfer 4458 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 1.8s (xfer 1181 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 2.8s (xfer 3 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 4.4s (xfer 2114 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 9.7s (xfer 6895 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 2.1s (xfer 1552 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 3.3s (xfer 2393 ms)  correct=True
+item 47 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 7.2s (xfer 4207 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 2.1s (xfer 1467 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 5.1s (xfer 2643 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 5.3s (xfer 3979 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 2.0s (xfer 1486 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 4.9s (xfer 3018 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 5.0s (xfer 3812 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 1.9s (xfer 1473 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 4.7s (xfer 3682 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 5.6s (xfer 4421 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 2.3s (xfer 1794 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 4.8s (xfer 3181 ms)  correct=True
+item 59 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 7.3s (xfer 4299 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 1.8s (xfer 978 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 2.6s (xfer 2025 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 6.4s (xfer 4410 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 2.0s (xfer 1359 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 4.1s (xfer 3020 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 6.4s (xfer 4815 ms)  correct=False
+item 66 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 1.9s (xfer 1486 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 3.5s (xfer 2587 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 6.3s (xfer 4486 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 1.5s (xfer 1180 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 2.5s (xfer 2026 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 7.1s (xfer 4172 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 4.1s (xfer 1808 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 2.4s (xfer 1923 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 6.4s (xfer 3885 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 2.5s (xfer 1546 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 2.9s (xfer 2297 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 6.2s (xfer 4712 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.6s (xfer 3 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 1.7s (xfer 1363 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 5.7s (xfer 3041 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 9.3s (xfer 6897 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 4.1s (xfer 1789 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 6.3s (xfer 3685 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 5.4s (xfer 3783 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 3.1s (xfer 1787 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 3.1s (xfer 2298 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 8.0s (xfer 4811 ms)  correct=False
+item 87 doc_text 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 2.4s (xfer 1806 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 6.0s (xfer 3327 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 5.7s (xfer 4361 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 1.3s (xfer 975 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 5.9s (xfer 3660 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 7.0s (xfer 4421 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 1.7s (xfer 1180 ms)  correct=True
+item 94 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 5.4s (xfer 3532 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 7.5s (xfer 5124 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 4.0s (xfer 1741 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 5.1s (xfer 3251 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 6.1s (xfer 3918 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.2s (xfer 3 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 3.3s (xfer 2634 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 7.2s (xfer 4285 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 4.6s (xfer 3471 ms)  correct=True
+item 102 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 7.4s (xfer 4359 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 4.7s (xfer 2681 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 8.6s (xfer 6177 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 4.2s (xfer 2980 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 5.0s (xfer 3910 ms)  correct=False
+item 107 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 5.0s (xfer 3250 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 8.8s (xfer 5300 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 4.9s (xfer 2477 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 7.0s (xfer 5304 ms)  correct=True
+item 111 doc_text 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 6.2s (xfer 3436 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 8.4s (xfer 5020 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 4.9s (xfer 3212 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 5.0s (xfer 3969 ms)  correct=False
+item 115 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 6.2s (xfer 3718 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 9.7s (xfer 7234 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 5.9s (xfer 3594 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 7.2s (xfer 4628 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 5.4s (xfer 3579 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 6.9s (xfer 3983 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 4.3s (xfer 2677 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 6.7s (xfer 4034 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 4.1s (xfer 3249 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 6.0s (xfer 3812 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 3.9s (xfer 2978 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 7.1s (xfer 4088 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 4.1s (xfer 2892 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 6.2s (xfer 4297 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 5.2s (xfer 3297 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 8.5s (xfer 6250 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 1.7s (xfer 3 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 4.4s (xfer 3474 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 10.2s (xfer 6252 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 5.7s (xfer 3536 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 10.1s (xfer 6894 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 6.8s (xfer 4324 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 9.4s (xfer 5900 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 4.7s (xfer 3 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 9.6s (xfer 6531 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 8.2s (xfer 6014 ms)  correct=False
+item 139 doc_text 0.0 MB  e2e 3.3s (xfer 3 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 6.7s (xfer 4582 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 8.0s (xfer 5227 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 6.2s (xfer 4581 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 3.4s (xfer 3 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 7.6s (xfer 5578 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 7.6s (xfer 5364 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 8.5s (xfer 6168 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 8.0s (xfer 5189 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 5.4s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 9.8s (xfer 5981 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 2.5s (xfer 3 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 6.0s (xfer 4581 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 6.3s (xfer 4902 ms)  correct=True
+gate docs: ok (1 file(s))
+bw=0 Mbps: doc_text doc_kv -> lqfull_bw0_prefill-loop.jsonl (12:33:05)
+item 0 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 2.0s (xfer 801 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 2.3s (xfer 1469 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 4.5s (xfer 2313 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 6.9s (xfer 2 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 9.2s (xfer 4266 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 3.6s (xfer 635 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 5.1s (xfer 1730 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 4.7s (xfer 3471 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 7.0s (xfer 2 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 10.6s (xfer 4380 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.8s (xfer 784 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 2.0s (xfer 1313 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 3.3s (xfer 2310 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 4.7s (xfer 3 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 7.8s (xfer 5853 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 1.1s (xfer 802 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 1.6s (xfer 1182 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 2.9s (xfer 2180 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 7.1s (xfer 2 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 9.6s (xfer 4456 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 1.5s (xfer 802 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 2.1s (xfer 1341 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 5.8s (xfer 2947 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 5.8s (xfer 3919 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 1.2s (xfer 917 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 2.1s (xfer 1340 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 3.9s (xfer 2778 ms)  correct=True
+item 23 doc_text 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 7.1s (xfer 3973 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 1.3s (xfer 933 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 2.1s (xfer 1543 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 4.5s (xfer 2 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 5.9s (xfer 2232 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 7.3s (xfer 3857 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 3.4s (xfer 631 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 2.1s (xfer 1545 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 3.5s (xfer 2415 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 5.3s (xfer 3862 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 3.1s (xfer 857 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 2.6s (xfer 1540 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 3.2s (xfer 2296 ms)  correct=True
+item 35 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 6.9s (xfer 5293 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 1.9s (xfer 1339 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 4.0s (xfer 2778 ms)  correct=True
+item 38 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 5.5s (xfer 4169 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 2.8s (xfer 1483 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 5.0s (xfer 2385 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 6.1s (xfer 3 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 8.6s (xfer 4458 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 2.0s (xfer 1181 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 5.6s (xfer 2116 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 7.2s (xfer 3 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 10.8s (xfer 6895 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 2.2s (xfer 1549 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 3.5s (xfer 2393 ms)  correct=True
+item 47 doc_text 0.0 MB  e2e 6.9s (xfer 3 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 9.3s (xfer 4207 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 2.3s (xfer 1467 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 6.4s (xfer 2643 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 5.7s (xfer 3978 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 2.1s (xfer 1485 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 5.8s (xfer 3019 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 5.4s (xfer 3813 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 2.0s (xfer 1471 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 4.8s (xfer 3682 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 5.8s (xfer 4421 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 2.4s (xfer 1793 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 5.5s (xfer 3181 ms)  correct=True
+item 59 doc_text 0.0 MB  e2e 7.0s (xfer 2 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 9.3s (xfer 4299 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 2.1s (xfer 978 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 2.8s (xfer 2025 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 4.9s (xfer 3 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 7.3s (xfer 4410 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 2.2s (xfer 1359 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 4.4s (xfer 3019 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 6.8s (xfer 4815 ms)  correct=False
+item 66 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 2.0s (xfer 1486 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 3.7s (xfer 2587 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 4.5s (xfer 3 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 7.1s (xfer 4486 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 1.6s (xfer 1180 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 2.6s (xfer 2026 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 6.8s (xfer 2 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 9.2s (xfer 4172 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 5.2s (xfer 1808 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 2.5s (xfer 1923 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 5.8s (xfer 2 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 7.9s (xfer 3885 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 2.9s (xfer 1546 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 3.0s (xfer 2297 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 6.5s (xfer 4712 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 1.8s (xfer 1363 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 5.4s (xfer 2 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 7.1s (xfer 3041 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 6.5s (xfer 3 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 10.0s (xfer 6897 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 5.2s (xfer 1790 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 5.8s (xfer 2 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 7.9s (xfer 3685 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 6.1s (xfer 3783 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 3.6s (xfer 1787 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 3.3s (xfer 2298 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 7.6s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 10.2s (xfer 4811 ms)  correct=False
+item 87 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 2.6s (xfer 1806 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 7.6s (xfer 3327 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 6.1s (xfer 4361 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 1.4s (xfer 975 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 7.1s (xfer 3660 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 6.1s (xfer 3 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 8.5s (xfer 4421 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 1.8s (xfer 1180 ms)  correct=True
+item 94 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 6.4s (xfer 3532 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 5.8s (xfer 2 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 8.7s (xfer 5124 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 5.1s (xfer 1741 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 6.1s (xfer 3251 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 7.3s (xfer 3919 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 3.4s (xfer 2634 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 6.7s (xfer 3 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 9.1s (xfer 4285 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 5.0s (xfer 3470 ms)  correct=True
+item 102 doc_text 0.0 MB  e2e 7.0s (xfer 3 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 9.4s (xfer 4359 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 5.7s (xfer 2681 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 6.3s (xfer 3 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 9.5s (xfer 6177 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 4.5s (xfer 2981 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 5.1s (xfer 3910 ms)  correct=False
+item 107 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 5.9s (xfer 3250 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 8.3s (xfer 3 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 11.2s (xfer 5300 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 4.6s (xfer 2 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 6.1s (xfer 2478 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 4.6s (xfer 3 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 7.4s (xfer 5304 ms)  correct=True
+item 111 doc_text 0.0 MB  e2e 5.9s (xfer 2 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 7.8s (xfer 3436 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 8.0s (xfer 3 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 10.7s (xfer 5020 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 5.6s (xfer 3211 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 5.2s (xfer 3969 ms)  correct=False
+item 115 doc_text 0.0 MB  e2e 5.6s (xfer 2 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 7.7s (xfer 3717 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 6.4s (xfer 3 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 10.1s (xfer 7234 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 7.1s (xfer 3594 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 6.2s (xfer 2 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 8.8s (xfer 4628 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 6.3s (xfer 3579 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 6.6s (xfer 3 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 8.8s (xfer 3983 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 5.0s (xfer 2677 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 6.2s (xfer 2 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 8.4s (xfer 4034 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 4.3s (xfer 3249 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 7.2s (xfer 3813 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 4.1s (xfer 2978 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 6.7s (xfer 3 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 9.0s (xfer 4088 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 4.5s (xfer 2892 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 4.8s (xfer 3 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 7.2s (xfer 4297 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 6.2s (xfer 3297 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 5.9s (xfer 3 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 9.1s (xfer 6250 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 4.5s (xfer 3474 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 9.6s (xfer 3 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 12.9s (xfer 6252 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 4.7s (xfer 3 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 6.8s (xfer 3536 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 8.0s (xfer 3 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 11.5s (xfer 6894 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 6.1s (xfer 3 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 8.4s (xfer 4324 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 8.6s (xfer 3 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 11.6s (xfer 5900 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 7.7s (xfer 3 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 11.1s (xfer 6531 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 5.7s (xfer 3 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 8.8s (xfer 6014 ms)  correct=False
+item 139 doc_text 0.0 MB  e2e 5.4s (xfer 2 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 7.8s (xfer 4582 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 6.8s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 9.6s (xfer 5227 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 4.2s (xfer 2 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 6.7s (xfer 4581 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 5.3s (xfer 3 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 8.2s (xfer 5578 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 8.6s (xfer 5364 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 6.1s (xfer 3 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 9.3s (xfer 6168 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 6.9s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 9.7s (xfer 5189 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 9.2s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 12.3s (xfer 5981 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 6.3s (xfer 4581 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 6.5s (xfer 4902 ms)  correct=True
+gate docs: ok (1 file(s))
+bw=4000 Mbps: doc_text doc_kv -> lqfull_bw4000_prefill-loop.jsonl (12:55:14)
+item 0 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.6s (xfer 420 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.5s (xfer 738 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 3.2s (xfer 1158 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 6.8s (xfer 2 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 7.1s (xfer 2135 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 3.2s (xfer 319 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 4.2s (xfer 867 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 3.0s (xfer 1737 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 6.9s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 8.4s (xfer 2192 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.5s (xfer 393 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 1.3s (xfer 658 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 2.2s (xfer 1157 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 4.6s (xfer 2 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 4.9s (xfer 2929 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.7s (xfer 403 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 1.1s (xfer 593 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.8s (xfer 1091 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 7.1s (xfer 2 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 7.3s (xfer 2230 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 1.0s (xfer 402 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 1.4s (xfer 672 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 4.4s (xfer 1475 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 3.8s (xfer 1962 ms)  correct=False
+item 20 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 20 doc_kv 226.7 MB  e2e 0.7s (xfer 460 ms)  correct=False
+item 21 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 21 doc_kv 331.9 MB  e2e 1.4s (xfer 671 ms)  correct=True
+item 22 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 22 doc_kv 688.6 MB  e2e 2.6s (xfer 1391 ms)  correct=True
+item 23 doc_text 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 23 doc_kv 985.1 MB  e2e 5.1s (xfer 1989 ms)  correct=False
+item 24 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 24 doc_kv 230.9 MB  e2e 0.9s (xfer 468 ms)  correct=False
+item 25 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 25 doc_kv 382.1 MB  e2e 1.3s (xfer 773 ms)  correct=False
+item 26 doc_text 0.0 MB  e2e 4.4s (xfer 2 ms)  correct=False
+item 26 doc_kv 553.3 MB  e2e 4.7s (xfer 1118 ms)  correct=False
+item 27 doc_text 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 27 doc_kv 956.2 MB  e2e 5.3s (xfer 1930 ms)  correct=False
+item 28 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 28 doc_kv 155.7 MB  e2e 3.1s (xfer 317 ms)  correct=False
+item 29 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 29 doc_kv 382.8 MB  e2e 1.3s (xfer 774 ms)  correct=True
+item 30 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 30 doc_kv 598.6 MB  e2e 2.3s (xfer 1209 ms)  correct=False
+item 31 doc_text 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 31 doc_kv 957.4 MB  e2e 3.3s (xfer 1933 ms)  correct=False
+item 32 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 32 doc_kv 211.9 MB  e2e 2.8s (xfer 430 ms)  correct=False
+item 33 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=True
+item 33 doc_kv 381.3 MB  e2e 1.8s (xfer 771 ms)  correct=True
+item 34 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=True
+item 34 doc_kv 568.4 MB  e2e 2.1s (xfer 1148 ms)  correct=True
+item 35 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 35 doc_kv 1312.4 MB  e2e 4.3s (xfer 2649 ms)  correct=False
+item 36 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 36 doc_kv 331.6 MB  e2e 1.3s (xfer 671 ms)  correct=True
+item 37 doc_text 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 37 doc_kv 688.6 MB  e2e 2.5s (xfer 1391 ms)  correct=True
+item 38 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=True
+item 38 doc_kv 1033.6 MB  e2e 3.4s (xfer 2087 ms)  correct=True
+item 39 doc_text 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 39 doc_kv 367.3 MB  e2e 2.1s (xfer 743 ms)  correct=False
+item 40 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 40 doc_kv 591.2 MB  e2e 3.8s (xfer 1194 ms)  correct=False
+item 41 doc_text 0.0 MB  e2e 6.1s (xfer 2 ms)  correct=False
+item 41 doc_kv 1105.1 MB  e2e 6.4s (xfer 2231 ms)  correct=False
+item 42 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 42 doc_kv 292.3 MB  e2e 1.5s (xfer 592 ms)  correct=False
+item 43 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 43 doc_kv 523.8 MB  e2e 4.6s (xfer 1058 ms)  correct=False
+item 44 doc_text 0.1 MB  e2e 7.3s (xfer 2 ms)  correct=False
+item 44 doc_kv 1709.5 MB  e2e 7.4s (xfer 3450 ms)  correct=False
+item 45 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 45 doc_kv 383.7 MB  e2e 1.4s (xfer 776 ms)  correct=True
+item 46 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=True
+item 46 doc_kv 593.1 MB  e2e 2.3s (xfer 1198 ms)  correct=True
+item 47 doc_text 0.0 MB  e2e 6.8s (xfer 2 ms)  correct=False
+item 47 doc_kv 1042.9 MB  e2e 7.1s (xfer 2105 ms)  correct=False
+item 48 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 48 doc_kv 363.2 MB  e2e 1.5s (xfer 735 ms)  correct=False
+item 49 doc_text 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 49 doc_kv 655.0 MB  e2e 5.1s (xfer 1323 ms)  correct=False
+item 50 doc_text 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 50 doc_kv 986.3 MB  e2e 3.7s (xfer 1991 ms)  correct=False
+item 51 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 51 doc_kv 367.9 MB  e2e 1.4s (xfer 744 ms)  correct=True
+item 52 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 52 doc_kv 748.2 MB  e2e 4.3s (xfer 1511 ms)  correct=False
+item 53 doc_text 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 53 doc_kv 945.1 MB  e2e 3.4s (xfer 1908 ms)  correct=False
+item 54 doc_text 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 54 doc_kv 364.2 MB  e2e 1.3s (xfer 737 ms)  correct=True
+item 55 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 55 doc_kv 912.7 MB  e2e 2.9s (xfer 1843 ms)  correct=False
+item 56 doc_text 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 56 doc_kv 1096.1 MB  e2e 3.6s (xfer 2213 ms)  correct=False
+item 57 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 57 doc_kv 444.3 MB  e2e 1.5s (xfer 898 ms)  correct=False
+item 58 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=True
+item 58 doc_kv 788.5 MB  e2e 3.8s (xfer 1592 ms)  correct=True
+item 59 doc_text 0.0 MB  e2e 7.0s (xfer 2 ms)  correct=False
+item 59 doc_kv 1065.8 MB  e2e 7.2s (xfer 2152 ms)  correct=False
+item 60 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 60 doc_kv 242.0 MB  e2e 1.6s (xfer 490 ms)  correct=False
+item 61 doc_text 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 61 doc_kv 501.9 MB  e2e 1.7s (xfer 1014 ms)  correct=False
+item 62 doc_text 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 62 doc_kv 1093.3 MB  e2e 5.1s (xfer 2207 ms)  correct=False
+item 63 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 63 doc_kv 336.5 MB  e2e 1.5s (xfer 681 ms)  correct=False
+item 64 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 64 doc_kv 748.5 MB  e2e 2.9s (xfer 1511 ms)  correct=False
+item 65 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 65 doc_kv 1193.7 MB  e2e 4.4s (xfer 2410 ms)  correct=False
+item 66 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 66 doc_kv 368.1 MB  e2e 1.2s (xfer 745 ms)  correct=False
+item 67 doc_text 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 67 doc_kv 641.2 MB  e2e 2.4s (xfer 1295 ms)  correct=False
+item 68 doc_text 0.0 MB  e2e 4.5s (xfer 2 ms)  correct=False
+item 68 doc_kv 1112.1 MB  e2e 4.8s (xfer 2245 ms)  correct=False
+item 69 doc_text 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 69 doc_kv 292.0 MB  e2e 1.0s (xfer 591 ms)  correct=False
+item 70 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 70 doc_kv 502.0 MB  e2e 1.6s (xfer 1014 ms)  correct=True
+item 71 doc_text 0.0 MB  e2e 6.7s (xfer 2 ms)  correct=False
+item 71 doc_kv 1034.4 MB  e2e 7.0s (xfer 2088 ms)  correct=False
+item 72 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 72 doc_kv 447.9 MB  e2e 4.3s (xfer 905 ms)  correct=False
+item 73 doc_text 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 73 doc_kv 476.5 MB  e2e 1.6s (xfer 963 ms)  correct=True
+item 74 doc_text 0.0 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 74 doc_kv 963.0 MB  e2e 5.9s (xfer 1944 ms)  correct=False
+item 75 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 75 doc_kv 382.8 MB  e2e 2.1s (xfer 774 ms)  correct=False
+item 76 doc_text 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 76 doc_kv 569.3 MB  e2e 1.8s (xfer 1150 ms)  correct=False
+item 77 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 77 doc_kv 1168.2 MB  e2e 4.1s (xfer 2358 ms)  correct=False
+item 78 doc_text 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 78 doc_kv 337.5 MB  e2e 1.1s (xfer 685 ms)  correct=False
+item 79 doc_text 0.0 MB  e2e 5.4s (xfer 2 ms)  correct=False
+item 79 doc_kv 753.7 MB  e2e 5.6s (xfer 1522 ms)  correct=False
+item 80 doc_text 0.1 MB  e2e 6.5s (xfer 2 ms)  correct=False
+item 80 doc_kv 1710.1 MB  e2e 6.5s (xfer 3452 ms)  correct=False
+item 81 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 81 doc_kv 443.4 MB  e2e 4.3s (xfer 896 ms)  correct=False
+item 82 doc_text 0.0 MB  e2e 5.8s (xfer 2 ms)  correct=False
+item 82 doc_kv 913.6 MB  e2e 6.0s (xfer 1845 ms)  correct=False
+item 83 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 83 doc_kv 937.7 MB  e2e 4.2s (xfer 1893 ms)  correct=False
+item 84 doc_text 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 84 doc_kv 442.8 MB  e2e 2.7s (xfer 895 ms)  correct=False
+item 85 doc_text 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 85 doc_kv 569.7 MB  e2e 2.2s (xfer 1151 ms)  correct=False
+item 86 doc_text 0.0 MB  e2e 7.7s (xfer 3 ms)  correct=False
+item 86 doc_kv 1192.6 MB  e2e 7.8s (xfer 2408 ms)  correct=False
+item 87 doc_text 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 87 doc_kv 447.4 MB  e2e 1.7s (xfer 904 ms)  correct=False
+item 88 doc_text 0.0 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 88 doc_kv 824.7 MB  e2e 6.0s (xfer 1665 ms)  correct=False
+item 89 doc_text 0.0 MB  e2e 3.6s (xfer 2 ms)  correct=False
+item 89 doc_kv 1081.2 MB  e2e 3.9s (xfer 2183 ms)  correct=False
+item 90 doc_text 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 90 doc_kv 241.2 MB  e2e 0.9s (xfer 489 ms)  correct=False
+item 91 doc_text 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 91 doc_kv 907.3 MB  e2e 5.2s (xfer 1832 ms)  correct=False
+item 92 doc_text 0.0 MB  e2e 6.1s (xfer 2 ms)  correct=False
+item 92 doc_kv 1096.1 MB  e2e 6.3s (xfer 2213 ms)  correct=False
+item 93 doc_text 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 93 doc_kv 292.0 MB  e2e 1.2s (xfer 591 ms)  correct=True
+item 94 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 94 doc_kv 875.5 MB  e2e 4.6s (xfer 1768 ms)  correct=False
+item 95 doc_text 0.0 MB  e2e 5.9s (xfer 2 ms)  correct=False
+item 95 doc_kv 1270.3 MB  e2e 6.1s (xfer 2564 ms)  correct=False
+item 96 doc_text 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 96 doc_kv 431.2 MB  e2e 4.2s (xfer 872 ms)  correct=False
+item 97 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 97 doc_kv 805.8 MB  e2e 4.4s (xfer 1627 ms)  correct=False
+item 98 doc_text 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 98 doc_kv 971.4 MB  e2e 5.3s (xfer 1961 ms)  correct=False
+item 99 doc_text 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=True
+item 99 doc_kv 652.9 MB  e2e 2.1s (xfer 1319 ms)  correct=True
+item 100 doc_text 0.0 MB  e2e 6.7s (xfer 2 ms)  correct=False
+item 100 doc_kv 1062.4 MB  e2e 6.9s (xfer 2145 ms)  correct=False
+item 101 doc_text 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=True
+item 101 doc_kv 860.3 MB  e2e 3.2s (xfer 1737 ms)  correct=True
+item 102 doc_text 0.0 MB  e2e 7.1s (xfer 2 ms)  correct=False
+item 102 doc_kv 1080.7 MB  e2e 7.3s (xfer 2182 ms)  correct=False
+item 103 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 103 doc_kv 664.5 MB  e2e 4.4s (xfer 1342 ms)  correct=False
+item 104 doc_text 0.1 MB  e2e 6.3s (xfer 2 ms)  correct=False
+item 104 doc_kv 1531.4 MB  e2e 6.5s (xfer 3091 ms)  correct=False
+item 105 doc_text 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 105 doc_kv 738.8 MB  e2e 3.1s (xfer 1492 ms)  correct=False
+item 106 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 106 doc_kv 969.3 MB  e2e 3.2s (xfer 1957 ms)  correct=False
+item 107 doc_text 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 107 doc_kv 805.7 MB  e2e 4.2s (xfer 1627 ms)  correct=False
+item 108 doc_text 0.0 MB  e2e 8.4s (xfer 2 ms)  correct=False
+item 108 doc_kv 1314.1 MB  e2e 8.5s (xfer 2653 ms)  correct=False
+item 109 doc_text 0.0 MB  e2e 4.6s (xfer 2 ms)  correct=False
+item 109 doc_kv 614.0 MB  e2e 4.8s (xfer 1240 ms)  correct=False
+item 110 doc_text 0.0 MB  e2e 4.6s (xfer 2 ms)  correct=True
+item 110 doc_kv 1315.1 MB  e2e 4.8s (xfer 2655 ms)  correct=True
+item 111 doc_text 0.0 MB  e2e 5.9s (xfer 2 ms)  correct=False
+item 111 doc_kv 851.8 MB  e2e 6.1s (xfer 1720 ms)  correct=False
+item 112 doc_text 0.0 MB  e2e 8.0s (xfer 2 ms)  correct=False
+item 112 doc_kv 1244.5 MB  e2e 8.3s (xfer 2512 ms)  correct=False
+item 113 doc_text 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=False
+item 113 doc_kv 796.0 MB  e2e 4.1s (xfer 1607 ms)  correct=False
+item 114 doc_text 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 114 doc_kv 984.0 MB  e2e 3.2s (xfer 1987 ms)  correct=False
+item 115 doc_text 0.0 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 115 doc_kv 921.5 MB  e2e 5.9s (xfer 1861 ms)  correct=False
+item 116 doc_text 0.1 MB  e2e 6.6s (xfer 2 ms)  correct=False
+item 116 doc_kv 1793.6 MB  e2e 6.5s (xfer 3620 ms)  correct=False
+item 117 doc_text 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 117 doc_kv 891.0 MB  e2e 5.3s (xfer 1799 ms)  correct=False
+item 118 doc_text 0.0 MB  e2e 6.2s (xfer 2 ms)  correct=False
+item 118 doc_kv 1147.3 MB  e2e 6.4s (xfer 2316 ms)  correct=False
+item 119 doc_text 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 119 doc_kv 887.2 MB  e2e 4.5s (xfer 1791 ms)  correct=False
+item 120 doc_text 0.0 MB  e2e 6.5s (xfer 2 ms)  correct=False
+item 120 doc_kv 987.5 MB  e2e 6.8s (xfer 1994 ms)  correct=False
+item 121 doc_text 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 121 doc_kv 663.6 MB  e2e 3.6s (xfer 1340 ms)  correct=False
+item 122 doc_text 0.0 MB  e2e 6.0s (xfer 2 ms)  correct=False
+item 122 doc_kv 1000.0 MB  e2e 6.3s (xfer 2019 ms)  correct=False
+item 123 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 123 doc_kv 805.3 MB  e2e 2.6s (xfer 1626 ms)  correct=False
+item 124 doc_text 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 124 doc_kv 945.1 MB  e2e 5.3s (xfer 1908 ms)  correct=False
+item 125 doc_text 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 125 doc_kv 738.2 MB  e2e 2.6s (xfer 1491 ms)  correct=False
+item 126 doc_text 0.0 MB  e2e 6.6s (xfer 2 ms)  correct=False
+item 126 doc_kv 1013.5 MB  e2e 6.9s (xfer 2046 ms)  correct=False
+item 127 doc_text 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 127 doc_kv 716.9 MB  e2e 3.1s (xfer 1448 ms)  correct=False
+item 128 doc_text 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 128 doc_kv 1065.3 MB  e2e 5.0s (xfer 2151 ms)  correct=False
+item 129 doc_text 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 129 doc_kv 817.4 MB  e2e 4.6s (xfer 1651 ms)  correct=False
+item 130 doc_text 0.1 MB  e2e 5.9s (xfer 2 ms)  correct=False
+item 130 doc_kv 1549.5 MB  e2e 6.0s (xfer 3128 ms)  correct=False
+item 131 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 131 doc_kv 861.1 MB  e2e 2.8s (xfer 1739 ms)  correct=False
+item 132 doc_text 0.1 MB  e2e 9.6s (xfer 3 ms)  correct=False
+item 132 doc_kv 1550.0 MB  e2e 9.7s (xfer 3129 ms)  correct=False
+item 133 doc_text 0.0 MB  e2e 4.7s (xfer 2 ms)  correct=False
+item 133 doc_kv 876.4 MB  e2e 5.0s (xfer 1770 ms)  correct=False
+item 134 doc_text 0.1 MB  e2e 8.0s (xfer 2 ms)  correct=False
+item 134 doc_kv 1709.4 MB  e2e 8.1s (xfer 3450 ms)  correct=False
+item 135 doc_text 0.0 MB  e2e 6.0s (xfer 2 ms)  correct=False
+item 135 doc_kv 1071.9 MB  e2e 6.3s (xfer 2164 ms)  correct=False
+item 136 doc_text 0.1 MB  e2e 8.4s (xfer 2 ms)  correct=False
+item 136 doc_kv 1462.7 MB  e2e 8.6s (xfer 2953 ms)  correct=False
+item 137 doc_text 0.1 MB  e2e 7.6s (xfer 2 ms)  correct=False
+item 137 doc_kv 1619.4 MB  e2e 7.8s (xfer 3269 ms)  correct=False
+item 138 doc_text 0.1 MB  e2e 5.6s (xfer 2 ms)  correct=False
+item 138 doc_kv 1491.2 MB  e2e 5.8s (xfer 3010 ms)  correct=False
+item 139 doc_text 0.0 MB  e2e 5.3s (xfer 2 ms)  correct=False
+item 139 doc_kv 1135.9 MB  e2e 5.5s (xfer 2293 ms)  correct=False
+item 140 doc_text 0.0 MB  e2e 6.7s (xfer 3 ms)  correct=False
+item 140 doc_kv 1296.0 MB  e2e 6.9s (xfer 2616 ms)  correct=False
+item 141 doc_text 0.0 MB  e2e 4.2s (xfer 2 ms)  correct=False
+item 141 doc_kv 1135.8 MB  e2e 4.4s (xfer 2293 ms)  correct=False
+item 142 doc_text 0.0 MB  e2e 5.3s (xfer 2 ms)  correct=False
+item 142 doc_kv 1382.9 MB  e2e 5.5s (xfer 2791 ms)  correct=False
+item 143 doc_text 0.0 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 143 doc_kv 1329.9 MB  e2e 5.9s (xfer 2684 ms)  correct=False
+item 144 doc_text 0.1 MB  e2e 6.1s (xfer 2 ms)  correct=False
+item 144 doc_kv 1529.2 MB  e2e 6.2s (xfer 3087 ms)  correct=False
+item 145 doc_text 0.0 MB  e2e 6.9s (xfer 3 ms)  correct=False
+item 145 doc_kv 1286.5 MB  e2e 7.1s (xfer 2597 ms)  correct=False
+item 146 doc_text 0.1 MB  e2e 9.1s (xfer 3 ms)  correct=False
+item 146 doc_kv 1482.9 MB  e2e 9.2s (xfer 2993 ms)  correct=False
+item 147 doc_text 0.0 MB  e2e 3.7s (xfer 2 ms)  correct=True
+item 147 doc_kv 1135.8 MB  e2e 4.0s (xfer 2293 ms)  correct=True
+item 148 doc_text 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=True
+item 148 doc_kv 1215.3 MB  e2e 4.0s (xfer 2453 ms)  correct=True
+gate docs: ok (1 file(s))
+done (13:13:15); next: scripts/aws.sh pull
+== docs: done 2026-12-01T13:13:16Z
+== drift: start 2026-12-01T13:13:16Z
+   TAG=lqdrift N=20 STEPS=links scripts/longqa_full.sh "4000" && gate a drift results/lqdrift_bw4000.jsonl results/lqfull_bw4000.jsonl
+plan: 20 documents, steps: links (links: 4000 Mbps; load at 4000), stripes 8, ~5 min (13:13:16)
+bw=4000 Mbps: doc_text doc_kv -> lqdrift_bw4000.jsonl (13:13:42)
+item 0 doc_text 0.0 MB  e2e 1.9s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.6s (xfer 553 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.6s (xfer 949 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 2.8s (xfer 1158 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 5.3s (xfer 2135 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.3s (xfer 319 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 3.1s (xfer 867 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 2.8s (xfer 1737 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 6.4s (xfer 2192 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.2s (xfer 393 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 1.2s (xfer 658 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 1.9s (xfer 1157 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 4.7s (xfer 2929 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.7s (xfer 403 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 1.0s (xfer 593 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.7s (xfer 1091 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 5.3s (xfer 2230 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 0.9s (xfer 402 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 1.2s (xfer 674 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 3.4s (xfer 1475 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 3.4s (xfer 1962 ms)  correct=False
+gate docs: ok (1 file(s))
+done (13:15:12); next: scripts/aws.sh pull
+drift: 38 messages, median e2e again / first 0.994, identical answers 100%
+gate drift: ok (2 file(s))
+== drift: done 2026-12-01T13:15:13Z
+== docs_controller: start 2026-12-01T13:15:13Z
+   wait_profile profiles/qwen3-1.7b_t4_longqa_final.json && PROFILE=profiles/qwen3-1.7b_t4_longqa_final.json scripts/longqa_controller.sh 149 "0 4000"
+   profiles/qwen3-1.7b_t4_longqa_final.json is here
+plan: ~74 documents x 2 links x 2 receiver loads, ~31 min (13:15:13)
+load=none bw=0 Mbps (13:15:39)
+probe 148 ms: {'mode': 'online', 'latency_s': 0.0024565349995100405, 'goodput_mbps': 5816.4191423428565, 'n_obs': 2, 'n_jumps': 0}
+item 0 doc_kv (cost, n_ctx pred 1670) 198.0 MB  e2e 2.2s (xfer 235 ms)  correct=False
+item 4 doc_kv (cost, n_ctx pred 1301) 156.9 MB  e2e 2.2s (xfer 136 ms)  correct=False
+item 5 doc_kv (cost, n_ctx pred 3681) 428.7 MB  e2e 3.0s (xfer 465 ms)  correct=False
+item 6 doc_kv (cost, n_ctx pred 7449) 860.5 MB  e2e 2.6s (xfer 956 ms)  correct=False
+item 7 doc_kv (cost, n_ctx pred 9397) 1085.9 MB  e2e 6.0s (xfer 1630 ms)  correct=False
+item 12 doc_kv (cost, n_ctx pred 1670) 198.4 MB  e2e 0.4s (xfer 174 ms)  correct=True
+item 13 doc_kv (cost, n_ctx pred 2493) 292.7 MB  e2e 0.6s (xfer 250 ms)  correct=False
+item 14 doc_kv (cost, n_ctx pred 4652) 540.2 MB  e2e 1.3s (xfer 505 ms)  correct=True
+item 15 doc_kv (cost, n_ctx pred 9577) 1104.8 MB  e2e 4.3s (xfer 1216 ms)  correct=False
+item 20 doc_kv (cost, n_ctx pred 1922) 226.7 MB  e2e 0.4s (xfer 197 ms)  correct=False
+item 21 doc_kv (cost, n_ctx pred 2836) 331.9 MB  e2e 0.9s (xfer 314 ms)  correct=True
+item 22 doc_kv (cost, n_ctx pred 5946) 688.6 MB  e2e 1.6s (xfer 680 ms)  correct=True
+item 23 doc_kv (cost, n_ctx pred 8524) 985.1 MB  e2e 3.0s (xfer 984 ms)  correct=False
+item 28 doc_kv (cost, n_ctx pred 1301) 155.7 MB  e2e 2.0s (xfer 134 ms)  correct=False
+item 29 doc_kv (cost, n_ctx pred 3282) 382.8 MB  e2e 0.8s (xfer 342 ms)  correct=True
+item 30 doc_kv (cost, n_ctx pred 5154) 598.6 MB  e2e 1.4s (xfer 553 ms)  correct=False
+item 31 doc_kv (cost, n_ctx pred 8289) 957.4 MB  e2e 2.1s (xfer 931 ms)  correct=False
+item 36 doc_kv (cost, n_ctx pred 2837) 331.6 MB  e2e 0.7s (xfer 276 ms)  correct=True
+item 37 doc_kv (cost, n_ctx pred 5946) 688.6 MB  e2e 1.6s (xfer 645 ms)  correct=True
+item 38 doc_kv (cost, n_ctx pred 8954) 1033.6 MB  e2e 2.1s (xfer 978 ms)  correct=True
+item 42 doc_kv (cost, n_ctx pred 2493) 292.3 MB  e2e 0.9s (xfer 245 ms)  correct=False
+item 43 doc_text (cost, n_ctx pred 4513) 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 44 doc_kv (cost, n_ctx pred 14851) 1709.5 MB  e2e 4.4s (xfer 1578 ms)  correct=False
+item 48 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 49 doc_text (cost, n_ctx pred 5657) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 50 doc_kv (cost, n_ctx pred 8548) 986.3 MB  e2e 2.3s (xfer 914 ms)  correct=False
+item 54 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 55 doc_text (cost, n_ctx pred 7901) 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 56 doc_kv (cost, n_ctx pred 9488) 1096.1 MB  e2e 2.2s (xfer 990 ms)  correct=False
+item 60 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 61 doc_text (cost, n_ctx pred 4322) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 62 doc_kv (cost, n_ctx pred 9475) 1093.3 MB  e2e 3.0s (xfer 1026 ms)  correct=False
+item 66 doc_text (cost, n_ctx pred 3150) 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 67 doc_text (cost, n_ctx pred 5532) 0.0 MB  e2e 1.4s (xfer 3 ms)  correct=False
+item 68 doc_kv (cost, n_ctx pred 9634) 1112.1 MB  e2e 2.8s (xfer 1024 ms)  correct=False
+item 72 doc_text (cost, n_ctx pred 3850) 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 73 doc_text (cost, n_ctx pred 4089) 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=True
+item 74 doc_text (cost, n_ctx pred 8343) 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 78 doc_text (cost, n_ctx pred 2878) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 79 doc_kv (cost, n_ctx pred 6509) 753.7 MB  e2e 3.3s (xfer 676 ms)  correct=False
+item 80 doc_kv (cost, n_ctx pred 14851) 1710.1 MB  e2e 4.1s (xfer 1614 ms)  correct=False
+item 84 doc_text (cost, n_ctx pred 3806) 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 85 doc_text (cost, n_ctx pred 4906) 0.0 MB  e2e 1.3s (xfer 3 ms)  correct=False
+item 86 doc_kv (cost, n_ctx pred 10345) 1192.6 MB  e2e 4.4s (xfer 1133 ms)  correct=False
+item 90 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 91 doc_text (cost, n_ctx pred 7856) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 92 doc_kv (cost, n_ctx pred 9488) 1096.1 MB  e2e 3.6s (xfer 1021 ms)  correct=False
+item 96 doc_text (cost, n_ctx pred 3706) 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 97 doc_text (cost, n_ctx pred 6965) 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 98 doc_text (cost, n_ctx pred 8407) 0.0 MB  e2e 3.2s (xfer 3 ms)  correct=False
+item 101 doc_text (cost, n_ctx pred 7446) 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=True
+item 102 doc_kv (cost, n_ctx pred 9366) 1080.7 MB  e2e 3.9s (xfer 947 ms)  correct=False
+item 105 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 106 doc_text (cost, n_ctx pred 8396) 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 109 doc_text (cost, n_ctx pred 5299) 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 110 doc_kv (cost, n_ctx pred 11399) 1315.1 MB  e2e 3.0s (xfer 1223 ms)  correct=True
+item 113 doc_text (cost, n_ctx pred 6882) 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 114 doc_text (cost, n_ctx pred 8520) 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 117 doc_text (cost, n_ctx pred 7712) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 118 doc_kv (cost, n_ctx pred 9951) 1147.3 MB  e2e 3.6s (xfer 988 ms)  correct=False
+item 121 doc_text (cost, n_ctx pred 5731) 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 122 doc_kv (cost, n_ctx pred 8661) 1000.0 MB  e2e 3.5s (xfer 865 ms)  correct=False
+item 125 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 126 doc_kv (cost, n_ctx pred 8777) 1013.5 MB  e2e 3.8s (xfer 886 ms)  correct=False
+item 129 doc_text (cost, n_ctx pred 7074) 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 130 doc_kv (cost, n_ctx pred 13454) 1549.5 MB  e2e 3.7s (xfer 1477 ms)  correct=False
+item 133 doc_text (cost, n_ctx pred 7577) 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 134 doc_kv (cost, n_ctx pred 14851) 1709.4 MB  e2e 4.9s (xfer 1740 ms)  correct=False
+item 136 doc_kv (cost, n_ctx pred 12695) 1462.7 MB  e2e 4.9s (xfer 1352 ms)  correct=False
+item 138 doc_text (cost, n_ctx pred 12951) 0.1 MB  e2e 3.7s (xfer 3 ms)  correct=False
+item 140 doc_text (cost, n_ctx pred 11240) 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 142 doc_kv (cost, n_ctx pred 12004) 1382.9 MB  e2e 3.2s (xfer 1205 ms)  correct=False
+item 144 doc_kv (cost, n_ctx pred 13273) 1529.2 MB  e2e 3.8s (xfer 1402 ms)  correct=False
+item 146 doc_kv (cost, n_ctx pred 12872) 1482.9 MB  e2e 5.2s (xfer 1344 ms)  correct=False
+item 148 doc_text (cost, n_ctx pred 10543) 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=True
+gate docs: ok (1 file(s))
+load=none bw=4000 Mbps (13:18:56)
+probe 185 ms: {'mode': 'online', 'latency_s': 0.0024573459995735902, 'goodput_mbps': 3970.379908327923, 'n_obs': 2, 'n_jumps': 0}
+item 0 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=False
+item 4 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 5 doc_text (cost, n_ctx pred 3681) 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 6 doc_text (cost, n_ctx pred 7449) 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 7 doc_text (cost, n_ctx pred 9397) 0.0 MB  e2e 4.2s (xfer 2 ms)  correct=False
+item 12 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 13 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 14 doc_text (cost, n_ctx pred 4652) 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 15 doc_text (cost, n_ctx pred 9577) 0.0 MB  e2e 4.2s (xfer 3 ms)  correct=False
+item 20 doc_text (cost, n_ctx pred 1922) 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=False
+item 21 doc_text (cost, n_ctx pred 2836) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 22 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=True
+item 23 doc_text (cost, n_ctx pred 8524) 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 28 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 29 doc_text (cost, n_ctx pred 3282) 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 30 doc_text (cost, n_ctx pred 5154) 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 31 doc_text (cost, n_ctx pred 8289) 0.0 MB  e2e 2.1s (xfer 3 ms)  correct=False
+item 36 doc_text (cost, n_ctx pred 2837) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=True
+item 37 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=True
+item 38 doc_text (cost, n_ctx pred 8954) 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=True
+item 42 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 43 doc_text (cost, n_ctx pred 4513) 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 44 doc_text (cost, n_ctx pred 14851) 0.1 MB  e2e 4.6s (xfer 3 ms)  correct=False
+item 48 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 49 doc_text (cost, n_ctx pred 5657) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 50 doc_text (cost, n_ctx pred 8548) 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 54 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=True
+item 55 doc_text (cost, n_ctx pred 7901) 0.0 MB  e2e 1.8s (xfer 2 ms)  correct=False
+item 56 doc_text (cost, n_ctx pred 9488) 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=False
+item 60 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 61 doc_text (cost, n_ctx pred 4322) 0.0 MB  e2e 1.0s (xfer 3 ms)  correct=False
+item 62 doc_text (cost, n_ctx pred 9475) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 66 doc_text (cost, n_ctx pred 3150) 0.0 MB  e2e 0.7s (xfer 2 ms)  correct=False
+item 67 doc_text (cost, n_ctx pred 5532) 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 68 doc_text (cost, n_ctx pred 9634) 0.0 MB  e2e 3.0s (xfer 3 ms)  correct=False
+item 72 doc_text (cost, n_ctx pred 3850) 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 73 doc_text (cost, n_ctx pred 4089) 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=True
+item 74 doc_text (cost, n_ctx pred 8343) 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 78 doc_text (cost, n_ctx pred 2878) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 79 doc_text (cost, n_ctx pred 6509) 0.0 MB  e2e 3.3s (xfer 2 ms)  correct=False
+item 80 doc_text (cost, n_ctx pred 14851) 0.1 MB  e2e 4.3s (xfer 3 ms)  correct=False
+item 84 doc_text (cost, n_ctx pred 3806) 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=False
+item 85 doc_text (cost, n_ctx pred 4906) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 86 doc_text (cost, n_ctx pred 10345) 0.0 MB  e2e 4.4s (xfer 3 ms)  correct=False
+item 90 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 0.5s (xfer 2 ms)  correct=False
+item 91 doc_text (cost, n_ctx pred 7856) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 92 doc_text (cost, n_ctx pred 9488) 0.0 MB  e2e 3.7s (xfer 2 ms)  correct=False
+item 96 doc_text (cost, n_ctx pred 3706) 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 97 doc_text (cost, n_ctx pred 6965) 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 98 doc_text (cost, n_ctx pred 8407) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 101 doc_text (cost, n_ctx pred 7446) 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=True
+item 102 doc_text (cost, n_ctx pred 9366) 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 105 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 106 doc_text (cost, n_ctx pred 8396) 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 109 doc_text (cost, n_ctx pred 5299) 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 110 doc_text (cost, n_ctx pred 11399) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=True
+item 113 doc_text (cost, n_ctx pred 6882) 0.0 MB  e2e 2.4s (xfer 3 ms)  correct=False
+item 114 doc_text (cost, n_ctx pred 8520) 0.0 MB  e2e 2.0s (xfer 3 ms)  correct=False
+item 117 doc_text (cost, n_ctx pred 7712) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=False
+item 118 doc_text (cost, n_ctx pred 9951) 0.0 MB  e2e 3.8s (xfer 3 ms)  correct=False
+item 121 doc_text (cost, n_ctx pred 5731) 0.0 MB  e2e 2.2s (xfer 3 ms)  correct=False
+item 122 doc_text (cost, n_ctx pred 8661) 0.0 MB  e2e 3.6s (xfer 3 ms)  correct=False
+item 125 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 126 doc_text (cost, n_ctx pred 8777) 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 129 doc_text (cost, n_ctx pred 7074) 0.0 MB  e2e 2.7s (xfer 2 ms)  correct=False
+item 130 doc_text (cost, n_ctx pred 13454) 0.1 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 133 doc_text (cost, n_ctx pred 7577) 0.0 MB  e2e 2.9s (xfer 3 ms)  correct=False
+item 134 doc_text (cost, n_ctx pred 14851) 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 136 doc_text (cost, n_ctx pred 12695) 0.1 MB  e2e 5.0s (xfer 3 ms)  correct=False
+item 138 doc_text (cost, n_ctx pred 12951) 0.1 MB  e2e 3.9s (xfer 2 ms)  correct=False
+item 140 doc_text (cost, n_ctx pred 11240) 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 142 doc_text (cost, n_ctx pred 12004) 0.0 MB  e2e 3.5s (xfer 3 ms)  correct=False
+item 144 doc_text (cost, n_ctx pred 13273) 0.1 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 146 doc_text (cost, n_ctx pred 12872) 0.1 MB  e2e 5.4s (xfer 2 ms)  correct=False
+item 148 doc_text (cost, n_ctx pred 10543) 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=True
+gate docs: ok (1 file(s))
+load=prefill-loop bw=0 Mbps (13:22:32)
+probe 185 ms: {'mode': 'online', 'latency_s': 0.002408734999335138, 'goodput_mbps': 3966.935086618115, 'n_obs': 2, 'n_jumps': 0}
+item 0 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 4 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 5 doc_text (cost, n_ctx pred 3681) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 6 doc_text (cost, n_ctx pred 7449) 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 7 doc_text (cost, n_ctx pred 9397) 0.0 MB  e2e 7.0s (xfer 2 ms)  correct=False
+item 12 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=True
+item 13 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 14 doc_text (cost, n_ctx pred 4652) 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=True
+item 15 doc_text (cost, n_ctx pred 9577) 0.0 MB  e2e 7.2s (xfer 2 ms)  correct=False
+item 20 doc_text (cost, n_ctx pred 1922) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 21 doc_text (cost, n_ctx pred 2836) 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 22 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 2.3s (xfer 2 ms)  correct=True
+item 23 doc_kv (cost, n_ctx pred 8524) 985.1 MB  e2e 5.9s (xfer 1989 ms)  correct=False
+item 28 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 29 doc_text (cost, n_ctx pred 3282) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 30 doc_text (cost, n_ctx pred 5154) 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 31 doc_text (cost, n_ctx pred 8289) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 36 doc_text (cost, n_ctx pred 2837) 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 37 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=True
+item 38 doc_text (cost, n_ctx pred 8954) 0.0 MB  e2e 3.1s (xfer 3 ms)  correct=True
+item 42 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 43 doc_text (cost, n_ctx pred 4513) 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 44 doc_kv (cost, n_ctx pred 14851) 1709.5 MB  e2e 8.5s (xfer 3451 ms)  correct=False
+item 48 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 49 doc_text (cost, n_ctx pred 5657) 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 50 doc_text (cost, n_ctx pred 8548) 0.0 MB  e2e 3.5s (xfer 2 ms)  correct=False
+item 54 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 55 doc_text (cost, n_ctx pred 7901) 0.0 MB  e2e 2.7s (xfer 3 ms)  correct=False
+item 56 doc_text (cost, n_ctx pred 9488) 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 60 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 61 doc_text (cost, n_ctx pred 4322) 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 62 doc_text (cost, n_ctx pred 9475) 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 66 doc_text (cost, n_ctx pred 3150) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 67 doc_text (cost, n_ctx pred 5532) 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 68 doc_kv (cost, n_ctx pred 9634) 1112.1 MB  e2e 4.8s (xfer 2245 ms)  correct=False
+item 72 doc_text (cost, n_ctx pred 3850) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 73 doc_text (cost, n_ctx pred 4089) 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=True
+item 74 doc_text (cost, n_ctx pred 8343) 0.0 MB  e2e 5.8s (xfer 2 ms)  correct=False
+item 78 doc_text (cost, n_ctx pred 2878) 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 79 doc_text (cost, n_ctx pred 6509) 0.0 MB  e2e 5.3s (xfer 2 ms)  correct=False
+item 80 doc_kv (cost, n_ctx pred 14851) 1710.1 MB  e2e 6.5s (xfer 3451 ms)  correct=False
+item 84 doc_text (cost, n_ctx pred 3806) 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 85 doc_text (cost, n_ctx pred 4906) 0.0 MB  e2e 1.9s (xfer 2 ms)  correct=False
+item 86 doc_kv (cost, n_ctx pred 10345) 1192.6 MB  e2e 7.8s (xfer 2408 ms)  correct=False
+item 90 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 91 doc_text (cost, n_ctx pred 7856) 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 92 doc_kv (cost, n_ctx pred 9488) 1096.1 MB  e2e 6.3s (xfer 2213 ms)  correct=False
+item 96 doc_text (cost, n_ctx pred 3706) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 97 doc_text (cost, n_ctx pred 6965) 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 98 doc_text (cost, n_ctx pred 8407) 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 101 doc_text (cost, n_ctx pred 7446) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=True
+item 102 doc_text (cost, n_ctx pred 9366) 0.0 MB  e2e 7.1s (xfer 2 ms)  correct=False
+item 105 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 106 doc_text (cost, n_ctx pred 8396) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 109 doc_text (cost, n_ctx pred 5299) 0.0 MB  e2e 4.5s (xfer 2 ms)  correct=False
+item 110 doc_kv (cost, n_ctx pred 11399) 1315.1 MB  e2e 4.9s (xfer 2655 ms)  correct=True
+item 113 doc_text (cost, n_ctx pred 6882) 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=False
+item 114 doc_text (cost, n_ctx pred 8520) 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 117 doc_text (cost, n_ctx pred 7712) 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 118 doc_kv (cost, n_ctx pred 9951) 1147.3 MB  e2e 6.5s (xfer 2316 ms)  correct=False
+item 121 doc_text (cost, n_ctx pred 5731) 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 122 doc_text (cost, n_ctx pred 8661) 0.0 MB  e2e 6.1s (xfer 2 ms)  correct=False
+item 125 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 126 doc_text (cost, n_ctx pred 8777) 0.0 MB  e2e 6.7s (xfer 2 ms)  correct=False
+item 129 doc_text (cost, n_ctx pred 7074) 0.0 MB  e2e 4.4s (xfer 2 ms)  correct=False
+item 130 doc_kv (cost, n_ctx pred 13454) 1549.5 MB  e2e 6.0s (xfer 3128 ms)  correct=False
+item 133 doc_text (cost, n_ctx pred 7577) 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 134 doc_kv (cost, n_ctx pred 14851) 1709.4 MB  e2e 8.0s (xfer 3450 ms)  correct=False
+item 136 doc_text (cost, n_ctx pred 12695) 0.1 MB  e2e 8.4s (xfer 3 ms)  correct=False
+item 138 doc_text (cost, n_ctx pred 12951) 0.1 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 140 doc_text (cost, n_ctx pred 11240) 0.0 MB  e2e 6.8s (xfer 2 ms)  correct=False
+item 142 doc_text (cost, n_ctx pred 12004) 0.0 MB  e2e 5.4s (xfer 2 ms)  correct=False
+item 144 doc_kv (cost, n_ctx pred 13273) 1529.2 MB  e2e 6.2s (xfer 3087 ms)  correct=False
+item 146 doc_text (cost, n_ctx pred 12872) 0.1 MB  e2e 9.1s (xfer 2 ms)  correct=False
+item 148 doc_text (cost, n_ctx pred 10543) 0.0 MB  e2e 3.9s (xfer 2 ms)  correct=True
+gate docs: ok (1 file(s))
+load=prefill-loop bw=4000 Mbps (13:27:36)
+probe 184 ms: {'mode': 'online', 'latency_s': 0.0023709420001978287, 'goodput_mbps': 3963.9086242249605, 'n_obs': 2, 'n_jumps': 0}
+item 0 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 4 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 5 doc_text (cost, n_ctx pred 3681) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 6 doc_text (cost, n_ctx pred 7449) 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 7 doc_text (cost, n_ctx pred 9397) 0.0 MB  e2e 7.1s (xfer 2 ms)  correct=False
+item 12 doc_text (cost, n_ctx pred 1670) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=True
+item 13 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 14 doc_text (cost, n_ctx pred 4652) 0.0 MB  e2e 1.6s (xfer 2 ms)  correct=True
+item 15 doc_text (cost, n_ctx pred 9577) 0.0 MB  e2e 7.2s (xfer 3 ms)  correct=False
+item 20 doc_text (cost, n_ctx pred 1922) 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 21 doc_text (cost, n_ctx pred 2836) 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=True
+item 22 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=True
+item 23 doc_text (cost, n_ctx pred 8524) 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 28 doc_text (cost, n_ctx pred 1301) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 29 doc_text (cost, n_ctx pred 3282) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 30 doc_text (cost, n_ctx pred 5154) 0.0 MB  e2e 2.0s (xfer 2 ms)  correct=False
+item 31 doc_text (cost, n_ctx pred 8289) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=False
+item 36 doc_text (cost, n_ctx pred 2837) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=True
+item 37 doc_text (cost, n_ctx pred 5946) 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=True
+item 38 doc_text (cost, n_ctx pred 8954) 0.0 MB  e2e 3.1s (xfer 2 ms)  correct=True
+item 42 doc_text (cost, n_ctx pred 2493) 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 43 doc_text (cost, n_ctx pred 4513) 0.0 MB  e2e 4.3s (xfer 2 ms)  correct=False
+item 44 doc_kv (cost, n_ctx pred 14851) 1709.5 MB  e2e 8.6s (xfer 3450 ms)  correct=False
+item 48 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=False
+item 49 doc_text (cost, n_ctx pred 5657) 0.0 MB  e2e 4.9s (xfer 2 ms)  correct=False
+item 50 doc_text (cost, n_ctx pred 8548) 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 54 doc_text (cost, n_ctx pred 3112) 0.0 MB  e2e 1.1s (xfer 2 ms)  correct=True
+item 55 doc_text (cost, n_ctx pred 7901) 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 56 doc_text (cost, n_ctx pred 9488) 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 60 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 1.5s (xfer 2 ms)  correct=False
+item 61 doc_text (cost, n_ctx pred 4322) 0.0 MB  e2e 1.4s (xfer 2 ms)  correct=False
+item 62 doc_text (cost, n_ctx pred 9475) 0.0 MB  e2e 4.8s (xfer 2 ms)  correct=False
+item 66 doc_text (cost, n_ctx pred 3150) 0.0 MB  e2e 1.0s (xfer 2 ms)  correct=False
+item 67 doc_text (cost, n_ctx pred 5532) 0.0 MB  e2e 2.2s (xfer 2 ms)  correct=False
+item 68 doc_kv (cost, n_ctx pred 9634) 1112.1 MB  e2e 4.9s (xfer 2245 ms)  correct=False
+item 72 doc_text (cost, n_ctx pred 3850) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 73 doc_text (cost, n_ctx pred 4089) 0.0 MB  e2e 1.3s (xfer 2 ms)  correct=True
+item 74 doc_text (cost, n_ctx pred 8343) 0.0 MB  e2e 5.7s (xfer 2 ms)  correct=False
+item 78 doc_text (cost, n_ctx pred 2878) 0.0 MB  e2e 0.9s (xfer 2 ms)  correct=False
+item 79 doc_text (cost, n_ctx pred 6509) 0.0 MB  e2e 5.3s (xfer 2 ms)  correct=False
+item 80 doc_kv (cost, n_ctx pred 14851) 1710.1 MB  e2e 6.6s (xfer 3452 ms)  correct=False
+item 84 doc_text (cost, n_ctx pred 3806) 0.0 MB  e2e 2.5s (xfer 2 ms)  correct=False
+item 85 doc_text (cost, n_ctx pred 4906) 0.0 MB  e2e 1.9s (xfer 3 ms)  correct=False
+item 86 doc_text (cost, n_ctx pred 10345) 0.0 MB  e2e 7.7s (xfer 2 ms)  correct=False
+item 90 doc_text (cost, n_ctx pred 2048) 0.0 MB  e2e 0.8s (xfer 2 ms)  correct=False
+item 91 doc_text (cost, n_ctx pred 7856) 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 92 doc_kv (cost, n_ctx pred 9488) 1096.1 MB  e2e 6.3s (xfer 2213 ms)  correct=False
+item 96 doc_text (cost, n_ctx pred 3706) 0.0 MB  e2e 4.0s (xfer 2 ms)  correct=False
+item 97 doc_text (cost, n_ctx pred 6965) 0.0 MB  e2e 4.1s (xfer 2 ms)  correct=False
+item 98 doc_text (cost, n_ctx pred 8407) 0.0 MB  e2e 5.1s (xfer 2 ms)  correct=False
+item 101 doc_text (cost, n_ctx pred 7446) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=True
+item 102 doc_text (cost, n_ctx pred 9366) 0.0 MB  e2e 7.0s (xfer 2 ms)  correct=False
+item 105 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 2.8s (xfer 2 ms)  correct=False
+item 106 doc_text (cost, n_ctx pred 8396) 0.0 MB  e2e 3.0s (xfer 2 ms)  correct=False
+item 109 doc_text (cost, n_ctx pred 5299) 0.0 MB  e2e 4.5s (xfer 2 ms)  correct=False
+item 110 doc_kv (cost, n_ctx pred 11399) 1315.1 MB  e2e 4.9s (xfer 2655 ms)  correct=True
+item 113 doc_text (cost, n_ctx pred 6882) 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=False
+item 114 doc_text (cost, n_ctx pred 8520) 0.0 MB  e2e 2.9s (xfer 2 ms)  correct=False
+item 117 doc_text (cost, n_ctx pred 7712) 0.0 MB  e2e 5.0s (xfer 2 ms)  correct=False
+item 118 doc_kv (cost, n_ctx pred 9951) 1147.3 MB  e2e 6.5s (xfer 2316 ms)  correct=False
+item 121 doc_text (cost, n_ctx pred 5731) 0.0 MB  e2e 3.4s (xfer 2 ms)  correct=False
+item 122 doc_text (cost, n_ctx pred 8661) 0.0 MB  e2e 6.1s (xfer 2 ms)  correct=False
+item 125 doc_text (cost, n_ctx pred 6380) 0.0 MB  e2e 2.4s (xfer 2 ms)  correct=False
+item 126 doc_text (cost, n_ctx pred 8777) 0.0 MB  e2e 6.7s (xfer 2 ms)  correct=False
+item 129 doc_text (cost, n_ctx pred 7074) 0.0 MB  e2e 4.4s (xfer 2 ms)  correct=False
+item 130 doc_kv (cost, n_ctx pred 13454) 1549.5 MB  e2e 6.0s (xfer 3128 ms)  correct=False
+item 133 doc_text (cost, n_ctx pred 7577) 0.0 MB  e2e 4.7s (xfer 2 ms)  correct=False
+item 134 doc_kv (cost, n_ctx pred 14851) 1709.4 MB  e2e 8.0s (xfer 3450 ms)  correct=False
+item 136 doc_text (cost, n_ctx pred 12695) 0.1 MB  e2e 8.4s (xfer 2 ms)  correct=False
+item 138 doc_text (cost, n_ctx pred 12951) 0.1 MB  e2e 5.6s (xfer 3 ms)  correct=False
+item 140 doc_text (cost, n_ctx pred 11240) 0.0 MB  e2e 6.7s (xfer 2 ms)  correct=False
+item 142 doc_text (cost, n_ctx pred 12004) 0.0 MB  e2e 5.3s (xfer 2 ms)  correct=False
+item 144 doc_text (cost, n_ctx pred 13273) 0.1 MB  e2e 6.1s (xfer 3 ms)  correct=False
+item 146 doc_text (cost, n_ctx pred 12872) 0.1 MB  e2e 9.2s (xfer 2 ms)  correct=False
+item 148 doc_text (cost, n_ctx pred 10543) 0.0 MB  e2e 3.8s (xfer 2 ms)  correct=True
+gate docs: ok (1 file(s))
+done (13:32:44)
+== docs_controller: done 2026-12-01T13:32:45Z
+== sustain: start 2026-12-01T13:32:45Z
+   STEPS=sustain scripts/measure.sh
+plan (13:32:45):
+  sustain ~6 min
+  total ~6 min, plus step 0 (boot-time apt, usually a few minutes)
+step 0: boot-time apt and GPU check (13:32:45)
+a: ip-172-31-25-19: ready
+b: ip-172-31-22-112: ready
+a: GPU, driver, memory, PCIe gen (current, max), width (current, max): NVIDIA L4, 580.126.09, 23034 MiB, 1, 4, 8, 16
+b: GPU, driver, memory, PCIe gen (current, max), width (current, max): NVIDIA L4, 580.126.09, 23034 MiB, 4, 4, 8, 16
+== sustain: start (13:32:46, ~6 min)
+a: starting sustain (13:32:49)
+a: sustain done (13:38:49)
+== sustain: done (13:38:50)
+all steps done (13:38:50); next: scripts/aws.sh pull
+== sustain: done 2026-12-01T13:38:50Z
+== session l4: every step done 2026-12-01T13:38:53Z; from the laptop: PAIR=l4 scripts/aws.sh pull
+   both hosts power off at 14:08:53Z (stopped: disks and results kept) unless the laptop stops them first

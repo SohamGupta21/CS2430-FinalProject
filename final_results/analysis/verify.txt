@@ -1,0 +1,77 @@
+
+== results/final_raw (pair t4)
+   a/bench_final_a.jsonl: 103 rows
+   a/bench_final_a.jsonl.partial-20261130T041816Z: set aside after a failed try (not analyzed)
+   a/bench_final_a.jsonl.partial-20261130T043252Z: set aside after a failed try (not analyzed)
+   a/bench_final_a.jsonl.partial-20261130T043609Z: set aside after a failed try (not analyzed)
+   a/bench_link_final.jsonl: 24 rows
+   a/bench_link_final_rtt50.jsonl: 12 rows
+   a/bench_load_a.jsonl: 7 rows
+   a/bw.jsonl: 378 rows
+   a/chain_a.jsonl: 153 rows; 3 formats x up to 50 items
+   a/controller_live_bw10.jsonl: 11 rows; 3 formats x up to 6 items
+   a/controller_live_bw100.jsonl: 11 rows; 1 formats x up to 10 items
+   a/controller_live_bw1000.jsonl: 11 rows; 1 formats x up to 10 items
+   a/gsm8k_a.jsonl: 1111 rows; 11 formats x up to 100 items
+   a/hotpot_bw0.jsonl: 1004 rows; 4 formats x up to 250 items
+   a/hotpot_bw4000.jsonl: 502 rows; 2 formats x up to 250 items
+   a/lqctl_bw0_none.jsonl: 75 rows; 2 formats x up to 72 items
+   a/lqctl_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 67 items
+   a/lqctl_bw4000_none.jsonl: 75 rows; 2 formats x up to 54 items
+   a/lqctl_bw4000_prefill-loop.jsonl: 75 rows; 2 formats x up to 69 items
+   a/lqdrift_bw4000.jsonl: 40 rows; 2 formats x up to 19 items
+   a/lqdyn2_cost.jsonl: 71 rows; 2 formats x up to 57 items
+   a/lqdyn2_fixed.jsonl: 142 rows; 2 formats x up to 70 items
+   a/lqdyn_cost.jsonl: 71 rows; 2 formats x up to 64 items
+   a/lqdyn_fixed.jsonl: 142 rows; 2 formats x up to 70 items
+   a/lqfull06b_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull06b_bw6000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull4b_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull4b_bw1000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull4b_bw2000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull4b_bw4000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull_bw0_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw2000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw4000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw4000_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw6000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/session_t4_manifest.jsonl: 4 rows
+   a/spot_bw0.jsonl: 33 rows; 3 formats x up to 10 items
+   a/spot_bw1000.jsonl: 33 rows; 3 formats x up to 10 items
+   a/spot_bw25.jsonl: 33 rows; 3 formats x up to 10 items
+   a/stress_a.jsonl: 15 rows
+   b/bench_final_b.jsonl: 103 rows
+   b/bench_final_b.jsonl.partial-20261130T041816Z: set aside after a failed try (not analyzed)
+   b/bench_final_b.jsonl.partial-20261130T043252Z: set aside after a failed try (not analyzed)
+   b/bench_final_b.jsonl.partial-20261130T043609Z: set aside after a failed try (not analyzed)
+   b/bench_load_b.jsonl: 7 rows
+   b/chain_b.jsonl: 153 rows; 3 formats x up to 50 items
+   b/gsm8k_b.jsonl: 1111 rows; 11 formats x up to 100 items
+   b/lqctl_stress.jsonl: 70 rows
+   b/lqdyn2_stress.jsonl: 36 rows
+   b/lqdyn_stress.jsonl: 16 rows
+   b/lqfull_stress.jsonl: 257 rows
+   b/stress_b.jsonl: 12 rows
+
+== results/final_raw_l4 (pair l4)
+   a/bench_final_a.jsonl: 103 rows
+   a/bench_link_final.jsonl: 24 rows
+   a/lqctl_bw0_none.jsonl: 75 rows; 2 formats x up to 40 items
+   a/lqctl_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 63 items
+   a/lqctl_bw4000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/lqctl_bw4000_prefill-loop.jsonl: 75 rows; 2 formats x up to 66 items
+   a/lqdrift_bw4000.jsonl: 40 rows; 2 formats x up to 19 items
+   a/lqfull_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull_bw0_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw2000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw4000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw4000_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw8000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/session_l4_manifest.jsonl: 2 rows
+   b/bench_final_b.jsonl: 103 rows
+   b/lqctl_stress.jsonl: 54 rows
+   b/lqfull_stress.jsonl: 210 rows
+PROBLEM: results/final_raw/a/session_t4_manifest.jsonl: the session ran 3 commits (1d5b0151, 27d7cd4c, 39bb0abf)
+
+1 problem(s), 0 warning(s)

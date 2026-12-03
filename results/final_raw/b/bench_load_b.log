@@ -1,0 +1,9 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 62.61it/s]
+n=  1024     117.4 MB  prefill     308 ms  codec    311 ms  fast    40 ms  int8    289 ms (err 0.0132)
+n=  4096     469.8 MB  prefill    1497 ms  codec   1205 ms  fast   161 ms  int8   1153 ms (err 0.0136)
+[W1130 17:21:17.742227853 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1879048192 bytes (free: 1586298880, total: 15636037632).
+[W1130 17:21:24.490298588 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1879048192 bytes (free: 999096320, total: 15636037632).
+[W1130 17:21:34.392607257 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1879048192 bytes (free: 877461504, total: 15636037632).
+[W1130 17:21:34.430133841 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1879048192 bytes (free: 879558656, total: 15636037632).
+n=16384: out of memory (OutOfMemoryError); stopping (larger sizes would too)

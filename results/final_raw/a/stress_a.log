@@ -1,0 +1,27 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 60.94it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.16 req/s, 354 tokens/s
+stress 0.19 req/s, 417 tokens/s
+stress 0.19 req/s, 411 tokens/s
+stress 0.17 req/s, 362 tokens/s
+stress 0.17 req/s, 370 tokens/s
+stress 0.14 req/s, 308 tokens/s
+stress 0.19 req/s, 412 tokens/s
+stress 0.15 req/s, 332 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.19 req/s, 421 tokens/s
+stress 0.19 req/s, 417 tokens/s
+stress 0.19 req/s, 422 tokens/s
+stress 0.19 req/s, 424 tokens/s
+stress 0.19 req/s, 423 tokens/s
+stress 0.19 req/s, 421 tokens/s
+Exception ignored in: <module 'threading' from '/usr/local/lib/python3.12/threading.py'>
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/threading.py", line 1575, in _shutdown
+    def _shutdown():
+    
+  File "/home/ubuntu/kvnet/kvnet/gpu_load.py", line 35, in <lambda>
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # pkill: leave through the `with`, file closed
+                                             ^^^^^^^^^^^
+SystemExit: 0

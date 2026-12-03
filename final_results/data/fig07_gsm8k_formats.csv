@@ -1,0 +1,9 @@
+format,payload_MB,accuracy,ci_lo,ci_hi,compute_total_s
+text,0.0,0.86,0.81,0.91,64.2
+kv_full,61.82,0.81,0.74,0.85,17.8
+kv_int8,31.39,0.8,0.74,0.85,19.0
+kv_int4,17.39,0.59,0.53,0.66,19.3
+kv_topk,15.48,0.86,0.81,0.91,22.4
+kv_latent_only,1.61,0.86,0.81,0.9,26.9
+kv_drop_critic,40.3,0.9,0.84,0.93,
+kv_drop_prompts,3.9,0.89,0.83,0.92,

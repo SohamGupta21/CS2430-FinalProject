@@ -1,0 +1,7 @@
+format,label,critic_template_pct,accuracy_pct,acc_ci_lo,acc_ci_hi,payload_MB
+kv_full,Full cache (baseline),94.0,81.0,74.0,85.0,61.8
+kv_drop_critic,Drop the Critic's prompt,0.0,90.0,84.0,93.0,40.3
+kv_drop_prompts,Drop every agent's prompt,0.0,89.0,83.0,92.0,3.9
+kv_drop_planner,Drop the Planner's prompt (control),64.0,84.0,79.0,89.0,45.4
+kv_drop_randspan,"Drop a random span, same size (control)",91.0,83.0,77.0,88.0,40.3
+kv_drop_random,"Drop random positions, same size (control)",95.0,78.0,72.0,83.0,40.3

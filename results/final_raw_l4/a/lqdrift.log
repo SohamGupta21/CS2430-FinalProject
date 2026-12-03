@@ -1,0 +1,42 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 71.34it/s]
+item 0 doc_text 0.0 MB  e2e 1.9s (xfer 3 ms)  correct=False
+item 0 doc_kv 198.0 MB  e2e 1.6s (xfer 553 ms)  correct=False
+item 1 doc_text 0.0 MB  e2e 0.7s (xfer 3 ms)  correct=True
+item 1 doc_kv 363.8 MB  e2e 1.6s (xfer 949 ms)  correct=True
+item 2 doc_text 0.0 MB  e2e 1.6s (xfer 3 ms)  correct=False
+item 2 doc_kv 573.2 MB  e2e 2.8s (xfer 1158 ms)  correct=False
+item 3 doc_text 0.0 MB  e2e 3.9s (xfer 3 ms)  correct=False
+item 3 doc_kv 1057.7 MB  e2e 5.3s (xfer 2135 ms)  correct=False
+item 4 doc_text 0.0 MB  e2e 2.1s (xfer 2 ms)  correct=False
+item 4 doc_kv 156.9 MB  e2e 2.3s (xfer 319 ms)  correct=False
+item 5 doc_text 0.0 MB  e2e 2.6s (xfer 2 ms)  correct=False
+item 5 doc_kv 428.7 MB  e2e 3.1s (xfer 867 ms)  correct=False
+item 6 doc_text 0.0 MB  e2e 1.8s (xfer 3 ms)  correct=False
+item 6 doc_kv 860.5 MB  e2e 2.8s (xfer 1737 ms)  correct=False
+item 7 doc_text 0.0 MB  e2e 4.0s (xfer 3 ms)  correct=False
+item 7 doc_kv 1085.9 MB  e2e 6.4s (xfer 2192 ms)  correct=False
+item 8 doc_text 0.0 MB  e2e 0.9s (xfer 3 ms)  correct=False
+item 8 doc_kv 193.8 MB  e2e 1.2s (xfer 393 ms)  correct=False
+item 9 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=False
+item 9 doc_kv 325.0 MB  e2e 1.2s (xfer 658 ms)  correct=False
+item 10 doc_text 0.0 MB  e2e 1.2s (xfer 2 ms)  correct=False
+item 10 doc_kv 572.6 MB  e2e 1.9s (xfer 1157 ms)  correct=False
+item 11 doc_text 0.1 MB  e2e 3.2s (xfer 2 ms)  correct=False
+item 11 doc_kv 1451.1 MB  e2e 4.7s (xfer 2929 ms)  correct=False
+item 12 doc_text 0.0 MB  e2e 0.4s (xfer 2 ms)  correct=True
+item 12 doc_kv 198.4 MB  e2e 0.7s (xfer 403 ms)  correct=True
+item 13 doc_text 0.0 MB  e2e 0.5s (xfer 3 ms)  correct=False
+item 13 doc_kv 292.7 MB  e2e 1.0s (xfer 593 ms)  correct=False
+item 14 doc_text 0.0 MB  e2e 1.1s (xfer 3 ms)  correct=True
+item 14 doc_kv 540.2 MB  e2e 1.7s (xfer 1091 ms)  correct=True
+item 15 doc_text 0.0 MB  e2e 4.1s (xfer 3 ms)  correct=False
+item 15 doc_kv 1104.8 MB  e2e 5.3s (xfer 2230 ms)  correct=False
+item 16 doc_text 0.0 MB  e2e 0.6s (xfer 2 ms)  correct=False
+item 16 doc_kv 198.3 MB  e2e 0.9s (xfer 402 ms)  correct=False
+item 17 doc_text 0.0 MB  e2e 0.8s (xfer 3 ms)  correct=True
+item 17 doc_kv 332.1 MB  e2e 1.2s (xfer 674 ms)  correct=True
+item 18 doc_text 0.0 MB  e2e 2.6s (xfer 3 ms)  correct=False
+item 18 doc_kv 730.6 MB  e2e 3.4s (xfer 1475 ms)  correct=False
+item 19 doc_text 0.0 MB  e2e 2.3s (xfer 3 ms)  correct=False
+item 19 doc_kv 971.6 MB  e2e 3.4s (xfer 1962 ms)  correct=False

@@ -1,0 +1,39 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 63.21it/s]
+item 0 text 0.0 MB  e2e 47.0s (xfer 4 ms)  correct=True
+item 101 text 0.0 MB  e2e 56.3s (xfer 4 ms)  correct=True
+item 102 text 0.0 MB  e2e 68.4s (xfer 4 ms)  correct=False
+item 103 text 0.0 MB  e2e 52.4s (xfer 4 ms)  correct=True
+item 104 text 0.0 MB  e2e 72.4s (xfer 4 ms)  correct=True
+item 105 text 0.0 MB  e2e 38.6s (xfer 3 ms)  correct=True
+item 106 text 0.0 MB  e2e 59.5s (xfer 4 ms)  correct=True
+item 107 text 0.0 MB  e2e 73.9s (xfer 4 ms)  correct=True
+item 108 text 0.0 MB  e2e 58.1s (xfer 4 ms)  correct=True
+item 109 text 0.0 MB  e2e 57.0s (xfer 4 ms)  correct=True
+item 110 text 0.0 MB  e2e 64.4s (xfer 4 ms)  correct=True
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.44it/s]
+item 0 kv_full 64.6 MB  e2e 62.8s (xfer 20866 ms)  correct=True
+item 101 kv_full 69.0 MB  e2e 40.5s (xfer 22311 ms)  correct=True
+item 102 kv_full 64.9 MB  e2e 58.0s (xfer 20977 ms)  correct=False
+item 103 kv_full 64.6 MB  e2e 33.1s (xfer 20866 ms)  correct=True
+item 104 kv_full 59.1 MB  e2e 34.2s (xfer 19087 ms)  correct=True
+item 105 kv_full 52.5 MB  e2e 25.9s (xfer 16975 ms)  correct=True
+item 106 kv_full 57.7 MB  e2e 38.7s (xfer 18642 ms)  correct=True
+item 107 kv_full 81.8 MB  e2e 52.5s (xfer 26424 ms)  correct=False
+item 108 kv_full 70.1 MB  e2e 48.9s (xfer 22643 ms)  correct=True
+item 109 kv_full 63.5 MB  e2e 30.7s (xfer 20532 ms)  correct=True
+item 110 kv_full 72.5 MB  e2e 50.5s (xfer 23422 ms)  correct=True
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.93it/s]
+item 0 kv_int8 32.8 MB  e2e 35.5s (xfer 10596 ms)  correct=True
+item 101 kv_int8 35.1 MB  e2e 29.1s (xfer 11329 ms)  correct=True
+item 102 kv_int8 33.0 MB  e2e 90.7s (xfer 10652 ms)  correct=True
+item 103 kv_int8 32.8 MB  e2e 21.8s (xfer 10580 ms)  correct=True
+item 104 kv_int8 30.0 MB  e2e 24.8s (xfer 9692 ms)  correct=True
+item 105 kv_int8 26.7 MB  e2e 17.9s (xfer 8620 ms)  correct=True
+item 106 kv_int8 29.3 MB  e2e 35.2s (xfer 9466 ms)  correct=True
+item 107 kv_int8 41.5 MB  e2e 38.7s (xfer 13418 ms)  correct=True
+item 108 kv_int8 35.6 MB  e2e 45.5s (xfer 11499 ms)  correct=True
+item 109 kv_int8 32.3 MB  e2e 20.3s (xfer 10422 ms)  correct=True
+item 110 kv_int8 36.8 MB  e2e 31.8s (xfer 11894 ms)  correct=True

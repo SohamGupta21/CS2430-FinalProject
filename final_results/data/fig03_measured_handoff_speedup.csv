@@ -1,0 +1,9 @@
+gpu,tokens,speedup_reprefill_over_kv,achieved_goodput
+T4,256,1.79,15.5 Gbps
+T4,1024,1.52,13.7 Gbps
+T4,4096,2.1,18.3 Gbps
+T4,16384,3.87,21.4 Gbps
+L4,256,1.12,9.2 Gbps
+L4,1024,0.63,9.7 Gbps
+L4,4096,0.77,9.7 Gbps
+L4,16384,0.96,8.5 Gbps

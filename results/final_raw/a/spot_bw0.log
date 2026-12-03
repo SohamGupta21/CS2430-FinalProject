@@ -1,0 +1,35 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.58it/s]
+item 0 chain_text 0.0 MB  e2e 89.3s (xfer 2 ms)  correct=True
+item 0 chain_kv 290.5 MB  e2e 87.5s (xfer 359 ms)  correct=True
+item 0 chain_kv_int8 147.5 MB  e2e 93.1s (xfer 353 ms)  correct=True
+item 101 chain_text 0.0 MB  e2e 44.3s (xfer 2 ms)  correct=True
+item 101 chain_kv 170.3 MB  e2e 44.3s (xfer 89 ms)  correct=True
+item 101 chain_kv_int8 86.5 MB  e2e 46.1s (xfer 201 ms)  correct=True
+item 102 chain_text 0.0 MB  e2e 65.7s (xfer 2 ms)  correct=False
+item 102 chain_kv 173.8 MB  e2e 65.6s (xfer 97 ms)  correct=False
+item 102 chain_kv_int8 88.2 MB  e2e 86.6s (xfer 205 ms)  correct=False
+item 103 chain_text 0.0 MB  e2e 46.1s (xfer 2 ms)  correct=True
+item 103 chain_kv 171.7 MB  e2e 45.9s (xfer 89 ms)  correct=True
+item 103 chain_kv_int8 87.2 MB  e2e 47.6s (xfer 203 ms)  correct=True
+item 104 chain_text 0.0 MB  e2e 50.6s (xfer 3 ms)  correct=True
+item 104 chain_kv 182.4 MB  e2e 50.4s (xfer 93 ms)  correct=True
+item 104 chain_kv_int8 92.6 MB  e2e 52.5s (xfer 215 ms)  correct=True
+item 105 chain_text 0.0 MB  e2e 42.4s (xfer 3 ms)  correct=True
+item 105 chain_kv 148.4 MB  e2e 42.2s (xfer 76 ms)  correct=True
+item 105 chain_kv_int8 75.4 MB  e2e 43.8s (xfer 175 ms)  correct=True
+item 106 chain_text 0.0 MB  e2e 60.5s (xfer 2 ms)  correct=True
+item 106 chain_kv 198.6 MB  e2e 60.3s (xfer 104 ms)  correct=True
+item 106 chain_kv_int8 100.9 MB  e2e 61.1s (xfer 234 ms)  correct=True
+item 107 chain_text 0.0 MB  e2e 109.4s (xfer 2 ms)  correct=True
+item 107 chain_kv 329.8 MB  e2e 109.2s (xfer 194 ms)  correct=True
+item 107 chain_kv_int8 167.5 MB  e2e 100.3s (xfer 388 ms)  correct=False
+item 108 chain_text 0.0 MB  e2e 66.0s (xfer 2 ms)  correct=True
+item 108 chain_kv 226.4 MB  e2e 65.8s (xfer 134 ms)  correct=True
+item 108 chain_kv_int8 115.0 MB  e2e 68.1s (xfer 266 ms)  correct=True
+item 109 chain_text 0.0 MB  e2e 55.8s (xfer 2 ms)  correct=True
+item 109 chain_kv 191.5 MB  e2e 54.4s (xfer 121 ms)  correct=True
+item 109 chain_kv_int8 97.3 MB  e2e 57.7s (xfer 226 ms)  correct=True
+item 110 chain_text 0.0 MB  e2e 89.4s (xfer 2 ms)  correct=True
+item 110 chain_kv 292.6 MB  e2e 88.0s (xfer 170 ms)  correct=True
+item 110 chain_kv_int8 148.6 MB  e2e 91.3s (xfer 344 ms)  correct=True

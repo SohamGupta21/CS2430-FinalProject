@@ -1,0 +1,82 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 63.56it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.16 req/s, 359 tokens/s
+stress 0.19 req/s, 422 tokens/s
+stress 0.19 req/s, 424 tokens/s
+stress 0.16 req/s, 340 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.15 req/s, 334 tokens/s
+stress 0.15 req/s, 322 tokens/s
+stress 0.15 req/s, 329 tokens/s
+stress 0.16 req/s, 353 tokens/s
+stress 0.15 req/s, 322 tokens/s
+stress 0.16 req/s, 354 tokens/s
+stress 0.15 req/s, 325 tokens/s
+stress 0.16 req/s, 343 tokens/s
+stress 0.16 req/s, 347 tokens/s
+stress 0.15 req/s, 325 tokens/s
+stress 0.15 req/s, 329 tokens/s
+stress 0.16 req/s, 349 tokens/s
+stress 0.15 req/s, 337 tokens/s
+stress 0.15 req/s, 316 tokens/s
+stress 0.15 req/s, 323 tokens/s
+stress 0.15 req/s, 327 tokens/s
+stress 0.15 req/s, 334 tokens/s
+stress 0.15 req/s, 327 tokens/s
+stress 0.16 req/s, 339 tokens/s
+stress 0.15 req/s, 333 tokens/s
+stress 0.15 req/s, 332 tokens/s
+stress 0.15 req/s, 320 tokens/s
+stress 0.15 req/s, 323 tokens/s
+stress 0.15 req/s, 331 tokens/s
+stress 0.15 req/s, 324 tokens/s
+stress 0.16 req/s, 347 tokens/s
+stress 0.13 req/s, 293 tokens/s
+stress 0.17 req/s, 364 tokens/s
+stress 0.15 req/s, 330 tokens/s
+stress 0.16 req/s, 353 tokens/s
+stress 0.15 req/s, 321 tokens/s
+stress 0.18 req/s, 384 tokens/s
+stress 0.19 req/s, 405 tokens/s
+stress 0.14 req/s, 315 tokens/s
+stress 0.15 req/s, 327 tokens/s
+stress 0.15 req/s, 335 tokens/s
+stress 0.15 req/s, 328 tokens/s
+stress 0.15 req/s, 332 tokens/s
+stress 0.16 req/s, 342 tokens/s
+stress 0.16 req/s, 348 tokens/s
+stress 0.14 req/s, 313 tokens/s
+stress 0.16 req/s, 357 tokens/s
+stress 0.15 req/s, 336 tokens/s
+stress 0.15 req/s, 329 tokens/s
+stress 0.15 req/s, 331 tokens/s
+stress 0.15 req/s, 325 tokens/s
+stress 0.16 req/s, 345 tokens/s
+stress 0.15 req/s, 329 tokens/s
+stress 0.15 req/s, 329 tokens/s
+stress 0.14 req/s, 312 tokens/s
+stress 0.15 req/s, 322 tokens/s
+stress 0.15 req/s, 326 tokens/s
+stress 0.15 req/s, 332 tokens/s
+stress 0.16 req/s, 341 tokens/s
+stress 0.16 req/s, 345 tokens/s
+stress 0.15 req/s, 318 tokens/s
+stress 0.15 req/s, 332 tokens/s
+stress 0.14 req/s, 309 tokens/s
+stress 0.14 req/s, 311 tokens/s
+stress 0.16 req/s, 348 tokens/s
+stress 0.15 req/s, 331 tokens/s
+stress 0.15 req/s, 326 tokens/s
+stress 0.16 req/s, 346 tokens/s
+stress 0.16 req/s, 342 tokens/s
+stress 0.15 req/s, 330 tokens/s
+Exception ignored in: <module 'threading' from '/usr/local/lib/python3.12/threading.py'>
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/threading.py", line 1575, in _shutdown
+    def _shutdown():
+    
+  File "/home/ubuntu/kvnet/kvnet/gpu_load.py", line 35, in <lambda>
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # pkill: leave through the `with`, file closed
+                                             ^^^^^^^^^^^
+SystemExit: 0

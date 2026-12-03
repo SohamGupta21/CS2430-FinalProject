@@ -1,0 +1,204 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen3-1.7B",
+  "train": "even",
+  "n_items": 100,
+  "sources": [
+   "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "results/bw.jsonl"
+  ],
+  "format_source": {
+   "text": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_full": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_int8": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_int4": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_topk": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_latent_only": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_drop_critic": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_drop_planner": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_drop_prompts": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_drop_random": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl",
+   "kv_drop_randspan": "results/gsm8k_a.jsonl,/home/ubuntu/peer/gsm8k_b.jsonl"
+  },
+  "format_counts": {
+   "text": 100,
+   "kv_full": 100,
+   "kv_int8": 100,
+   "kv_int4": 100,
+   "kv_topk": 100,
+   "kv_latent_only": 100,
+   "kv_drop_critic": 100,
+   "kv_drop_planner": 100,
+   "kv_drop_prompts": 100,
+   "kv_drop_random": 100,
+   "kv_drop_randspan": 100
+  }
+ },
+ "formats": {
+  "text": {
+   "acc": 0.86,
+   "t_compute": 71.56058958888005,
+   "bytes_per_ctx_token": 3.543142070236272
+  },
+  "kv_full": {
+   "acc": 0.85,
+   "t_compute": 23.063669695859627,
+   "bytes_per_ctx_token": 114688.0
+  },
+  "kv_int8": {
+   "acc": 0.82,
+   "t_compute": 24.361595105340186,
+   "bytes_per_ctx_token": 58240.0
+  },
+  "kv_int4": {
+   "acc": 0.61,
+   "t_compute": 24.21461982045943,
+   "bytes_per_ctx_token": 32256.0
+  },
+  "kv_topk": {
+   "acc": 0.88,
+   "t_compute": 27.0791995923598,
+   "bytes_per_ctx_token": 28734.20576511283
+  },
+  "kv_latent_only": {
+   "acc": 0.87,
+   "t_compute": 37.94218073540967,
+   "bytes_per_ctx_token": 2995.582089552239
+  },
+  "kv_drop_critic": {
+   "acc": 0.88,
+   "t_compute": 22.25493577472982,
+   "bytes_per_ctx_token": 74675.58208955223
+  },
+  "kv_drop_planner": {
+   "acc": 0.81,
+   "t_compute": 24.654082332799717,
+   "bytes_per_ctx_token": 84304.23880597015
+  },
+  "kv_drop_prompts": {
+   "acc": 0.89,
+   "t_compute": 35.55353502199003,
+   "bytes_per_ctx_token": 7274.985074626866
+  },
+  "kv_drop_random": {
+   "acc": 0.79,
+   "t_compute": 26.33130964054957,
+   "bytes_per_ctx_token": 74675.58208955223
+  },
+  "kv_drop_randspan": {
+   "acc": 0.83,
+   "t_compute": 26.250313111819413,
+   "bytes_per_ctx_token": 74675.58208955223
+  }
+ },
+ "link": [
+  [
+   0.0,
+   2.0,
+   0.0010884342108193699,
+   3.96518286492468e-09
+  ],
+  [
+   0.0,
+   50.0,
+   0.05526382345782829,
+   3.919769867471212e-09
+  ],
+  [
+   10.0,
+   2.0,
+   0.0025896951517012197,
+   8.066470941723519e-07
+  ],
+  [
+   10.0,
+   50.0,
+   0.049581284786711415,
+   8.066662944715145e-07
+  ],
+  [
+   25.0,
+   2.0,
+   0.0010076880523443633,
+   3.2312593681205126e-07
+  ],
+  [
+   25.0,
+   50.0,
+   0.04928186039542111,
+   3.2312898195707673e-07
+  ],
+  [
+   50.0,
+   2.0,
+   0.0011376383950051697,
+   1.6194189499407995e-07
+  ],
+  [
+   50.0,
+   50.0,
+   0.049201289516157515,
+   1.6194953251309716e-07
+  ],
+  [
+   100.0,
+   2.0,
+   0.0009718030389875091,
+   8.13516325463909e-08
+  ],
+  [
+   100.0,
+   50.0,
+   0.04915174949455184,
+   8.135878616047817e-08
+  ],
+  [
+   250.0,
+   2.0,
+   0.0009616188074251403,
+   3.2987178093776804e-08
+  ],
+  [
+   250.0,
+   50.0,
+   0.05023262157236159,
+   3.2991924473964344e-08
+  ],
+  [
+   500.0,
+   2.0,
+   0.0006993468041903942,
+   1.6871321008081464e-08
+  ],
+  [
+   500.0,
+   50.0,
+   0.05149737228909865,
+   1.685167723932054e-08
+  ],
+  [
+   1000.0,
+   2.0,
+   0.00112255544726995,
+   8.807378617394398e-09
+  ],
+  [
+   1000.0,
+   50.0,
+   0.05352768226318785,
+   8.762861863967602e-09
+  ],
+  [
+   2500.0,
+   2.0,
+   0.0010869779376063663,
+   3.96956798422795e-09
+  ],
+  [
+   2500.0,
+   50.0,
+   0.055323774720538066,
+   3.910811805255472e-09
+  ]
+ ]
+}

@@ -1,0 +1,15 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 62.23it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.16 req/s, 356 tokens/s
+stress 0.19 req/s, 416 tokens/s
+stress 0.19 req/s, 415 tokens/s
+stress 0.17 req/s, 370 tokens/s
+stress 0.16 req/s, 356 tokens/s
+stress 0.14 req/s, 296 tokens/s
+stress 0.19 req/s, 407 tokens/s
+stress 0.15 req/s, 333 tokens/s
+stress 0.17 req/s, 365 tokens/s
+stress 0.19 req/s, 418 tokens/s
+stress 0.19 req/s, 418 tokens/s
+stress 0.19 req/s, 418 tokens/s

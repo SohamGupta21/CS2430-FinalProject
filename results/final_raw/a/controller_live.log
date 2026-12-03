@@ -1,0 +1,42 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.95it/s]
+probe 217 ms: {'mode': 'online', 'latency_s': 0.002461460004269611, 'goodput_mbps': 9.917608522735627, 'n_obs': 2}
+item 0 kv_drop_prompts (cost, n_ctx pred 563) 3.9 MB  e2e 52.2s (xfer 3148 ms)  correct=True
+item 101 kv_drop_prompts (cost, n_ctx pred 602) 3.9 MB  e2e 142.9s (xfer 3148 ms)  correct=False
+item 103 kv_drop_prompts (cost, n_ctx pred 563) 3.9 MB  e2e 31.0s (xfer 3147 ms)  correct=True
+item 105 kv_topk (cost, n_ctx pred 458) 13.2 MB  e2e 21.1s (xfer 10641 ms)  correct=True
+item 107 kv_latent_only (cost, n_ctx pred 713) 1.6 MB  e2e 37.7s (xfer 1297 ms)  correct=False
+item 109 kv_drop_prompts (cost, n_ctx pred 554) 3.9 MB  e2e 30.7s (xfer 3146 ms)  correct=True
+item 111 kv_drop_prompts (cost, n_ctx pred 578) 3.9 MB  e2e 40.0s (xfer 3146 ms)  correct=True
+item 113 kv_topk (cost, n_ctx pred 461) 13.3 MB  e2e 28.9s (xfer 10727 ms)  correct=True
+item 115 kv_drop_prompts (cost, n_ctx pred 647) 3.9 MB  e2e 73.4s (xfer 3146 ms)  correct=True
+item 117 kv_topk (cost, n_ctx pred 461) 13.3 MB  e2e 22.0s (xfer 10727 ms)  correct=True
+item 119 kv_drop_prompts (cost, n_ctx pred 620) 3.9 MB  e2e 122.3s (xfer 3146 ms)  correct=False
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 62.17it/s]
+probe 113 ms: {'mode': 'online', 'latency_s': 0.0023086299988790415, 'goodput_mbps': 99.07162865157373, 'n_obs': 2}
+item 0 kv_drop_critic (cost, n_ctx pred 563) 42.1 MB  e2e 49.7s (xfer 3425 ms)  correct=False
+item 101 kv_drop_critic (cost, n_ctx pred 602) 45.1 MB  e2e 13.8s (xfer 3667 ms)  correct=True
+item 103 kv_drop_critic (cost, n_ctx pred 563) 42.1 MB  e2e 16.1s (xfer 3424 ms)  correct=True
+item 105 kv_drop_critic (cost, n_ctx pred 458) 34.1 MB  e2e 12.1s (xfer 2772 ms)  correct=True
+item 107 kv_drop_critic (cost, n_ctx pred 713) 53.6 MB  e2e 26.1s (xfer 4359 ms)  correct=True
+item 109 kv_drop_critic (cost, n_ctx pred 554) 41.4 MB  e2e 12.5s (xfer 3368 ms)  correct=True
+item 111 kv_drop_critic (cost, n_ctx pred 578) 43.2 MB  e2e 24.8s (xfer 3518 ms)  correct=True
+item 113 kv_drop_critic (cost, n_ctx pred 461) 34.3 MB  e2e 14.0s (xfer 2790 ms)  correct=True
+item 115 kv_drop_critic (cost, n_ctx pred 647) 48.5 MB  e2e 34.9s (xfer 3947 ms)  correct=True
+item 117 kv_drop_critic (cost, n_ctx pred 461) 34.3 MB  e2e 10.1s (xfer 2790 ms)  correct=True
+item 119 kv_drop_critic (cost, n_ctx pred 620) 46.4 MB  e2e 55.7s (xfer 3779 ms)  correct=False
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 61.68it/s]
+probe 211 ms: {'mode': 'online', 'latency_s': 0.002313181001227349, 'goodput_mbps': 965.8024725360851, 'n_obs': 2}
+item 0 kv_drop_critic (cost, n_ctx pred 563) 42.1 MB  e2e 46.8s (xfer 372 ms)  correct=False
+item 101 kv_drop_critic (cost, n_ctx pred 602) 45.1 MB  e2e 10.6s (xfer 398 ms)  correct=True
+item 103 kv_drop_critic (cost, n_ctx pred 563) 42.1 MB  e2e 13.2s (xfer 372 ms)  correct=True
+item 105 kv_drop_critic (cost, n_ctx pred 458) 34.1 MB  e2e 9.7s (xfer 301 ms)  correct=True
+item 107 kv_drop_critic (cost, n_ctx pred 713) 53.6 MB  e2e 22.3s (xfer 474 ms)  correct=True
+item 109 kv_drop_critic (cost, n_ctx pred 554) 41.4 MB  e2e 9.5s (xfer 365 ms)  correct=True
+item 111 kv_drop_critic (cost, n_ctx pred 578) 43.2 MB  e2e 21.7s (xfer 381 ms)  correct=True
+item 113 kv_drop_critic (cost, n_ctx pred 461) 34.3 MB  e2e 11.5s (xfer 303 ms)  correct=True
+item 115 kv_drop_critic (cost, n_ctx pred 647) 48.5 MB  e2e 31.4s (xfer 428 ms)  correct=True
+item 117 kv_drop_critic (cost, n_ctx pred 461) 34.3 MB  e2e 7.6s (xfer 303 ms)  correct=True
+item 119 kv_drop_critic (cost, n_ctx pred 620) 46.4 MB  e2e 52.3s (xfer 409 ms)  correct=False

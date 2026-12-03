@@ -1,0 +1,57 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 73.79it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.24 req/s, 530 tokens/s
+stress 0.26 req/s, 564 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.18 req/s, 389 tokens/s
+stress 0.19 req/s, 403 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.20 req/s, 434 tokens/s
+stress 0.17 req/s, 376 tokens/s
+stress 0.18 req/s, 400 tokens/s
+stress 0.18 req/s, 397 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.19 req/s, 404 tokens/s
+stress 0.19 req/s, 416 tokens/s
+stress 0.18 req/s, 391 tokens/s
+stress 0.18 req/s, 386 tokens/s
+stress 0.18 req/s, 388 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.18 req/s, 402 tokens/s
+stress 0.18 req/s, 381 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.20 req/s, 431 tokens/s
+stress 0.20 req/s, 431 tokens/s
+stress 0.18 req/s, 388 tokens/s
+stress 0.18 req/s, 389 tokens/s
+stress 0.20 req/s, 425 tokens/s
+stress 0.17 req/s, 374 tokens/s
+stress 0.25 req/s, 540 tokens/s
+stress 0.19 req/s, 403 tokens/s
+stress 0.18 req/s, 383 tokens/s
+stress 0.18 req/s, 381 tokens/s
+stress 0.18 req/s, 390 tokens/s
+stress 0.18 req/s, 385 tokens/s
+stress 0.20 req/s, 427 tokens/s
+stress 0.18 req/s, 402 tokens/s
+stress 0.18 req/s, 387 tokens/s
+stress 0.19 req/s, 405 tokens/s
+stress 0.17 req/s, 380 tokens/s
+stress 0.19 req/s, 424 tokens/s
+stress 0.18 req/s, 381 tokens/s
+stress 0.18 req/s, 386 tokens/s
+stress 0.18 req/s, 389 tokens/s
+stress 0.17 req/s, 376 tokens/s
+stress 0.19 req/s, 407 tokens/s
+stress 0.18 req/s, 383 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.17 req/s, 368 tokens/s
+stress 0.19 req/s, 408 tokens/s
+stress 0.19 req/s, 415 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.18 req/s, 385 tokens/s
+stress 0.18 req/s, 390 tokens/s
+stress 0.17 req/s, 376 tokens/s

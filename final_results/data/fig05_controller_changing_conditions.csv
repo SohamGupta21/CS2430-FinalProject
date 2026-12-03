@@ -1,0 +1,21 @@
+kind,series,policy,pct_over_reference
+live,schedule 1,Always re-read text,4.3
+live,schedule 1,Always send cache,12.5
+live,schedule 1,Fixed at starting conditions,12.5
+live,schedule 1,Live controller (told nothing),3.3
+live,schedule 1,Told the conditions,0.1
+live,schedule 2,Always re-read text,2.9
+live,schedule 2,Always send cache,18.6
+live,schedule 2,Fixed at starting conditions,11.9
+live,schedule 2,Live controller (told nothing),2.5
+live,schedule 2,Told the conditions,0.6
+simulated,mean,Always re-read text,20.1
+simulated,worst,Always re-read text,40.3
+simulated,mean,Always send cache,17.1
+simulated,worst,Always send cache,63.1
+simulated,mean,Fixed at starting conditions,14.4
+simulated,worst,Fixed at starting conditions,63.1
+simulated,mean,Live controller logic,1.5
+simulated,worst,Live controller logic,3.0
+simulated,mean,Oracle,-0.1
+simulated,worst,Oracle,0.0

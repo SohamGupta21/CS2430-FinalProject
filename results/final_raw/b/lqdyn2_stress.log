@@ -1,0 +1,48 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 63.68it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.17 req/s, 362 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.14 req/s, 302 tokens/s
+stress 0.15 req/s, 336 tokens/s
+stress 0.14 req/s, 305 tokens/s
+stress 0.14 req/s, 307 tokens/s
+stress 0.14 req/s, 306 tokens/s
+stress 0.15 req/s, 318 tokens/s
+stress 0.15 req/s, 325 tokens/s
+stress 0.14 req/s, 304 tokens/s
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 63.73it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.17 req/s, 362 tokens/s
+stress 0.14 req/s, 305 tokens/s
+stress 0.15 req/s, 316 tokens/s
+stress 0.14 req/s, 306 tokens/s
+stress 0.13 req/s, 290 tokens/s
+stress 0.14 req/s, 308 tokens/s
+stress 0.14 req/s, 315 tokens/s
+stress 0.14 req/s, 305 tokens/s
+stress 0.14 req/s, 301 tokens/s
+stress 0.14 req/s, 310 tokens/s
+stress 0.14 req/s, 308 tokens/s
+stress 0.14 req/s, 305 tokens/s
+stress 0.14 req/s, 308 tokens/s
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 63.77it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.17 req/s, 364 tokens/s
+stress 0.15 req/s, 326 tokens/s
+stress 0.14 req/s, 308 tokens/s
+stress 0.14 req/s, 304 tokens/s
+stress 0.13 req/s, 293 tokens/s
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 62.69it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.16 req/s, 355 tokens/s
+stress 0.14 req/s, 303 tokens/s
+stress 0.16 req/s, 346 tokens/s
+stress 0.15 req/s, 318 tokens/s
+stress 0.16 req/s, 339 tokens/s
+stress 0.17 req/s, 365 tokens/s
+stress 0.15 req/s, 322 tokens/s
+stress 0.16 req/s, 355 tokens/s

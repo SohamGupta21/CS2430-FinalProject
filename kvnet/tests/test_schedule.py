@@ -241,7 +241,8 @@ def test_confidence():
 def test_calibrate():
     """--calibrate K: item 0 (warmup) and K fit-half documents, in every format the controller may pick, through the
     ordinary fixed path into --calib_out; the controller's profile is rescaled to them and every decision records the
-    factors. A restart reruns nothing that is recorded and gets the same factors."""
+    factors. A restart reruns nothing that is recorded and gets the same factors; a complete --calib_out (an earlier run
+    of the session) is reused without any hand-off."""
     from kvnet import controller as ctl
     from kvnet.tests.test_controller import GBPS5, faster, longqa_records
 
@@ -279,7 +280,7 @@ def test_calibrate():
             cal = agent.calibrate(None, args, None, c, data, fold)
             ids = ctl.calibration_items([(i, data[i]["doc_tokens"]) for i in range(1, 24) if fold(i) == 0], 2)
             assert calls == [("fixed", ["doc_text", "doc_kv"], [0, *ids], False)], calls
-            assert cal["items"] == ids and cal["rows"] == 4 and cal["out"] == str(Path(d) / "live.calib.jsonl")
+            assert cal["items"] == ids and cal["rows"] == 4 and cal["out"] == str(Path(d) / "live.calib.jsonl") and not cal["reused"]
             assert all(abs(x - 1 / 3) < 1e-9 for fs in cal["factors"].values() for x in fs.values()), cal["factors"]
             both = [here[(f, i)] for f in ("doc_text", "doc_kv") for i in ids]  # one read per document for both formats
             assert abs(cal["t_items"] - sum(r["t_e2e"] for r in both) + sum(here[("doc_kv", i)]["t_sender_gen"] for i in ids)) < 1e-9
@@ -289,7 +290,12 @@ def test_calibrate():
             assert c.choose(9000)[1]["calibration"] is cal and args.policy == "cost" and args.fmt == ["kv_full"]
             calls.clear()
             again = ctl.Controller(prior, GBPS5, 1.0, 5000, 2)
-            assert agent.calibrate(None, args, None, again, data, fold)["factors"] == cal["factors"]
+            assert agent.calibrate(None, args, None, again, data, fold)["factors"] == cal["factors"] and again.calibration["reused"]
+            assert calls == [] and len(Path(cal["out"]).read_text().splitlines()) == 6  # every row there: no hand-off
+            lines = Path(cal["out"]).read_text().splitlines()
+            Path(cal["out"]).write_text("\n".join(lines[:-1]) + "\n")  # a restart that lost the last row reruns only it
+            after = ctl.Controller(prior, GBPS5, 1.0, 5000, 2)
+            assert agent.calibrate(None, args, None, after, data, fold)["factors"] == cal["factors"] and not after.calibration["reused"]
             assert calls == [("fixed", ["doc_text", "doc_kv"], [0, *ids], True)], calls
             assert len(Path(cal["out"]).read_text().splitlines()) == 6
             assert agent.calibrate(None, args, None, ctl.Controller(prior, GBPS5, 1.0, 5000, 2, choices=["doc_kv"]), data, fold) is None

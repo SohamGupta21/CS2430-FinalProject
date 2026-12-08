@@ -21,7 +21,8 @@
 #    causal variants and their size-matched controls, one compute pass per host (codec): text, then every KV format in
 #    ONE comma group, so all hand off each item's same latent generation  -> ${GSM8K_TAG}_{a,b}.jsonl. env
 #    MODEL=Qwen/Qwen3-1.7B, GSM8K_TAG=gsm8k (another model: MODEL=Qwen/Qwen3-8B GSM8K_TAG=gsm8k8b on the L40S pair, where
-#    two copies of 8B fit one GPU), SEED=42 (the Judger samples: another seed is another draw of every answer, written
+#    two copies of 8B fit one GPU), KV_FMTS (the KV group, comma-joined; default every KV format and control),
+#    PARITY=all (odd: only the held-out items, half the time), SEED=42 (the Judger samples: another seed is another draw of every answer, written
 #    to ${GSM8K_TAG}_s<SEED>_{a,b}.jsonl; SEED="43 44" runs those draws at the same time, two passes per host on their
 #    own receiver ports: for accuracy-only draws on a GPU with room, their timing is never used)
 # Logs go to kvnet/results/<job>.log on the hosts; each step prints its start and end. The first step that fails stops
@@ -38,7 +39,9 @@ read -r K0 K2 <<<"${KVTEXT_ITEMS:-101 201}"  # step kvtext: the same split over 
 K1=$(((K0 + K2) / 2))
 MODEL=${MODEL:-Qwen/Qwen3-1.7B} GSM8K_TAG=${GSM8K_TAG:-gsm8k} DT=${DTYPE:+DTYPE=$DTYPE } SEED=${SEED:-42}
 tag_of() { if [[ $1 == 42 ]]; then echo "$GSM8K_TAG"; else echo "${GSM8K_TAG}_s$1"; fi; }  # seed 42 keeps the plain names
-KV_FMTS=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts,kv_drop_random,kv_drop_randspan
+KV_FMTS=${KV_FMTS:-kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts,kv_drop_random,kv_drop_randspan}
+PAR=${PARITY:+PARITY=$PARITY } ODD=1  # step gsm8k: passed to compute_pass.sh (odd: half the items)
+if [[ ${PARITY:-all} != all ]]; then ODD=2; fi
 RTT=2 POLL=${POLL:-60}
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 UVM="~/.local/bin/uv run python -m"
@@ -51,7 +54,7 @@ estimate() {  # minutes per step (causal: ~2 s sender + ~25 s judger per format 
     controller) echo 20 ;;
     causal) echo $((51 * (2 + 25 * $(($(tr -cd , <<<"$CAUSAL_FMTS" | wc -c) + 1))) / 60)) ;;
     kvtext) echo $(((K1 - K0 + 11) * (50 + 25 * 3) / 60)) ;;  # ~50 s of writing + three ~25 s answers per item
-    gsm8k) echo $(((I1 - I0) * (74 + 10 * 30) / 60)) ;;  # text (~74 s) + ten ~30 s Judger runs per item, per host
+    gsm8k) echo $(((I1 - I0) * (74 + ($(tr -cd , <<<"$KV_FMTS" | wc -c) + 1) * 30) / 60 / ODD)) ;;  # text (~74 s) + a ~30 s Judger run per KV format, per item, per host
     stress) echo 12 ;;
     sustain) echo 6 ;;
     *) echo 0 ;;
@@ -168,8 +171,8 @@ step_gsm8k() {  # one pass per host per seed in SEED, all at the same time (each
   local ok=0 s tag port=5600
   for s in $SEED; do
     tag=$(tag_of "$s")
-    ensure_job a "${tag}_a" "${DT}MODEL=$MODEL SEED=$s PORT=$port FIRST=$I0 scripts/compute_pass.sh results/${tag}_a.jsonl $I1 text $KV_FMTS" || ok=1
-    ensure_job b "${tag}_b" "${DT}MODEL=$MODEL SEED=$s PORT=$port FIRST=$I1 scripts/compute_pass.sh results/${tag}_b.jsonl $I2 text $KV_FMTS" || ok=1
+    ensure_job a "${tag}_a" "${DT}${PAR}MODEL=$MODEL SEED=$s PORT=$port FIRST=$I0 scripts/compute_pass.sh results/${tag}_a.jsonl $I1 text $KV_FMTS" || ok=1
+    ensure_job b "${tag}_b" "${DT}${PAR}MODEL=$MODEL SEED=$s PORT=$port FIRST=$I1 scripts/compute_pass.sh results/${tag}_b.jsonl $I2 text $KV_FMTS" || ok=1
     port=$((port + 1))
   done
   for s in $SEED; do

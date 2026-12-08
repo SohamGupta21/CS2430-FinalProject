@@ -8,6 +8,7 @@
 # MODEL=Qwen/Qwen3-1.7B (receiver and sender alike); DTYPE (empty: the agents' default, kvnet.agent --dtype).
 # SEED=42: the sender's generation and the Judger's sampling (sent with each message); another seed = another draw.
 # PORT=5600: the local receiver's port; passes running at the same time on one host need different ports.
+# PARITY=all (odd: only the held-out items of that range, kvnet.agent --parity; item 0 still warms up).
 # Resumable: rerun the same command after a crash. Full sender output: <out>.sender.log (the terminal shows item lines).
 set -euo pipefail
 OUT=$1 N=$2; shift 2
@@ -29,5 +30,5 @@ for _ in $(seq 900); do
   sleep 1
 done
 for f in "$@"; do
-  $UV run python -m kvnet.agent --role sender --port "$PORT" --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --seed "${SEED:-42}" --out "$OUT" 2>&1 | tee -a "${OUT%.jsonl}.sender.log" | { grep --line-buffered "^item" || true; }
+  $UV run python -m kvnet.agent --role sender --port "$PORT" --model_name "$MODEL" $DT --fmt ${f//,/ } --transport "${TRANSPORT:-codec}" --first "${FIRST:-0}" $WARM --max_samples "$N" --parity "${PARITY:-all}" --seed "${SEED:-42}" --out "$OUT" 2>&1 | tee -a "${OUT%.jsonl}.sender.log" | { grep --line-buffered "^item" || true; }
 done

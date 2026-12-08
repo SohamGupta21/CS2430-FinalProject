@@ -13,12 +13,19 @@
 #                                              (n:bw_mbps:load per segment; 0 = unshaped; kvnet.dynsim's default shape)
 #   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqdyn  PROFILE (required)  STRIPES=8  PIPELINE= (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  DOC_MAX=16000
 #        N=149 (documents to draw the held-out half from)  PORT=5559  PASSES="fixed cost"
+#        CHOICES="doc_text doc_kv" ACC_TOL=1 (the controller's formats and budget; the ext run: every document method at a
+#        5-point F1 budget) FIXED="doc_text doc_kv" (the fixed pass's formats: the baselines)
+#        CALIBRATE=0 CALIB_OUT= ONLINE_SENDER=0 (as scripts/longqa_controller.sh)
 # -> results/${TAG}_fixed.jsonl, ${TAG}_cost.jsonl on a; ${TAG}_stress.jsonl on b
 #    then: scripts/aws.sh pull; analyze --longqa_dynamic results/aws/a/${TAG}_{fixed,cost}.jsonl
 set -euo pipefail
 SCHEDULE=${1:-"14:0:none,14:2000:none,14:3000:prefill-loop,14:3000:none,14:0:none"} RTT=2 TAG=${TAG:-lqdyn}
 PROFILE=${PROFILE:?set PROFILE (kvnet.controller fit output; the final session: profiles/qwen3-1.7b_t4_longqa_final.json)} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30}
 LINK_JUMP=${LINK_JUMP:-2} DOC_MAX=${DOC_MAX:-16000} N=${N:-149} PORT=${PORT:-5559} PASSES=${PASSES:-"fixed cost"}
+CHOICES=${CHOICES:-"doc_text doc_kv"} ACC_TOL=${ACC_TOL:-1} FIXED=${FIXED:-"doc_text doc_kv"} CALIBRATE=${CALIBRATE:-0} CALIB_OUT=${CALIB_OUT:-}
+EXTRA=""  # the opt-in controller pieces (kvnet.agent --calibrate, --online_sender)
+if [[ $CALIBRATE != 0 ]]; then EXTRA="--calibrate $CALIBRATE${CALIB_OUT:+ --calib_out $CALIB_OUT}"; fi
+if [[ ${ONLINE_SENDER:-0} == 1 ]]; then EXTRA="$EXTRA --online_sender"; fi
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
@@ -40,8 +47,8 @@ trap cleanup EXIT
 COMMON="--host $B --port $PORT --task longqa --doc_tokens 1000 $DOC_MAX --parity odd --max_samples $N --transport fast --stripes $STRIPES --schedule $SCHEDULE --rtt_ms $RTT --netem scripts/netem.sh"
 for pass in $PASSES; do
   case $pass in
-    fixed) ARGS="--fmt doc_text doc_kv" ;;
-    cost) ARGS="--policy cost --profile $PROFILE --choices doc_text doc_kv --acc_tol 1 --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load online" ;;
+    fixed) ARGS="--fmt $FIXED" ;;
+    cost) ARGS="--policy cost --profile $PROFILE --choices $CHOICES --acc_tol $ACC_TOL --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load online $EXTRA" ;;
     *) echo "unknown pass: $pass (want fixed, cost)"; exit 1 ;;
   esac
   echo "pass $pass ($(date +%H:%M:%S))"

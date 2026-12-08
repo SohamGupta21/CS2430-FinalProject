@@ -19,16 +19,30 @@
 #                                   smoke plan (scripts/session.sh smoke_*, ~1 h each), results in results/smoke_raw*/,
 #                                   its own state (results/run_pairs_smoke.state); then python -m kvnet.smoke reads it.
 #                                   The real run's fresh moves the hosts' smoke results aside.
+#   EXT=1 scripts/run_pairs.sh      the ext run after the final one (scripts/session.sh ext_*; docs/experiments.md,
+#                                   section 8): results in results/ext_raw*/, state results/run_pairs_ext.state, log
+#                                   results/run_pairs_ext.log, the T4's ext profiles handed on (PROFILE_TAG=ext). Before a
+#                                   pair's fresh it checks that every file in its hosts' results/ is already here, pulled
+#                                   (results/final_raw*, smoke_raw*, ext_smoke_raw*, ext_raw*, aws), else it stops.
+#   EXT=1 SMOKE=1 scripts/run_pairs.sh   the ext smoke first (PAIRS=t4: scripts/session.sh ext_smoke_t4, ~1.5 h), results
+#                                   in results/ext_smoke_raw/, state results/run_pairs_ext_smoke.state
 set -uo pipefail
 cd "$(dirname "$0")/.."
-if [[ ${SMOKE:-0} == 1 ]]; then
+EXT=${EXT:-0} PTAG=final
+if [[ $EXT == 1 && ${SMOKE:-0} == 1 ]]; then
+  PAIRS=${PAIRS:-t4} STATE=results/run_pairs_ext_smoke.state RAW=results/ext_smoke_raw PLAN_PREFIX=ext_smoke_ PTAG=ext
+elif [[ $EXT == 1 ]]; then
+  PAIRS=${PAIRS:-"t4 l4 l40s"} STATE=results/run_pairs_ext.state RAW=results/ext_raw PLAN_PREFIX=ext_ PTAG=ext
+elif [[ ${SMOKE:-0} == 1 ]]; then
   PAIRS=${PAIRS:-"t4 l40s"} STATE=results/run_pairs_smoke.state RAW=results/smoke_raw PLAN_PREFIX=smoke_
 else
   PAIRS=${PAIRS:-"t4 l4 l40s"} STATE=results/run_pairs.state RAW=results/final_raw PLAN_PREFIX=
 fi
 export T4_RESULTS=$RAW  # where aws.sh profiles finds the T4 pair's pulled profiles once that pair is stopped
+export PROFILE_TAG=$PTAG  # which of them (aws.sh profiles: qwen3-*_t4_*<tag>.json)
 POLL=${POLL:-600}
 mkdir -p results && touch "$STATE"
+if [[ $EXT == 1 ]]; then exec > >(tee -a "${STATE%.state}.log") 2>&1; fi  # its own log; the earlier runs' stay as they are
 
 say() { echo "$(date '+%F %T') $*"; }
 notify() {  # a line here, and a macOS notification where there is one
@@ -62,6 +76,23 @@ ready() {  # ready PAIR: a fresh pair's boot-time updates done and both GPUs ans
   notify "$1: a GPU still does not answer after a reboot (nvidia-smi on both hosts); fix it, then run this again"
   return 1
 }
+pulled() {  # pulled PAIR: every file in both hosts' results/ is already here (by name, in one of the pair's pulled
+  # directories), so fresh moves aside nothing that exists only on the hosts; else it lists what is missing (EXT=1)
+  local p=$1 h there have miss dirs d
+  if [[ $p == t4 ]]; then dirs="results/final_raw results/smoke_raw results/ext_smoke_raw results/ext_raw results/aws"
+  else dirs="results/final_raw_$p results/smoke_raw_$p results/ext_smoke_raw_$p results/ext_raw_$p"; fi
+  for h in a b; do
+    there=$(aw "$p" ssh $h "find kvnet/results -type f 2>/dev/null | sed 's|^kvnet/results/||'" < /dev/null) \
+      || { notify "$p: could not list host $h's results/ (ssh?); run this again"; return 1; }
+    have=$(for d in $dirs; do [[ -d $d/$h ]] && (cd "$d/$h" && find . -type f | sed 's|^\./||'); done)
+    miss=$(LC_ALL=C comm -23 <(grep -v '^$' <<<"$there" | LC_ALL=C sort -u) <(LC_ALL=C sort -u <<<"$have"))  # one sort order
+    if [[ -n $miss ]]; then
+      notify "$p: host $h has $(wc -l <<<"$miss" | tr -d ' ') file(s) in results/ that are in none of $dirs (e.g. $(head -3 <<<"$miss" | tr '\n' ' ')): pull them first (DEST=<that run's directory> PAIR=$p scripts/aws.sh pull), then run this again"
+      return 1
+    fi
+    say "$p: host $h: all $(grep -c . <<<"$there" || true) files in results/ are pulled already"
+  done
+}
 status() {  # status PAIR: the session's state as one word (done, running, stopped), or nothing if a can't be reached
   local st
   st=$(on_a "$1" "scripts/session.sh status" 2>/dev/null) || return 0
@@ -93,7 +124,9 @@ for p in $PAIRS; do
   fi
   if ! has "$p" started; then  # a fresh session: code, empty results, the T4 profiles, start
     committed || exit 1
-    aw "$p" sync && ready "$p" && aw "$p" fresh || { notify "$p: sync, readiness or fresh failed; run this again"; exit 1; }
+    aw "$p" sync && ready "$p" || { notify "$p: sync or readiness failed; run this again"; exit 1; }
+    if [[ $EXT == 1 ]]; then pulled "$p" || exit 1; fi  # nothing that exists only on the hosts goes aside
+    aw "$p" fresh || { notify "$p: fresh failed; run this again"; exit 1; }
     if [[ $p != t4 ]]; then aw "$p" profiles || { notify "$p: no T4 profiles to hand on (is the T4 pair done?)"; exit 1; }; fi
     on_a "$p" "scripts/session.sh start $(plan "$p")" || { notify "$p: its session did not start"; exit 1; }
     echo "$p started" >> "$STATE"
@@ -139,8 +172,10 @@ for p in $PAIRS; do
 done
 if [[ ${SMOKE:-0} == 1 ]]; then  # the smoke-fit profiles must not reach the real run's hosts (sync copies profiles/)
   mkdir -p "$RAW/laptop_profiles"
-  for f in profiles/qwen3-*_t4_*final.json; do [[ -f $f ]] && mv "$f" "$RAW/laptop_profiles/"; done
-  notify "smoke run done. Read it: uv run python -m kvnet.smoke $RAW*; then the real run: scripts/run_pairs.sh"
+  for f in profiles/qwen3-*_t4_*$PTAG.json; do [[ -f $f ]] && mv "$f" "$RAW/laptop_profiles/"; done
+  notify "smoke run done. Read it: uv run python -m kvnet.smoke $RAW*; then the real run: $([[ $EXT == 1 ]] && echo "EXT=1 ")scripts/run_pairs.sh"
+elif [[ $EXT == 1 ]]; then
+  notify "every ext pair done (results in $RAW*). On the laptop: scripts/analyze_ext.sh"
 else
   notify "every pair done. On the laptop: uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl (needs the Jev key), then scripts/analyze_final.sh"
 fi

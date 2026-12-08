@@ -8,7 +8,7 @@
 #   scripts/longqa_controller.sh [n_items] ["<bws>"] ["<loads>"]     default 40 "0 1000" "none prefill-loop"
 #   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqctl  PROFILE (required: kvnet.controller fit on fold 0 of a --task longqa run)
 #        CHOICES="doc_text doc_kv" (the same state two ways: same answers, so ACC_TOL=1 admits both)
-#        TRANSPORT=fast STRIPES=8 (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
+#        TRANSPORT=fast STRIPES=8 PIPELINE= (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
 #        factor, or none)
 #        DOC_MAX=16000 (keep it as the fixed runs' longqa_full.sh used: item ids index the documents in that range, and
 #        a resume refuses an --out whose ids now name other documents; a document the loaded receiver cannot fit is
@@ -25,7 +25,7 @@ RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000}
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
-AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${PIPELINE:+ --pipeline $PIPELINE}"
 NBW=$(echo $BWS | wc -w | tr -d ' ') NLOAD=$(echo $LOADS | wc -w | tr -d ' ')
 # ~N/2 held-out documents per setting, ~5 s each on a T4 (sender read ~1.5 s at the ~6k-token mean, one hand-off, a
 # ~1 s answer; slower under load), plus ~2 min per stressor start and ~3 min for model loads

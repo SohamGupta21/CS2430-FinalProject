@@ -11,7 +11,7 @@
 # frame; the reply waits for the stressor's first report). Synchronous over ssh, resumable: rerun to continue.
 #   scripts/longqa_dynamic.sh ["<schedule>"]   default "14:0:none,14:2000:none,14:3000:prefill-loop,14:3000:none,14:0:none"
 #                                              (n:bw_mbps:load per segment; 0 = unshaped; kvnet.dynsim's default shape)
-#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqdyn  PROFILE (required)  STRIPES=8  REPROBE_S=30  LINK_JUMP=2  DOC_MAX=16000
+#   env: MODEL=Qwen/Qwen3-1.7B (a profile must be fit on the same model)  TAG=lqdyn  PROFILE (required)  STRIPES=8  PIPELINE= (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  DOC_MAX=16000
 #        N=149 (documents to draw the held-out half from)  PORT=5559  PASSES="fixed cost"
 # -> results/${TAG}_fixed.jsonl, ${TAG}_cost.jsonl on a; ${TAG}_stress.jsonl on b
 #    then: scripts/aws.sh pull; analyze --longqa_dynamic results/aws/a/${TAG}_{fixed,cost}.jsonl
@@ -22,7 +22,7 @@ LINK_JUMP=${LINK_JUMP:-2} DOC_MAX=${DOC_MAX:-16000} N=${N:-149} PORT=${PORT:-555
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
-AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL"
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${PIPELINE:+ --pipeline $PIPELINE}"
 M=$(tr ',' '\n' <<<"$SCHEDULE" | awk -F: '{s += $1} END {print s}')
 NLOAD=$(tr ',' '\n' <<<"$SCHEDULE" | awk -F: '$3 != "none" && $3 != prev {n++} {prev = $3} END {print n + 0}')
 # ~7 s per message for fixed (one read, both hand-offs), ~5 s for cost, ~2 min per stressor start, ~3 min model loads

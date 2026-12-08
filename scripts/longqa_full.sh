@@ -15,6 +15,8 @@
 #   env: MODEL=Qwen/Qwen3-1.7B  TAG=lqfull  N=149  STRIPES=8  STEPS="all links" (add load)  LOAD_BWS=4000  DOC_MAX=16000  PORT=5558
 #        DOC_MIN=1000 (documents of DOC_MIN-DOC_MAX tokens; item ids count within that range: give another range its own TAG)
 #        DTYPE (empty: fp16 on CUDA; bfloat16 if a model overflows)
+#        PIPELINE (empty: the agents' auto, pipelined on CUDA; off: the plain striped low-copy path on both hosts, faster for
+#          caches past ~4k tokens on the L40S; give it its own TAG)
 #        SUBSET=multifieldqa_en_e (the LongBench-E set; multi-passage QA, final runs:
 #          SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000")
 # Synchronous over ssh on purpose: if the connection drops, the sender dies with it, instead of running on under a link
@@ -30,7 +32,7 @@ source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 SUBSET=${SUBSET:-multifieldqa_en_e}  # the receiver reads it from each message's header
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
-AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${DTYPE:+ --dtype $DTYPE}"
+AGENT="~/.local/bin/uv run python -m kvnet.agent --model_name $MODEL${DTYPE:+ --dtype $DTYPE}${PIPELINE:+ --pipeline $PIPELINE}"
 NBW=$(echo $BWS | wc -w | tr -d ' ') NLB=$(echo $LOAD_BWS | wc -w | tr -d ' ')
 # minutes on a T4 (pilot): ~27 s per document with every format (notes ~8 s of writing, four answers), ~7 s with
 # doc_text and doc_kv only (one read ~1.5 s at the ~6k-token mean, a re-prefill, two answers), ~10 s of that loaded;

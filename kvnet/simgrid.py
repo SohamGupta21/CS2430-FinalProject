@@ -17,7 +17,8 @@ best method) the controller with acc_tol = budget: in full (kvnet.dynsim.FULL, t
 off at a time (kvnet.dynsim.ABLATIONS), plus static, told and oracle. The baseline for a budget is the best fixed
 method meeting it, picked afterwards on the held-out items themselves (kvnet.dynsim.best_fixed), a baseline that knows
 what the controller can only estimate. Profiles are fit on the other half (kvnet.controller.folds): the setup's own,
-and on the L4 and L40S also the T4's for the same model and dataset, carried over.
+and on the L4 and L40S also the T4's for the same model and dataset, carried over as is and self-calibrated
+(kvnet.controller.calibrated on what --calibrate would measure there, calibration_rows; the controller pays its time).
 
 Methods: GSM8K's Figure 1a set (FIG1A); documents: every method measured on every item (DOC_METHODS present). Quality
 per message is its measured F1 or correctness (several draws, as Qwen3-8B's three seeds: the share right). Not modeled:
@@ -103,6 +104,18 @@ def methods(task, recs):
     return tuple(f for f in DOC_METHODS if any(r["fmt"] == f for r in recs))
 
 
+def calibration_rows(train, fmts, task, k=None):
+    """What --calibrate K would measure: the fit-half items kvnet.controller.calibration_items picks, one row (the first
+    measured) per format."""
+    lengths = {r["item_id"]: r.get("doc_tokens") if task == "longqa" else None for r in train}
+    ids = set(ctl.calibration_items(lengths.items(), k or ctl.CALIBRATE[task]))
+    first = {}
+    for r in train:
+        if r["item_id"] in ids and r["fmt"] in fmts:
+            first.setdefault((r["fmt"], r["item_id"]), r)
+    return list(first.values())
+
+
 def profiles(train, task):
     """by_length: the controller's (GSM8K: one mean per part, as its hand-offs are about the same length); blind: one
     mean per part (the length-blind ablation)."""
@@ -135,7 +148,8 @@ def rows_of(meta, section, variant, world_key, world, res):
     for (prof, b), summ in res["runs"].items():
         bf, ba = res["fixed"][res["best_fixed"][b]], res["fixed"][res["best_allowed"][(prof, b)]]
         for k, s in summ.items():
-            out.append({**base, "profile": prof, "budget": b, "policy": k, "mean_s": s["total"] / n, "quality": s["quality"],
+            calib = 0.0 if k in ("told", "oracle", "static") else res["calib_s"][(prof, b)]  # in mean_s too
+            out.append({**base, "profile": prof, "budget": b, "policy": k, "mean_s": s["total"] / n, "calib_s": calib, "quality": s["quality"],
                         "best_fixed": res["best_fixed"][b], "vs_best_fixed": s["total"] / bf["total"] - 1,
                         "quality_vs_best_fixed": s["quality"] - bf["quality"], "vs_told": s["total"] / summ["told"]["total"] - 1,
                         "best_allowed": res["best_allowed"][(prof, b)], "vs_best_allowed": s["total"] / ba["total"] - 1,
@@ -150,10 +164,13 @@ def run_setup(name, n_random, n_sens, sens=True):
     fmts = methods(task, recs)
     train, test = dynsim.split(recs, fmts)
     profs = {"own": profiles(train, task)}
-    if carry:
+    if carry:  # the T4's profile as is, and rescaled by a self-calibration on this setup's fit half (kvnet.controller)
         c_task, _, c_paths, _ = SETUPS[carry]
         c_recs = records(c_paths)
-        profs["T4's"] = profiles(dynsim.split(c_recs, [f for f in fmts if any(r["fmt"] == f for r in c_recs)])[0], c_task)
+        t4 = profiles(dynsim.split(c_recs, [f for f in fmts if any(r["fmt"] == f for r in c_recs)])[0], c_task)
+        profs["T4's"] = t4
+        rows = calibration_rows(train, fmts, task)
+        profs["T4's, calibrated"] = {k: ctl.calibrated(t4[k], rows)[0] for k in t4} | {"calib": rows}
     load = slowdown(gpu)
     rtt, noise = 0.002, 0.1
     meta = {"setup": name, "task": task, "gpu": gpu}
@@ -240,6 +257,26 @@ def summary(rows, infos, args):
                 a = agg(rows, setup=i["setup"], section="changing", variant="base", profile="own", budget=b, policy=k)
                 cells.append(f"{pct(a['told'])} / {pct(a['allowed'])}")
             md.append(f"| {k} | {' | '.join(cells)} |")
+    carried = [i for i in infos if i["carried_from"]]
+    if carried:
+        md += ["\n## Self-calibration (changing schedules, full controller)\n",
+               "Mean seconds per message with the T4's profile as is, rescaled by a calibration at connect "
+               "(kvnet.controller.calibrated: its fit-half documents in every allowed format) before and after paying the "
+               "calibration's own time, and with the setup's own profile; the calibration's seconds; and what calibrating "
+               "saved over a whole schedule (T4's minus calibrated, before paying for it) next to what it cost.\n",
+               "| setup | budget | T4's | calibrated | calibrated, paying for it | own | calibration (s) | saved over a schedule (s) |",
+               "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+        for i in carried:
+            for b in dynsim.BUDGETS:
+                m = {}
+                for prof in ("T4's", "T4's, calibrated", "own"):
+                    rs = [r for r in rows if r["setup"] == i["setup"] and r["section"] == "changing" and r["profile"] == prof
+                          and r["budget"] == b and r["policy"] == "full"]  # fmt: skip
+                    m[prof] = (st.mean(r["mean_s"] for r in rs), st.mean(r["calib_s"] for r in rs),
+                               st.mean(r["messages"] for r in rs))  # fmt: skip
+                t4, (cal, cs, n), own = m["T4's"][0], m["T4's, calibrated"], m["own"][0]
+                md.append(f"| {i['setup']} | {b * 100:g} points | {t4:.3f} | {cal - cs / n:.3f} | {cal:.3f} | {own:.3f} | "
+                          f"{cs:.1f} | {(t4 - cal + cs / n) * n:.1f} |")
     if any(r["section"] == "sensitivity" for r in rows):
         md += [f"\n## Sensitivity at {PRIMARY * 100:g} points (full controller, own profile, random changing schedules)\n",
                "Each cell: mean time over the best fixed method the profile allows / over the told policy. RTT 50 ms keeps "

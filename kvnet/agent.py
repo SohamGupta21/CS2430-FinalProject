@@ -35,6 +35,12 @@ profiles; every reply but the run's first, a warmup, updates the estimate), --re
 transfer has measured it for that long), --link_jump (restart the link estimate after a change), --choices (formats it
 may pick). --parity splits like the profile fit (kvnet.controller.folds; for longqa, alternating within length buckets).
   uv run python -m kvnet.agent --role sender --policy cost --parity odd --max_samples 21 --out results/live.jsonl
+--online_sender (with --recv_load online) also corrects each format's sender parts from its own messages
+(kvnet.controller.OnlineLoad). --calibrate K, for a profile measured on other machines: at connect, before the first
+real message, hand off K of the profile's own fit-half items in every format the controller may pick (after item 0, a
+warmup), and rescale the profile's time parts to what they took (kvnet.controller.calibrated; quality stays the
+profile's). Those rows go to --calib_out, not --out (a restart reuses them); every decision records the factors and
+the calibration's seconds, which no row's t_e2e includes.
 
 --schedule "n:bw_mbps:load,...": changing conditions, by message (scripts/longqa_dynamic.sh). The run's items after the
 warmup (item 0, which runs under the first segment's conditions) take the segments in order; items past the schedule
@@ -459,6 +465,40 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
                 yield rec
 
 
+def calibrate(model, args, wire, controller, data, fold):
+    """--calibrate K: hand off K fit-half items (kvnet.controller.calibration_items, from items 1..--max_samples) in
+    every format the controller may pick, item 0 first in each as a warmup, through the ordinary fixed path; rescale the
+    controller's profile by them (kvnet.controller.calibrated). Returns the record every decision then carries (None
+    when the controller may pick only one format: nothing to choose between): the factors, and its cost two ways,
+    t_items (the K items' hand-offs, a shared reasoning once: what kvnet.dynsim.calibration_time charges) and t_calib
+    (wall clock in this process, warmup included; less after a restart)."""
+    allowed = controller.profile.allowed(controller.acc_tol, controller.choices)
+    if len(allowed) < 2:
+        return None
+    longqa_task = args.task == "longqa"
+    n = min(args.max_samples, len(data)) if longqa_task else args.max_samples
+    fit = [(i, data[i]["doc_tokens"] if longqa_task else None) for i in range(1, n) if fold(i) == 0]
+    ids = ctl.calibration_items(fit, args.calibrate)
+    src = data if longqa_task else list(islice(load_gsm8k(split="test"), max(ids) + 1))
+    out = args.calib_out or str(Path(args.out).with_suffix(".calib.jsonl"))
+    rows = records.read(out) if Path(out).exists() else []  # a restart: only what is missing runs
+    done = {(r["fmt"], r["item_id"]) for r in rows}
+    cargs = argparse.Namespace(**{**vars(args), "fmt": list(allowed), "policy": "fixed"})
+    t0 = time.perf_counter()
+    with records.open_append(out) as f:
+        for rec in run_sender(model, cargs, wire, [(i, src[i]) for i in (0, *ids)], done, rewarm=any(i == 0 for _, i in done)):
+            f.write(json.dumps(rec) + "\n")
+            f.flush()
+            rows.append(rec)
+    measured = [r for r in rows if r["item_id"] in ids and r["fmt"] in allowed and not r.get("oom")]
+    controller.profile, factors = ctl.calibrated(controller.profile, measured)
+    reads = {(r["item_id"], sender_mode(r["fmt"])): r["t_sender_gen"] for r in measured}  # one per shared generation
+    controller.calibration = {"factors": factors, "items": ids, "fmts": list(allowed), "rows": len(measured),
+                              "t_items": sum(r["t_e2e"] - r["t_sender_gen"] for r in measured) + sum(reads.values()),
+                              "t_calib": time.perf_counter() - t0, "out": out}  # fmt: skip
+    return controller.calibration
+
+
 def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
     base = fmt.removesuffix("+zstd")
     lens = latent_prompt_lens(model, args, item["question"]) if base in codec.DROP else None
@@ -537,6 +577,12 @@ def parse_args(argv=None):
                    help="--recv_load online: after this many messages without a re-prefill, pick the fastest re-prefilling "
                         "format once if it is predicted within --explore_gap of the choice, to refresh that estimate (0 = never)")
     p.add_argument("--explore_gap", type=float, default=0.25)
+    p.add_argument("--online_sender", action="store_true",
+                   help="--recv_load online: also correct each format's sender parts from its own messages (see module doc)")
+    p.add_argument("--calibrate", type=int, default=0,
+                   help="cost: at connect, hand off this many fit-half items in every allowed format and rescale the "
+                        "profile's times to them (kvnet.controller.CALIBRATE: 2; 0 = off; see module doc)")
+    p.add_argument("--calib_out", default=None, help="--calibrate: its rows (default: --out with .calib.jsonl)")
     p.add_argument("--reprobe_s", type=float, default=0.0,
                    help="cost, --link online: re-probe when no transfer has measured goodput for this many seconds (0: never)")
     p.add_argument("--link_jump", type=float, default=0.0,
@@ -582,6 +628,10 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     if args.dtype is None:
         args.dtype = ("bfloat16" if args.model_name in BF16_MODELS else "float16") if args.device.startswith("cuda") else "float32"
+    if (args.calibrate or args.online_sender) and args.policy != "cost":
+        p.error("--calibrate and --online_sender need --policy cost")
+    if args.online_sender and args.recv_load != "online":
+        p.error("--online_sender needs --recv_load online")
     args.answer_tokens = args.answer_tokens or longqa.SUBSETS[args.lq_subset]["answer_tokens"]  # 64 single-doc, 32 multi
     # fields LatentMAS prompts/methods read
     args.prompt, args.text_mas_context_length, args.latent_space_realign = "sequential", -1, False
@@ -624,8 +674,11 @@ def main():
             raise SystemExit(f"--policy cost: {foreign} not in both the profile and --task {args.task}'s formats (--profile, --choices)")
         if args.recv_load != "none" and not any(p.parts for p in profile.fmts.values()):
             raise SystemExit("--recv_load needs a by-length profile (python -m kvnet.controller fit on --task longqa records)")
+        if args.calibrate and not all(p.parts for p in profile.fmts.values()):
+            raise SystemExit("--calibrate needs time parts for every format (python -m kvnet.controller fit --deg 0 for GSM8K)")
         link = ctl.OnlineLink(jump=args.link_jump or None) if args.link == "online" else link_model
-        load = None if args.recv_load == "none" else ctl.OnlineLoad() if args.recv_load == "online" else float(args.recv_load)
+        online = args.recv_load == "online"
+        load = ctl.OnlineLoad(sender=args.online_sender) if online else None if args.recv_load == "none" else float(args.recv_load)
         ref = {"path": args.profile, "sha256": ctl.file_sha256(args.profile)}  # analyze loads exactly this profile
         controller = ctl.Controller(profile, link, args.acc_tol, args.bw_mbps, args.rtt_ms, ref, load, args.choices,
                                     args.explore, args.explore_gap)
@@ -662,6 +715,8 @@ def main():
         if controller is not None and args.link == "online":
             controller.t_probe = ctl.probe_link(wire, controller.link)
             print(f"probe {controller.t_probe * 1e3:.0f} ms: {controller.link.describe()}")
+        if controller is not None and args.calibrate and (c := calibrate(model, args, wire, controller, data, fold)):
+            print(f"calibrated in {c['t_calib']:.0f} s on items {c['items']}: {json.dumps(c['factors'])}")
         for rec in run_sender(model, args, wire, items, done, controller, (lambda i: cond.at(pos.get(i, -1))) if cond else None, rewarm):
             f.write(json.dumps(rec) + "\n")
             f.flush()

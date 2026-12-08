@@ -174,6 +174,59 @@ def test_simgrid_pipeline():
     assert any(line.startswith("| synthetic | own |") for line in md) and "## Sensitivity" in "\n".join(md)
 
 
+def test_calibration_time():
+    """A calibration at connect costs every allowed format's hand-offs of its items at the first segment's link, the
+    sender's reasoning once per item where formats share it (here the two KV formats; text writes its own); nothing
+    when only one format is allowed."""
+    train, test = ds.split(gsm8k_records(), GSM)
+    rows = [r for r in train if r["item_id"] in (2, 4)]
+    w = ds.World(test, ds.parse_schedule("10:0.1:1,10:1:1"), rtt_s=0.002, noise=0.0)
+    wire = lambda r: 0.002 + r["payload_bytes"] * 8 / 0.1e9  # noqa: E731
+    want = 2 * (50 + 1) + sum(r["t_encode"] + r["t_decode"] + r["t_recv_gen"] + wire(r) for r in rows)
+    assert abs(ds.calibration_time(w, rows, GSM) - want) < 1e-9
+    assert ds.calibration_time(w, rows, ("kv_full",)) == 0.0
+    kv = [r for r in rows if r["fmt"] != "text"]  # one shared reasoning per item, 1 s
+    want_kv = 2 * 1 + sum(r["t_encode"] + r["t_decode"] + r["t_recv_gen"] + wire(r) for r in kv)
+    assert abs(ds.calibration_time(w, rows, ("kv_full", "kv_latent_only")) - want_kv) < 1e-9
+
+
+def test_simgrid_calibrated():
+    """A setup carried from another GPU's records gets that profile as is and self-calibrated; the calibrated
+    controller pays its calibration in its time (rows' calib_s, in mean_s), the others do not, and the summary has the
+    calibration table. Here this GPU runs every part 3x as fast: calibrated, the profile is this setup's own."""
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from kvnet import simgrid
+
+    here = [{**r, **{k: r[k] / 3 for k in ("t_sender_gen", "t_encode", "t_decode", "t_recv_prefill", "t_recv_gen")}}
+            for r in gsm8k_records()]  # fmt: skip
+    with tempfile.TemporaryDirectory() as d:
+        paths = {}
+        for name, rs in (("there", gsm8k_records()), ("here", here)):
+            paths[name] = Path(d) / f"{name}.jsonl"
+            paths[name].write_text("".join(json.dumps(r) + "\n" for r in rs))
+        saved = simgrid.SETUPS, simgrid.slowdown, simgrid.FIG1A
+        simgrid.SETUPS = {"there": ("gsm8k", "T4", (str(paths["there"]),), None),
+                          "here": ("gsm8k", "L40S", (str(paths["here"]),), "there")}  # fmt: skip
+        simgrid.slowdown, simgrid.FIG1A = (lambda gpu: (1.5, 2.0)), GSM
+        try:
+            rows, info = simgrid.run_setup("here", n_random=1, n_sens=0, sens=False)
+        finally:
+            simgrid.SETUPS, simgrid.slowdown, simgrid.FIG1A = saved
+    assert set(info["allowed"]) == {"own", "T4's", "T4's, calibrated"}
+    full = [r for r in rows if r["policy"] == "full" and r["budget"] == 0.1]
+    cal = [r for r in full if r["profile"] == "T4's, calibrated"]
+    assert cal and all(r["calib_s"] > 0 for r in cal) and all(r["calib_s"] == 0 for r in full if r not in cal)
+    assert all(r["calib_s"] == 0 for r in rows if r["policy"] in ("told", "oracle", "static"))
+    own = {(r["section"], r["world"]): r for r in full if r["profile"] == "own"}
+    for r in cal:  # the same choices as the own profile once its calibration is paid
+        o = own[(r["section"], r["world"])]
+        assert r["picks"] == o["picks"] and abs(r["mean_s"] - r["calib_s"] / r["messages"] - o["mean_s"]) < 1e-9, (r, o)
+    md = "\n".join(simgrid.summary(rows, [info], type("A", (), {"n_random": 1, "n_sens": 0})()))
+    assert "## Self-calibration" in md and "| here | 10 points |" in md
+
 def test_common_draws():
     """Every policy meets the same documents and the same transfer noise; probes draw apart from messages."""
     _, test = ds.split(RECS)

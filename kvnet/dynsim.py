@@ -38,11 +38,13 @@ methods (choices) and on GSM8K records too, where a message's context length is 
 controller is told) and its quality is whether the Judger was right (F1 for documents). Lossy methods change answers,
 so each policy picks within a quality budget, the controller's acc_tol: the methods within that many points of the best
 profiled quality, then the fastest predicted. evaluate runs every method fixed and, per budget, the controller in full
-(FULL: online link + jump + re-probe + online load, by length) and with one piece off at a time (ABLATIONS), static,
+(FULL: online link + jump + re-probe + online load and sender factors, by length) and with one piece off at a time
+(ABLATIONS), static,
 told and oracle (the fastest realized within the budget). The baseline a budget is judged against is the best fixed
 method meeting it, picked afterwards on the held-out items' own quality (best_fixed). A load may be a (re-prefill,
-answer) pair, each GPU's measured slowdowns. Defaults are unchanged: compare(), robustness() and sweep() run the two
-document formats as before.
+answer) pair, each GPU's measured slowdowns. A profile may come with a self-calibration's rows (kvnet.controller
+.calibrated): the controller then pays their time first (calibration_time). Defaults are unchanged: compare(),
+robustness() and sweep() run the two document formats as before.
 """
 
 import argparse
@@ -206,11 +208,11 @@ def given_link(gbps, rtt_s):
 
 
 def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_load=0.3, load_est=True, link_est=True,
-        choices=CHOICE, acc_tol=1.0):  # fmt: skip
+        choices=CHOICE, acc_tol=1.0, sender_est=False):  # fmt: skip
     """One policy through the whole schedule: (rows, seconds probing at connect). policy: 'fixed:<fmt>', 'static',
     'online' (jump, reprobe_s, alphas, load_est and link_est say which estimators; link_est False: the starting link,
-    never updated), 'told' or 'oracle' (the faster realized format per message among those acc_tol allows). choices:
-    the formats a policy may pick, before the quality tolerance acc_tol. A row per message: its format, t_e2e (re-probes
+    never updated; sender_est: OnlineLoad(sender=True)), 'told' or 'oracle' (the faster realized format per message
+    among those acc_tol allows). choices: the formats a policy may pick, before the quality tolerance acc_tol. A row per message: its format, t_e2e (re-probes
     included, as kvnet.agent counts them in t_decide), probe time, quality q, and (online) the estimates the choice
     used."""
     now = [0.0]
@@ -219,7 +221,7 @@ def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_
     _, g0, load0 = world.msgs[0]
     if policy == "online":
         link = ctl.OnlineLink(alpha=alpha_link, jump=jump, clock=lambda: now[0]) if link_est else given_link(g0, world.rtt_s)
-        load = ctl.OnlineLoad(alpha=alpha_load) if load_est else None
+        load = ctl.OnlineLoad(alpha=alpha_load, sender=sender_est) if load_est else None
         c = ctl.Controller(profile, link, acc_tol, None if link_est else g0, None if link_est else 0, load=load, choices=choices,
                            explore=EXPLORE if load_est else 0)  # fmt: skip
         if link_est:
@@ -249,8 +251,10 @@ def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_
         e2e, xfer, recv, nbytes, ans, pre = world.cost(fmt, j)
         now[0] += e2e
         if policy == "online":  # ctx_tokens reads n back: doc_tokens (long documents) or n_ctx_tokens (GSM8K)
+            m = item[fmt]  # the sender's parts as measured (World.cost scales only the receiver's by load)
             c.observe(nbytes, xfer, {"fmt": fmt, "task": item["task"], "doc_tokens": n, "n_ctx_tokens": n, "t_recv_gen": recv,
-                                     "t_recv_prefill": pre, "n_answer_tokens": ans})  # fmt: skip
+                                     "t_recv_prefill": pre, "n_answer_tokens": ans, "t_sender_gen": m["sender_gen"],
+                                     "t_encode": m["encode"], "t_decode": m["decode"]})  # fmt: skip
         rows.append({"j": j, "seg": seg, "item": world.items[j], "n": n, "gbps": g, "load": load, "fmt": fmt,
                      "t_e2e": e2e + t_probe, "t_probe": t_probe, "q": item[fmt]["q"], **est})  # fmt: skip
     return rows, t_connect
@@ -318,13 +322,15 @@ def schedules(first, n_random, seed=0, **kw):
 
 
 BUDGETS = (0.0, 0.02, 0.05, 0.10)  # quality budgets: accuracy (GSM8K) or F1 (documents) below the best, 0-10 points
-FULL = {"policy": "online", "jump": DEFAULT_JUMP, "reprobe_s": DEFAULT_REPROBE_S}  # the live controller's settings
+# the live controller's settings (kvnet.agent --policy cost --recv_load online --online_sender)
+FULL = {"policy": "online", "jump": DEFAULT_JUMP, "reprobe_s": DEFAULT_REPROBE_S, "sender_est": True}
 ABLATIONS = {  # the full controller, then one piece off at a time
     "full": {},
     "no online link": {"link_est": False},  # the starting link, never updated (the load estimate stays)
     "no jump reset": {"jump": None},
     "no re-probing": {"reprobe_s": 0.0},
-    "no load estimate": {"load_est": False},
+    "no load estimate": {"load_est": False},  # neither the receiver's factors nor the sender's
+    "no sender estimate": {"sender_est": False},
     "length-blind": {"profile": "blind"},  # one mean time per part (Profile deg 0); GSM8K's profile is one already
 }
 
@@ -344,23 +350,44 @@ def best_fixed(fixed, budget, quality=None):
     return min((f for f in fixed if q[f] >= top - budget - 1e-9), key=lambda f: fixed[f]["total"])
 
 
+def calibration_time(world, rows, allowed):
+    """What a calibration at connect costs (kvnet.agent --calibrate), at the first segment's link: the rows of the
+    formats the controller may pick (none when it may pick only one: nothing to calibrate), the sender's reading or
+    reasoning counted once per item where formats share it (kvnet.agent.sender_mode: every doc_* format one read, GSM8K's
+    latent formats one reasoning; text and notes their own)."""
+    rows = [r for r in rows if r["fmt"] in allowed] if len(allowed) > 1 else []
+    shared = {}
+    for r in rows:
+        mode = r["fmt"] if r["fmt"] in ("text", "notes") else "shared"
+        shared[(r["item_id"], mode)] = r["t_sender_gen"]
+    return sum(shared.values()) + sum(sum(ctl.part_times(r).values()) - r["t_sender_gen"] + world.wire(r["payload_bytes"], world.msgs[0][1])
+                                      for r in rows)  # fmt: skip
+
+
 def evaluate(world, profiles, choices, budgets=BUDGETS, ablations=ABLATIONS, quality=None):
     """Every method fixed, then per profile and quality budget (the controller's acc_tol): the controller (FULL and
     each ablation), static, told and oracle, all through one world. profiles: name -> {"by_length": Profile, "blind":
-    Profile fit with deg 0}; quality: best_fixed's. Returns {"fixed": {format: summary}, "best_fixed": {budget:
-    format}, "runs": {(profile name, budget): {policy: summary}}, "best_allowed": {(profile name, budget): format}},
-    summaries as summarize() gives them. best_allowed: the fastest fixed method among those the profile allows at that
-    budget (the best the controller could do without choosing per message, given its own quality estimates)."""
+    Profile fit with deg 0, and optionally "calib": the rows a self-calibration measured, kvnet.controller.calibrated}:
+    a calibrated controller (FULL and each ablation) pays calibration_time before its first message, counted in its
+    total; quality: best_fixed's. Returns {"fixed": {format: summary}, "best_fixed": {budget: format}, "runs": {(profile
+    name, budget): {policy: summary}}, "best_allowed": {(profile name, budget): format}, "calib_s": {(profile name,
+    budget): seconds}}, summaries as summarize() gives them. best_allowed: the fastest fixed method among those the
+    profile allows at that budget (the best the controller could do without choosing per message, given its own quality
+    estimates)."""
     fixed = {f: summarize(world, *run(world, None, f"fixed:{f}"), choices=choices) for f in choices}
-    out = {"fixed": fixed, "best_fixed": {b: best_fixed(fixed, b, quality) for b in budgets}, "runs": {}, "best_allowed": {}}
+    out = {"fixed": fixed, "best_fixed": {b: best_fixed(fixed, b, quality) for b in budgets}, "runs": {}, "best_allowed": {},
+           "calib_s": {}}  # fmt: skip
     for name, prof in profiles.items():
         for b in budgets:
             kw = {"choices": choices, "acc_tol": b}
-            out["best_allowed"][(name, b)] = min(prof["by_length"].allowed(b, choices), key=lambda f: fixed[f]["total"])
+            allowed = prof["by_length"].allowed(b, choices)
+            out["best_allowed"][(name, b)] = min(allowed, key=lambda f: fixed[f]["total"])
+            t_calib = out["calib_s"][(name, b)] = calibration_time(world, prof.get("calib", ()), allowed)
             res = {k: run(world, prof["by_length"], k, **kw) for k in ("told", "oracle", "static")}
             for a, over in ablations.items():
                 over = dict(over)
-                res[a] = run(world, prof[over.pop("profile", "by_length")], **{**FULL, **over, **kw})
+                rows, tc = run(world, prof[over.pop("profile", "by_length")], **{**FULL, **over, **kw})
+                res[a] = rows, tc + t_calib
             told, oracle = res["told"][0], res["oracle"][0]
             out["runs"][(name, b)] = {k: summarize(world, rows, tc, told, oracle, choices) for k, (rows, tc) in res.items()}
     return out

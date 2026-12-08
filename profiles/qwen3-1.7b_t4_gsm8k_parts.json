@@ -1,0 +1,454 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen3-1.7B",
+  "train": "even",
+  "n_items": 100,
+  "sources": [
+   "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "results/final_raw/a/bw.jsonl"
+  ],
+  "format_source": {
+   "text": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_full": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_int8": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_int4": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_topk": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_latent_only": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_drop_critic": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_drop_planner": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_drop_prompts": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_drop_random": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl",
+   "kv_drop_randspan": "results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl"
+  },
+  "format_counts": {
+   "text": 100,
+   "kv_full": 100,
+   "kv_int8": 100,
+   "kv_int4": 100,
+   "kv_topk": 100,
+   "kv_latent_only": 100,
+   "kv_drop_critic": 100,
+   "kv_drop_planner": 100,
+   "kv_drop_prompts": 100,
+   "kv_drop_random": 100,
+   "kv_drop_randspan": 100
+  },
+  "task": "gsm8k",
+  "quality": "accuracy",
+  "by_length": true,
+  "ctx_tokens": [
+   452,
+   4136
+  ],
+  "deg": 0
+ },
+ "formats": {
+  "text": {
+   "acc": 0.86,
+   "t_compute": 71.56058958888005,
+   "bytes_per_ctx_token": 3.543142070236272,
+   "parts": {
+    "sender_gen": [
+     57.35837104586008
+    ],
+    "encode": [
+     1.5140070017878325e-05
+    ],
+    "decode": [
+     8.645430007163667e-06
+    ],
+    "recv_prefill": [
+     1.3978299557493301e-06
+    ],
+    "recv_answer": [
+     14.202193359690012
+    ],
+    "bytes": [
+     260.1988341281574,
+     3373.6491729731556
+    ]
+   },
+   "answer_tokens": 367.68
+  },
+  "kv_full": {
+   "acc": 0.85,
+   "t_compute": 23.063669695859627,
+   "bytes_per_ctx_token": 114688.0,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.1072108502401352
+    ],
+    "decode": [
+     0.05548462087015649
+    ],
+    "recv_prefill": [
+     2.7136197240906763e-06
+    ],
+    "recv_answer": [
+     21.585667709469945
+    ],
+    "bytes": [
+     0.0,
+     114688000.0
+    ]
+   },
+   "answer_tokens": 565.86
+  },
+  "kv_int8": {
+   "acc": 0.82,
+   "t_compute": 24.361595105340186,
+   "bytes_per_ctx_token": 58240.0,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.4294726133701808
+    ],
+    "decode": [
+     0.23961027798985018
+    ],
+    "recv_prefill": [
+     3.547709984559333e-06
+    ],
+    "recv_answer": [
+     22.377204864610498
+    ],
+    "bytes": [
+     0.0,
+     58240000.00000001
+    ]
+   },
+   "answer_tokens": 586.6
+  },
+  "kv_int4": {
+   "acc": 0.61,
+   "t_compute": 24.21461982045943,
+   "bytes_per_ctx_token": 32256.0,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.39629020001975745
+    ],
+    "decode": [
+     0.23765489142962914
+    ],
+    "recv_prefill": [
+     2.9469600667653147e-06
+    ],
+    "recv_answer": [
+     22.26536798039032
+    ],
+    "bytes": [
+     0.0,
+     32256000.000000004
+    ]
+   },
+   "answer_tokens": 583.55
+  },
+  "kv_topk": {
+   "acc": 0.88,
+   "t_compute": 27.0791995923598,
+   "bytes_per_ctx_token": 28734.20576511283,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.09812902608991862
+    ],
+    "decode": [
+     0.010006195880305314
+    ],
+    "recv_prefill": [
+     2.6283397710358264e-06
+    ],
+    "recv_answer": [
+     25.655757940390142
+    ],
+    "bytes": [
+     37525.61142729372,
+     28677837.19945211
+    ]
+   },
+   "answer_tokens": 670.98
+  },
+  "kv_latent_only": {
+   "acc": 0.87,
+   "t_compute": 37.94218073540967,
+   "bytes_per_ctx_token": 2995.582089552239,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.057302518490087107
+    ],
+    "decode": [
+     0.0025167333799981863
+    ],
+    "recv_prefill": [
+     2.077270164591028e-06
+    ],
+    "recv_answer": [
+     36.56705560460976
+    ],
+    "bytes": [
+     1605632.0000000023,
+     0.0
+    ]
+   },
+   "answer_tokens": 956.75
+  },
+  "kv_drop_critic": {
+   "acc": 0.88,
+   "t_compute": 22.25493577472982,
+   "bytes_per_ctx_token": 74675.58208955223,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.2096275334202801
+    ],
+    "decode": [
+     0.032670536570112735
+    ],
+    "recv_prefill": [
+     2.8630000269913587e-06
+    ],
+    "recv_answer": [
+     20.697331040079742
+    ],
+    "bytes": [
+     0.0,
+     74728180.48325107
+    ]
+   },
+   "answer_tokens": 541.71
+  },
+  "kv_drop_planner": {
+   "acc": 0.81,
+   "t_compute": 24.654082332799717,
+   "bytes_per_ctx_token": 84304.23880597015,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.2320882691600491
+    ],
+    "decode": [
+     0.03624017170999651
+    ],
+    "recv_prefill": [
+     2.751040028670105e-06
+    ],
+    "recv_answer": [
+     23.07044733922998
+    ],
+    "bytes": [
+     4205226.666666674,
+     76458666.66666669
+    ]
+   },
+   "answer_tokens": 602.23
+  },
+  "kv_drop_prompts": {
+   "acc": 0.89,
+   "t_compute": 35.55353502199003,
+   "bytes_per_ctx_token": 7274.985074626866,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.060181344570119116
+    ],
+    "decode": [
+     0.003362815540331213
+    ],
+    "recv_prefill": [
+     2.5090101189562126e-06
+    ],
+    "recv_answer": [
+     34.17468455120981
+    ],
+    "bytes": [
+     3899392.0000000023,
+     0.0
+    ]
+   },
+   "answer_tokens": 891.73
+  },
+  "kv_drop_random": {
+   "acc": 0.79,
+   "t_compute": 26.33130964054957,
+   "bytes_per_ctx_token": 74675.58208955223,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.20972819404025367
+    ],
+    "decode": [
+     0.032672755309740766
+    ],
+    "recv_prefill": [
+     2.87161998130614e-06
+    ],
+    "recv_answer": [
+     24.773602017919934
+    ],
+    "bytes": [
+     0.0,
+     74728180.48325107
+    ]
+   },
+   "answer_tokens": 647.38
+  },
+  "kv_drop_randspan": {
+   "acc": 0.83,
+   "t_compute": 26.250313111819413,
+   "bytes_per_ctx_token": 74675.58208955223,
+   "parts": {
+    "sender_gen": [
+     1.3153038016596657
+    ],
+    "encode": [
+     0.2090318376799224
+    ],
+    "decode": [
+     0.03262433490002877
+    ],
+    "recv_prefill": [
+     2.773579872155098e-06
+    ],
+    "recv_answer": [
+     24.693350363999933
+    ],
+    "bytes": [
+     0.0,
+     74728180.48325107
+    ]
+   },
+   "answer_tokens": 645.69
+  }
+ },
+ "link": [
+  [
+   0.0,
+   2.0,
+   0.0010884342108193664,
+   3.96518286492468e-09
+  ],
+  [
+   0.0,
+   50.0,
+   0.05526382345782828,
+   3.919769867471212e-09
+  ],
+  [
+   10.0,
+   2.0,
+   0.0025896951516974995,
+   8.066470941723518e-07
+  ],
+  [
+   10.0,
+   50.0,
+   0.04958128478671067,
+   8.066662944715146e-07
+  ],
+  [
+   25.0,
+   2.0,
+   0.0010076880523413917,
+   3.231259368120513e-07
+  ],
+  [
+   25.0,
+   50.0,
+   0.049281860395420776,
+   3.2312898195707673e-07
+  ],
+  [
+   50.0,
+   2.0,
+   0.0011376383950047334,
+   1.6194189499407993e-07
+  ],
+  [
+   50.0,
+   50.0,
+   0.04920128951615754,
+   1.6194953251309716e-07
+  ],
+  [
+   100.0,
+   2.0,
+   0.0009718030389877845,
+   8.13516325463909e-08
+  ],
+  [
+   100.0,
+   50.0,
+   0.04915174949455135,
+   8.135878616047817e-08
+  ],
+  [
+   250.0,
+   2.0,
+   0.0009616188074251004,
+   3.2987178093776804e-08
+  ],
+  [
+   250.0,
+   50.0,
+   0.05023262157236148,
+   3.299192447396433e-08
+  ],
+  [
+   500.0,
+   2.0,
+   0.00069934680419034,
+   1.6871321008081468e-08
+  ],
+  [
+   500.0,
+   50.0,
+   0.05149737228909862,
+   1.685167723932054e-08
+  ],
+  [
+   1000.0,
+   2.0,
+   0.0011225554472699458,
+   8.807378617394398e-09
+  ],
+  [
+   1000.0,
+   50.0,
+   0.05352768226318783,
+   8.762861863967602e-09
+  ],
+  [
+   2500.0,
+   2.0,
+   0.0010869779376063318,
+   3.969567984227951e-09
+  ],
+  [
+   2500.0,
+   50.0,
+   0.055323774720538024,
+   3.910811805255473e-09
+  ]
+ ]
+}

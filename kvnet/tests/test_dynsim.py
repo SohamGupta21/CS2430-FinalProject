@@ -227,6 +227,34 @@ def test_simgrid_calibrated():
     md = "\n".join(simgrid.summary(rows, [info], type("A", (), {"n_random": 1, "n_sens": 0})()))
     assert "## Self-calibration" in md and "| here | 10 points |" in md
 
+def test_split_estimate():
+    """D's estimate on the synthetic documents: a split hand-off is never slower than the better of re-reading and
+    sending the cache (k = 0 and k = n are among its points), gains most near their break-even link (~12k tokens at 5
+    Gbps here), recomputes less of each document as the link gets faster, and the summary renders."""
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from kvnet import simgrid
+
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "docs.jsonl"
+        path.write_text("".join(json.dumps({**r, "model": "Qwen/Qwen3-1.7B"}) + "\n" for r in RECS))
+        saved = simgrid.SETUPS, simgrid.slowdown
+        simgrid.SETUPS = {"synthetic": ("longqa", "T4", (str(path),), None)}
+        simgrid.slowdown = lambda gpu: (1.9, 1.0)
+        try:
+            rows = simgrid.split_estimate("synthetic")
+            md = "\n".join(simgrid.split_summary(["synthetic"]))
+        finally:
+            simgrid.SETUPS, simgrid.slowdown = saved
+    assert len(rows) == 2 * len(ds.LADDER["longqa"]) and all(r["split"] <= r["best of two"] + 1e-9 for r in rows)
+    idle = {r["gbps"]: r for r in rows if r["load"] == "idle"}
+    gain = {g: 1 - r["split"] / r["best of two"] for g, r in idle.items()}
+    assert max(gain, key=gain.get) == 5 and gain[5] > 0.05, gain
+    assert [idle[g]["k_frac"] for g in sorted(idle)] == sorted((idle[g]["k_frac"] for g in idle), reverse=True)
+    assert "| idle | 5 Gbps |" in md
+
 def test_common_draws():
     """Every policy meets the same documents and the same transfer noise; probes draw apart from messages."""
     _, test = ds.split(RECS)

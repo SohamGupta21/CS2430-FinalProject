@@ -28,6 +28,7 @@ the lossy document formats until a run measures them (their files join a setup's
   uv run python -m kvnet.simgrid                                    # every setup -> results/ext/sim/ (~10 min)
   uv run python -m kvnet.simgrid --setups "T4 1.7B GSM8K" --n_random 3 --n_sens 2 --out /tmp/sim   # a quick look
 Writes rows.csv (one row per world, profile, budget and policy), summary.md and meta.json (inputs and their sha256).
+  uv run python -m kvnet.simgrid --split    # only D's estimate (split_estimate) -> results/ext/split/split.md
 """
 
 import argparse
@@ -292,15 +293,75 @@ def summary(rows, infos, args):
     return md
 
 
+def split_estimate(name, n_points=64, rtt_s=0.002):
+    """D (optional; estimated, not built): a split hand-off. The sender would ship the document's token ids and the cache
+    of positions k..n only; the receiver re-prefills positions 0..k from the ids while the rest arrives, then joins the
+    two (valid: positions k..n depend only on tokens 0..n, which both sides have). Per held-out document of n tokens the
+    hand-off takes max(re-prefill(k), encode + wire + decode of positions k..n), at the best k on an n_points grid:
+    re-prefill(k) is the document's measured re-prefill scaled along the profile's curve (at k over at n), the codec
+    and the bytes in proportion to n - k, the wire as kvnet.dynsim.World's without noise. The sender's read and the
+    answer are as measured (doc_kv's), the busy receiver at the GPU's slowdown. Perfect overlap and a free join: an upper
+    bound. Rows: {load, gbps, re-read, cache, best of two (the better per document), split (mean seconds per message),
+    k_frac (median k / n)}."""
+    task, gpu, paths, _ = SETUPS[name]
+    recs = records(paths)
+    train, test = dynsim.split(recs, ("doc_text", "doc_kv"))
+    curve = profiles(train, task)["by_length"].fmts["doc_text"].parts["recv_prefill"]
+    wire = lambda nbytes, g: rtt_s + nbytes * 8 / (g * 1e9)  # noqa: E731
+    out = []
+    for load, (fp, fa) in (("idle", (1.0, 1.0)), ("busy", slowdown(gpu))):
+        for g in dynsim.LADDER["longqa"]:
+            t = {"re-read": [], "cache": [], "split": []}
+            ks = []
+            for it in test.values():
+                n, kv, tx = it["n"], it["doc_kv"], it["doc_text"]
+                common = kv["sender_gen"] + fa * kv["recv_answer"]
+                pre, codec = fp * tx["recv_prefill"], kv["encode"] + kv["decode"]
+                split = min((max(pre * ctl.poly(curve, k) / ctl.poly(curve, n) if k else 0.0,
+                                 (codec + wire(kv["bytes"], g)) * (n - k) / n if k < n else 0.0), k / n)
+                            for k in (n * j / n_points for j in range(n_points + 1)))  # fmt: skip
+                t["re-read"].append(common + pre)
+                t["cache"].append(common + codec + wire(kv["bytes"], g))
+                t["split"].append(common + split[0])
+                ks.append(split[1])
+            best = [min(a, b) for a, b in zip(t["re-read"], t["cache"])]
+            out.append({"load": load, "gbps": g, **{k: st.mean(v) for k, v in t.items()}, "best of two": st.mean(best),
+                        "k_frac": st.median(ks)})  # fmt: skip
+    return out
+
+
+def split_summary(names):
+    md = ["# Split hand-off (D): an estimate from measured parts, not built\n",
+          "Written by `python -m kvnet.simgrid --split` (kvnet.simgrid.split_estimate: assumptions there). Mean seconds per "
+          "held-out document: re-reading it, sending its cache, the better of the two per document, and a split hand-off "
+          "at its best split point (the receiver re-prefills the first k positions while the cache of the rest arrives); "
+          "'gain' = split over the better of the two - 1; k/n = the median share re-prefilled. Perfect overlap and a free "
+          "join: an upper bound.\n"]  # fmt: skip
+    for name in names:
+        md += [f"\n## {name}\n", "| receiver | link | re-read | cache | better of the two | split | gain | k/n |",
+               "|---|---|---|---|---|---|---|---|"]
+        for r in split_estimate(name):
+            md.append(f"| {r['load']} | {r['gbps']:g} Gbps | {r['re-read']:.2f} | {r['cache']:.2f} | {r['best of two']:.2f} | "
+                      f"{r['split']:.2f} | {pct(r['split'] / r['best of two'] - 1)} | {r['k_frac']:.2f} |")
+    return md
+
+
 def main():
     p = argparse.ArgumentParser(description="the controller simulated over every measured setup (kvnet.dynsim)")
     p.add_argument("--setups", nargs="+", default=list(SETUPS), choices=list(SETUPS))
     p.add_argument("--n_random", type=int, default=20, help="random changing schedules (after the task's first)")
     p.add_argument("--n_sens", type=int, default=10, help="random schedules per sensitivity variant (0: no sensitivity)")
-    p.add_argument("--out", default="results/ext/sim")
+    p.add_argument("--out", default=None, help="default results/ext/sim; with --split results/ext/split")
+    p.add_argument("--split", action="store_true", help="only the split hand-off estimate (D) for the document setups")
     args = p.parse_args()
-    out = Path(args.out)
+    out = Path(args.out or ("results/ext/split" if args.split else "results/ext/sim"))
     out.mkdir(parents=True, exist_ok=True)
+    args.out = str(out)
+    if args.split:
+        names = [n for n in args.setups if SETUPS[n][0] == "longqa"]
+        (out / "split.md").write_text("\n".join(split_summary(names)) + "\n")
+        print(f"wrote {out}/split.md ({len(names)} setups)")
+        return
     rows, infos = [], []
     for name in args.setups:
         t0 = time.perf_counter()

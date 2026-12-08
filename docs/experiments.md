@@ -452,11 +452,13 @@ they are (section 7, `final_results/`).
   - The L4 and L40S run the controller twice on those T4 profiles: self-calibrated (`--calibrate 2`, `extlqcal`,
     `extgsmcal`) and as they are (`extlqt4`, `extgsmt4`), the calibration comparison.
   - A session calibrates once, at its first controller run (idle, unshaped); the later runs reuse those rows
-    (`CALIB_OUT`; the decisions record `reused`), so the analysis charges the calibration once.
+    (`CALIB_OUT`; the decisions record `reused`), so the analysis charges the calibration once. GSM8K calibrates on
+    items 102 and 104, the first of the T4 profile's fit half (what `kvnet.simgrid` replays).
 - **8B and the other set:**
   - T4: HotpotQA, every method on 251 documents (`exthotpot`).
   - L4: Qwen3-8B benchmark (`bench_ext8b`) and documents (`extlq8b`), last in its plan because 8B on a 24 GB GPU may run
-    out of memory on the longest documents.
+    out of memory on the longest documents. A failure there (exit 3 included) is logged and skipped, not FATAL: the
+    session ends and the chain goes on to the L40S.
   - L40S: 8B documents over the plain striped transport (`PIPELINE=off`, `extlq8b`), one pipelined pass on the same
     held-out documents (`extlq8bpipe`, the comparison), and the 8B controller on a profile fit from the striped pass
     (`qwen3-8b_l40s_longqa_ext.json`).
@@ -472,7 +474,7 @@ they are (section 7, `final_results/`).
 
 About $80 in all. GSM8K dominates: its answers decode one token at a time, only ~1.3x faster on an L4 and ~1.6x on an
 L40S than on a T4 (the document runs' notes, decoding at length). If the L40S has no capacity by Saturday 2026-12-12,
-report the T4 and L4 only, with 8B from the L4.
+report the T4 and L4 only, with 8B from the L4 if it fit there.
 
 **How to run.** Ask Yash before each launch, start, `fresh`, stop or terminate (each costs money or changes AWS
 state):

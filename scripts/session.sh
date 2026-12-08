@@ -154,7 +154,9 @@ EOF
 # T4: its own profiles. L4 and L40S: the T4's, self-calibrated at the session's first controller run (one CALIB_OUT per
 # task, reused by the later runs) and, for the calibration comparison, as they are. The GSM8K profile is the final T4
 # run's (committed, time parts); the document one is fit by ext_t4 (fit_docs) and handed on (PROFILE_TAG=ext
-# scripts/aws.sh profiles; run_pairs.sh EXT=1 does it). Steps run by priority: 8B last on the L4, where it may not fit.
+# scripts/aws.sh profiles; run_pairs.sh EXT=1 does it). Steps run by priority: 8B last on the L4, where it may not fit
+# (16.4 GB of weights on a 24 GB GPU and a 16 GiB host): there a failure, exit 3 included, is logged and skipped, so the
+# session ends and run_pairs.sh goes on to the L40S, which runs 8B in full.
 EXT_TOL=0.05
 EXT_GSM_PROFILE=profiles/qwen3-1.7b_t4_gsm8k_parts.json EXT_DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_ext.json
 EXT_8B_PROFILE=profiles/qwen3-8b_l40s_longqa_ext.json
@@ -163,7 +165,7 @@ DOC_CACHES="doc_text doc_kv doc_kv_int8 doc_kv_int4 doc_kv_topk"  # measured at 
 GSM_KV=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts  # GSM_CHOICES' KV
 # the loaded GSM8K baselines: the formats within 5 points of the profile's best but text (~62 s of writing: 3x slower)
 GSM_BUSY="kv_full kv_topk kv_latent_only kv_drop_critic kv_drop_prompts"
-GSM_LINKS="10 100 1000 0"
+GSM_LINKS="0 10 100 1000"  # unshaped first: a session's first GSM8K controller run calibrates (idle, unshaped)
 plan_ext_t4() {
   local links="4000 2000 1000" busy="0 4000" dyn="12:0:none,12:2000:none,12:500:prefill-loop,12:4000:none,12:1000:none,12:0:prefill-loop"
   cat <<EOF
@@ -200,9 +202,9 @@ gsm8k|STEPS=gsm8k GSM8K_TAG=extgsm PARITY=odd KV_FMTS=$GSM_KV POLL=120 scripts/m
 gsm_controller|CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 100 "$GSM_LINKS"
 gsm_controller_t4|ext_gsm_ctl extgsmt4 100 1000
 gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 40 0 prefill-loop
-bench_8b|aside bench_ext8b_a.jsonl bench_ext8b_b.jsonl bench_link_ext8b.jsonl && TAG=ext8b MODELS="Qwen/Qwen3-8B" scripts/bench_pass.sh
-docs_8b|TAG=extlq8b MODEL=Qwen/Qwen3-8B ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
-docs_8b_links|MODEL=Qwen/Qwen3-8B ext_doc_links extlq8b "4000 2000 1000" "" ""
+bench_8b|{ aside bench_ext8b_a.jsonl bench_ext8b_b.jsonl bench_link_ext8b.jsonl && TAG=ext8b MODELS="Qwen/Qwen3-8B" scripts/bench_pass.sh; } || echo "   8B on the L4 failed (above; it may not fit): skipped, the L40S runs 8B"
+docs_8b|{ TAG=extlq8b MODEL=Qwen/Qwen3-8B ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh; } || echo "   8B on the L4 failed (above; it may not fit): skipped, the L40S runs 8B"
+docs_8b_links|{ MODEL=Qwen/Qwen3-8B ext_doc_links extlq8b "4000 2000 1000" "" ""; } || echo "   8B on the L4 failed (above; it may not fit): skipped, the L40S runs 8B"
 EOF
 }
 plan_ext_l40s() {

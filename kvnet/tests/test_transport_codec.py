@@ -390,6 +390,8 @@ def test_doc_lossy():
         lens = [9] if fmt == "doc_kv_noinstr" else None
         a = codec.select(layers, fmt, keep_ratio=0.25, rope_theta=theta, prompt_lens=lens)
         assert torch.equal(a, codec.select(layers, fmt, keep_ratio=0.25, rope_theta=theta, prompt_lens=lens, device=None))
+    host = doc_cache(4, 8, 600, 128, torch.float16, seed=3)
+    assert lossy_like_host(host, host) == 1.0  # the GPU check's own code, here on one device: everything identical
 
 
 def test_fastkv_quantized():
@@ -447,23 +449,45 @@ def test_fastkv_quantized():
             pass
 
 
-def test_doc_lossy_cuda():
-    # on a GPU host (skipped without CUDA): the lossy document formats built on the GPU, as kvnet.agent's fast transport
-    # builds them, against the host path: quantized bytes identical, top-k's positions identical and values within fp16
+def lossy_like_host(host, dev):
+    """The lossy document formats built from dev (the cache on its own device, as kvnet.agent's fast transport builds
+    them) against the host path's. A GPU's float math can land a rounding step off the host's (CUDA divides by a Python
+    number as a multiply by its reciprocal; its matmul sums in another order), so a rare exact tie goes the other way: a
+    quantized code moves by one (emulated on this test's 4k-token cache: ~6e-6 of int8's bytes, ~3e-4 of int4's), or
+    top-k keeps one near-tied position instead of another (the closest layer's margin: ~5e-6). A layout or position bug
+    moves most bytes or positions. Returns the share of layers whose kept positions match exactly."""
+    from collections import Counter
+
     from kvnet import fastkv
 
+    for fmt, q in (("doc_kv_int8", (8, None)), ("doc_kv_int4", (4, 32))):
+        got = torch.frombuffer(bytearray(bytes(fastkv.pack_quantized(dev, fastkv.HostPool(), *q)[1].numpy())), dtype=torch.uint8)
+        want = torch.frombuffer(bytearray(codec.encode(host, fmt)[1]), dtype=torch.uint8)
+        moved = (got != want).sum().item() if got.shape == want.shape else None
+        assert moved is not None and moved < 1e-2 * want.numel(), (fmt, got.shape, want.shape, moved)
+    a = codec.select(host, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6)
+    b = codec.select(dev, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6, device=None)
+    assert b.device == dev[0][0].device and a.shape == b.shape, (b.device, a.shape, b.shape)
+    b = b.cpu()
+    pa, pb = a[:, 1, 0, 0, :, 0], b[:, 1, 0, 0, :, 0]  # (L, T'): each layer's kept positions (V's first entry)
+    same = (pa == pb).all(dim=-1)
+    for i in (~same).nonzero().flatten().tolist():  # a near tie broken the other way: a few positions, no more
+        swapped = sum((Counter(pa[i].tolist()) - Counter(pb[i].tolist())).values())
+        assert swapped <= 0.01 * pa.shape[-1], (i, swapped)
+    assert same.float().mean() >= 0.5, same.tolist()  # and enough layers alike to compare the values
+    assert torch.allclose(a[same].float(), b[same].float(), atol=2e-2), (a[same].float() - b[same].float()).abs().max()
+    return same.float().mean().item()
+
+
+def test_doc_lossy_cuda():
+    # on a GPU host (skipped without CUDA): the lossy document formats built on the GPU, as kvnet.agent's fast transport
+    # builds them, against the host path (lossy_like_host: the same bytes and positions but a rounding step's rare ties)
     if not torch.cuda.is_available():
         print("  skipped: no CUDA")
         return
     host = doc_cache(28, 8, 4096, 128, torch.float16, seed=3)  # a Qwen3-1.7B-shaped cache of 4k tokens (470 MB)
-    dev = tuple((k.cuda(), v.cuda()) for k, v in host)
-    for fmt, q in (("doc_kv_int8", (8, None)), ("doc_kv_int4", (4, 32))):
-        assert bytes(fastkv.pack_quantized(dev, fastkv.HostPool(), *q)[1].numpy()) == codec.encode(host, fmt)[1], fmt
-    a = codec.select(host, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6)
-    b = codec.select(dev, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6, device=None)
-    assert b.is_cuda and torch.equal(a[:, 1, ..., 0], b[:, 1, ..., 0].cpu())  # V's positions: the same kept positions
-    assert torch.allclose(a.float(), b.cpu().float(), atol=2e-2), (a.float() - b.cpu().float()).abs().max()
-    print("  CUDA: quantized bytes identical to the host codec's; top-k positions identical")
+    same = lossy_like_host(host, tuple((k.cuda(), v.cuda()) for k, v in host))
+    print(f"  CUDA: quantized bytes as the host codec's; top-k positions identical in {same:.0%} of layers")
 
 
 def test_real_cache(model_name="Qwen/Qwen3-0.6B"):

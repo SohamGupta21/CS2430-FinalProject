@@ -294,6 +294,99 @@ def test_records_truncated_row():
         assert ctl.load_jsonl(Path(d) / "new" / "fresh.jsonl") == [{}]
 
 
+
+def faster(recs, f):
+    """Records from a machine running each part f[part] times as long as recs' (part -> factor; missing: 1)."""
+    out = []
+    for r in recs:
+        pre, ans = r["t_recv_prefill"], r["t_recv_gen"] - r["t_recv_prefill"]
+        g = lambda k: f.get(k, 1.0)  # noqa: E731
+        out.append({**r, "t_sender_gen": g("sender_gen") * r["t_sender_gen"], "t_encode": g("encode") * r["t_encode"],
+                    "t_decode": g("decode") * r["t_decode"], "t_recv_prefill": g("recv_prefill") * pre,
+                    "t_recv_gen": g("recv_prefill") * pre + g("recv_answer") * ans})  # fmt: skip
+    return out
+
+
+def test_calibration_items():
+    """Documents: the k closest to a log-spaced ladder from the shortest to the median length; GSM8K (no lengths): the
+    first k; all of them when k covers them."""
+    docs = [(i, 1000 * 2 ** (i / 2)) for i in range(1, 11)]  # 1.4k .. 32k; median ~7.2k
+    assert ctl.calibration_items(docs, 2) == [1, 6]
+    assert ctl.calibration_items(docs, 3) == [1, 3, 6]  # targets 1.4k, 3.1k, 6.8k
+    assert ctl.calibration_items([(9, None), (3, None), (5, None)], 2) == [3, 5]
+    assert ctl.calibration_items(docs[:2], 4) == [1, 2]
+
+
+def test_calibrated():
+    """A few messages from a machine whose parts each run at their own speed (a T4 profile on a faster GPU) rescale the
+    prior to it exactly, per format and part; quality and payloads stay the prior's; GSM8K-style profiles without time
+    parts are refused."""
+    recs = longqa_records(answer_tokens=20)
+    prior = ctl.Profile(recs)
+    f = {"sender_gen": 0.15, "encode": 0.1, "decode": 0.35, "recv_prefill": 0.13, "recv_answer": 0.7}
+    here = faster(recs, f)
+    rows = [r for r in here if r["item_id"] in (2, 11)]  # two documents, both formats
+    cal, factors = ctl.calibrated(prior, rows)
+    assert factors["doc_text"].keys() == {"sender_gen", "recv_prefill", "recv_answer"}  # doc_text has no encode/decode
+    assert all(abs(x - f[k]) < 1e-9 for d in factors.values() for k, x in d.items()), factors
+    truth = ctl.Profile(here)
+    for fmt in ("doc_text", "doc_kv"):
+        for n in (1500, 8000, 15000):
+            assert abs(cal.fmts[fmt].compute(n) - truth.fmts[fmt].compute(n)) < 1e-6 * truth.fmts[fmt].compute(n), (fmt, n)
+        assert cal.fmts[fmt].acc == prior.fmts[fmt].acc and cal.fmts[fmt].payload(9000) == prior.fmts[fmt].payload(9000)
+    assert prior.fmts["doc_text"].compute(8000) == ctl.Profile(recs).fmts["doc_text"].compute(8000)  # the prior untouched
+    gsm = ctl.Profile([{**r, "task": "gsm8k"} for r in recs])
+    try:
+        ctl.scaled(gsm, factors)
+        raise AssertionError("a profile without time parts was rescaled")
+    except ValueError:
+        pass
+
+
+def test_calibration_sums():
+    """Each factor is the format's total observed over total predicted: one short, odd message moves it in proportion
+    to its seconds, not as one vote in three."""
+    recs = longqa_records()
+    prior = ctl.Profile(recs)
+    rows = [r for r in recs if r["fmt"] == "doc_text" and r["item_id"] in (3, 12, 23)]
+    rows = [{**r, "t_sender_gen": 10 * r["t_sender_gen"]} if r["item_id"] == 3 else r for r in rows]
+    pred = [ctl.poly(prior.fmts["doc_text"].parts["sender_gen"], r["doc_tokens"]) for r in rows]
+    obs = [r["t_sender_gen"] for r in rows]
+    got = ctl.calibration_factors(prior, rows)["doc_text"]["sender_gen"]
+    assert abs(got - sum(obs) / sum(pred)) < 1e-9 and got < 2, got
+
+
+def test_online_sender():
+    """OnlineLoad(sender=True): a format whose sender parts take longer than predicted gets its own factor, an EWMA
+    toward observed / predicted, and the controller weighs it; one faster than predicted is still predicted at 1 (an
+    estimate learned only from the format picked would otherwise make the pick look ever cheaper), and noise around 1
+    does not drift a factor up; without sender=True, nothing changes."""
+    prof = ctl.Profile(longqa_records(answer_tokens=20))
+    n = 13000  # doc_kv chosen at 5 Gbps, doc_text close behind (test_explore)
+    c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad(sender=True))
+    assert c.choose(n)[0] == "doc_kv" and c.load.factors_for("doc_kv") == (1.0, 1.0, 1.0)
+    for r in faster(longqa_records(answer_tokens=20), {"sender_gen": 3.0, "encode": 3.0, "decode": 3.0})[1::2][:12]:
+        c.observe(r["payload_bytes"], 1.0, r)
+    assert 2.9 < c.load.sender["doc_kv"] <= 3.0 and "doc_text" not in c.load.sender, c.load.sender
+    fmt, rec = c.choose(n)
+    assert fmt == "doc_text" and rec["load"]["sender"]["doc_kv"] == c.load.sender["doc_kv"], rec["load"]
+    assert abs(rec["pred_e2e"]["doc_kv"] - ctl.predict(prof, GBPS5, "doc_kv", n, 5000, 2, c.load.factors_for("doc_kv"))) < 1e-12
+    for r in faster(longqa_records(answer_tokens=20), {"sender_gen": 0.2})[::2][:12]:
+        c.observe(r["payload_bytes"], 1.0, r)
+    assert c.load.sender["doc_text"] < 0.3 and c.load.factors_for("doc_text")[2] == 1.0, c.load.sender
+    noisy = ctl.OnlineLoad(sender=True)
+    for k in range(40):  # sender times alternately 20% over and under the prediction
+        noisy.observe(0.0, 0.0, 1.0, 1.0, "doc_kv", 1.2 if k % 2 else 0.8, 1.0)
+    assert noisy.factors_for("doc_kv")[2] < 1.05, noisy.sender
+    plain = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())
+    for r in faster(longqa_records(answer_tokens=20), {"sender_gen": 3.0})[1::2][:12]:
+        plain.observe(r["payload_bytes"], 1.0, r)
+    assert plain.load.sender is None and plain.load.factors_for("doc_kv") == plain.load.factors and "sender" not in plain.load.describe()
+    p = prof.fmts["doc_kv"]
+    parts = {k: ctl.poly(p.parts[k], n) for k in ctl.PARTS}
+    want = 2 * (parts["sender_gen"] + parts["encode"] + parts["decode"]) + 0.5 * parts["recv_prefill"] + 1.5 * parts["recv_answer"]
+    assert abs(p.compute(n, (0.5, 1.5, 2.0)) - want) < 1e-12 and p.compute(n, (0.5, 1.5)) == p.compute(n, (0.5, 1.5, 1.0))
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -14,6 +14,8 @@ sender's own transfers (probes at connect, then every message), with no label at
       --bw results/aws/a/bw.jsonl --out profiles/qwen3-1.7b_t4.json      # even items only: odd ones stay held out
   uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
       --out profiles/qwen3-1.7b_t4_longqa.json                           # by length (--task longqa records)
+  uv run python -m kvnet.controller fit --compute results/final_raw/a/gsm8k_a.jsonl,results/final_raw/b/gsm8k_b.jsonl \
+      --deg 0 --bw results/final_raw/a/bw.jsonl --out profiles/qwen3-1.7b_t4_gsm8k_parts.json   # GSM8K, time parts
 
 A format found in several --compute files (kv_full is in the midterm and the causal pass) is fit from the first file
 that has it, in --compute order; meta records each format's source and count.
@@ -36,6 +38,16 @@ well-measured transfer more than J times off it instead of averaging toward it, 
 measured goodput for s seconds, so the sender can re-probe (Controller.reprobe, kvnet.agent --reprobe_s) instead of
 trusting an estimate a run of small messages (text, notes) never refreshes. kvnet.dynsim replays these estimators
 against a schedule of link and load changes.
+
+Other machines (both opt-in): a profile measured on one GPU misjudges another (the T4's predicted the L40S re-reading
+~7.7x slower than it does), and the online factors learn a part only from the formats that get picked (OnlineLoad's
+doc). Self-calibration (calibrated; kvnet.agent --calibrate K) hands off K of the profile's own fit-half items in every
+format it may pick at connect, and rescales each format's time parts by what they took; quality stays the profile's (a
+property of the model and method, not the GPU). OnlineLoad(sender=True) (--online_sender) then raises a format's
+sender-side estimate when its own messages run slower than predicted. Replayed (kvnet.simgrid), two documents (~20 s)
+made the T4's profile choose as well as the L4's and L40S's own; within a 150-message session that saved less time
+than it took, as the online factors already recover within ~20 messages (results/ext/sim/summary.md).
+GSM8K profiles for either: fit with --deg 0 (one mean per time part).
 """
 
 import argparse
@@ -137,12 +149,12 @@ class FmtProfile:
 
     def compute(self, n, load=1.0):
         """Seconds outside the link for a context of n tokens (by length only: `load` scales the receiver's parts, one
-        factor for both or a (re-prefill, answer) pair)."""
+        factor for both or a (re-prefill, answer) pair, optionally a third for the sender's parts: OnlineLoad's)."""
         if self.parts is None:
             return self.t_compute
-        f_pre, f_ans = load if isinstance(load, tuple) else (load, load)
+        f_pre, f_ans, f_snd = (*load, 1.0)[:3] if isinstance(load, tuple) else (load, load, 1.0)
         p = {k: poly(self.parts[k], n) for k in PARTS}
-        return p["sender_gen"] + p["encode"] + p["decode"] + f_pre * p["recv_prefill"] + f_ans * p["recv_answer"]
+        return f_snd * (p["sender_gen"] + p["encode"] + p["decode"]) + f_pre * p["recv_prefill"] + f_ans * p["recv_answer"]
 
     def payload(self, n):
         return self.bytes_per_ctx_token * n if self.parts is None else poly(self.parts["bytes"], n)
@@ -322,17 +334,41 @@ class OnlineLoad:
     moves the re-prefill estimate, at the last measured proportion. since_prefill counts messages since the last re-prefill sample:
     Controller(explore=N) tries a re-prefilling format after N without one, if it is predicted within explore_gap of
     the choice, so a stale ratio cannot keep that format out for good. Needs a by-length profile. lo = 0.1 follows a
-    receiver up to 10x faster than profiled, not only a slower, loaded one."""
+    receiver up to 10x faster than profiled, not only a slower, loaded one.
 
-    def __init__(self, alpha=0.3, lo=0.1, hi=4.0):
+    Why this was not enough with the T4's profile on an L40S (the final run's live controller, 9-12% slower than always
+    re-reading): the profile predicted re-reading ~7.7x slower than the L40S does it, so the controller sent the cache,
+    and a cache hand-off has no re-prefill to measure. Its answers did move the answer factor, but only to 0.9-1.7
+    (decoding is memory-bound and sped up far less than prefill), and the re-prefill estimate, ratio 1 x answer,
+    followed it: re-reading kept losing on paper. Only exploration, at message 21, sampled a re-prefill; the ratio fell
+    to 0.16 at once and every later document was re-read. The sender's parts are not estimated at all (on the L40S its
+    reading took 0.14x the profile's, doc_kv's decode 0.35x). An estimator learns a part only from the formats it picks,
+    so a prior wrong enough to exclude a format stays wrong until something forces a sample; calibrated() measures every
+    part of every format at connect, before the first choice.
+
+    sender=True (kvnet.agent --online_sender): also a factor per format on its sender's parts (its reading or writing,
+    encode and decode): an EWMA of observed / predicted over that format's own messages, used only where above 1, so a
+    format that runs slower than predicted (a calibration that caught one short notes) stops looking cheap once picked,
+    while noise averages out (clipping each sample at 1 instead biased every picked format upward). Replayed
+    (kvnet.dynsim) the other ways lost: one factor shared by the formats, as the receiver's are, learned reading's 7x speedup from doc_text
+    and applied it to notes' writing (+39% time on the L40S from the T4's profile); allowed to fall, doc_kv's learned its
+    fast read while doc_text, sharing that read but no longer picked, kept the profile's slow one (+19% at 10-20 Gbps):
+    a speedup learned only from the format picked makes the pick look ever cheaper."""
+
+    def __init__(self, alpha=0.3, lo=0.1, hi=4.0, sender=False):
         self.alpha, self.lo, self.hi = alpha, lo, hi
         self.answer, self.ratio = 1.0, 1.0
         self.n_obs = self.n_prefill = self.since_prefill = 0
+        self.sender = {} if sender else None  # format -> EWMA of its sender's parts' observed / predicted (sender=True)
 
     @property
     def factors(self):
         """(re-prefill, answer) factors: FmtProfile.compute's load."""
         return self.ratio * self.answer, self.answer
+
+    def factors_for(self, fmt):
+        """factors, plus this format's sender factor (its EWMA, at least 1) with sender=True: FmtProfile.compute's load."""
+        return self.factors if self.sender is None else (*self.factors, max(1.0, self.sender.get(fmt, 1.0)))
 
     @property
     def factor(self):
@@ -342,7 +378,11 @@ class OnlineLoad:
     def _ewma(self, old, ratio):
         return (1 - self.alpha) * old + self.alpha * min(max(ratio, self.lo), self.hi)
 
-    def observe(self, obs_prefill, pred_prefill, obs_answer, pred_answer):
+    def observe(self, obs_prefill, pred_prefill, obs_answer, pred_answer, fmt=None, obs_sender=0.0, pred_sender=0.0):
+        """One reply: the receiver's parts observed and predicted unloaded; with sender=True, also fmt's sender parts
+        (its reading or writing, encode and decode, seconds)."""
+        if self.sender is not None and fmt is not None and pred_sender > 1e-3 and obs_sender > 0:
+            self.sender[fmt] = self._ewma(self.sender.get(fmt, 1.0), obs_sender / pred_sender)
         ans = obs_answer / pred_answer if pred_answer > 0 and obs_answer > 0 else None
         if ans is not None:
             self.answer = self._ewma(self.answer, ans)
@@ -356,7 +396,80 @@ class OnlineLoad:
 
     def describe(self):
         return {"mode": "online", "factor": self.factor, "answer": self.answer, "ratio": self.ratio, "n_obs": self.n_obs,
-                "n_prefill": self.n_prefill}
+                "n_prefill": self.n_prefill, **({"sender": dict(self.sender)} if self.sender is not None else {})}
+
+
+CALIBRATE = {"longqa": 2, "gsm8k": 2}  # items a calibration measures by default, each in every allowed format
+
+
+def calibration_items(items, k):
+    """The k items a calibration measures (kvnet.agent --calibrate; kvnet.simgrid replays it), from the fit half's
+    (item_id, length or None) pairs: documents, the k closest to lengths spread evenly on a log scale from the shortest
+    to the median (longer ones add the most seconds, notes written and caches sent, but no accuracy: a part's factor is
+    flat in length); GSM8K, the first k (its hand-offs are all about the same length). Replayed on the L4 and L40S, two
+    documents (~1.6k and ~7.4k tokens, ~20 s) chose as well as each GPU's own profile, four over the full range took
+    ~45 s for the same choices."""
+    items = sorted(items)
+    if k >= len(items):
+        return [i for i, _ in items]
+    if any(n is None for _, n in items):
+        return [i for i, _ in items[:k]]
+    ns = [n for _, n in items]
+    out = []
+    for t in np.geomspace(min(ns), np.median(ns), k):
+        out.append(min((x for x in items if x[0] not in out), key=lambda x: (abs(np.log(x[1] / t)), x[0]))[0])
+    return sorted(out)
+
+
+def calibration_factors(prior, rows):
+    """Self-calibration (kvnet.agent --calibrate): how fast this pair of machines runs each part (PARTS) of each format
+    against the prior profile, from a few messages measured at connect: format -> part -> that format's observed
+    seconds over the prior's predicted, summed over its rows (the answer's prediction scaled to the tokens answered). A
+    factor per part, not a new curve: a GPU changes how fast each kind of work runs, not how it grows with the context
+    (on the final run's L4 and L40S each part's ratio to the T4's profile was flat from 1k to 16k tokens: re-prefill
+    0.13x on the L40S in every length bucket), so a few messages pin it, where refitting every curve needs many per
+    format (GSM8K's take minutes each). Per format, not shared: formats do different work in the same part (notes'
+    sender writes while doc_kv's only reads; GSM8K's text writes for a minute, its latent formats take 10 steps), which
+    a GPU speeds up differently (on the L40S, reading 7x, writing ~2x); one shared factor made notes look free. Sums,
+    not a median of per-message ratios: a part varies most per message where it is short (how long notes run), and sums
+    weight the long messages, where the prior's curve is surest; replayed on the L4 and L40S, four documents put every
+    factor within 13% of what the whole fit half gives, the median up to 50% off. A factor still off (one short notes
+    making notes look cheap) is what OnlineLoad(sender=True) corrects once that format is picked."""
+    obs_s, pred_s = {}, {}
+    for r in rows:
+        p = prior.fmts.get(r["fmt"])
+        if p is None or p.parts is None:
+            continue
+        n, obs = ctx_tokens(r), part_times(r)
+        for k in PARTS:
+            pred = poly(p.parts[k], n)
+            if k == "recv_answer" and r.get("n_answer_tokens") and p.answer_tokens:
+                pred *= r["n_answer_tokens"] / p.answer_tokens
+            if pred > 1e-3 and obs[k] > 0:
+                obs_s[(r["fmt"], k)] = obs_s.get((r["fmt"], k), 0.0) + obs[k]
+                pred_s[(r["fmt"], k)] = pred_s.get((r["fmt"], k), 0.0) + pred
+    out = {}
+    for (f, k), o in obs_s.items():
+        out.setdefault(f, {})[k] = o / pred_s[(f, k)]
+    return out
+
+
+def scaled(prior, factors):
+    """The prior with each format's part curves x their factors (format -> part -> factor; missing: 1). Quality, payload
+    sizes and answer lengths stay the prior's: they depend on the model and the method, not the GPU (three GSM8K draws
+    on a T4 and an L40S agreed within noise)."""
+    if not all(p.parts for p in prior.fmts.values()):
+        raise ValueError("calibration needs a profile with time parts (fit on --task longqa records, or with --deg)")
+    out = Profile.from_dict(prior.to_dict(), prior.quality)  # a copy
+    for f, p in out.fmts.items():
+        p.parts |= {k: [c * factors.get(f, {}).get(k, 1.0) for c in p.parts[k]] for k in PARTS}
+    return out
+
+
+def calibrated(prior, rows):
+    """(the prior rescaled to the rows' machines, the factors): calibration_factors, then scaled."""
+    factors = calibration_factors(prior, rows)
+    return scaled(prior, factors), factors
 
 
 def predict(profile, link, fmt, n_ctx, bw, rtt, load=1.0):
@@ -381,6 +494,7 @@ class Controller:
         self.profile, self.link, self.acc_tol, self.bw, self.rtt = profile, link, acc_tol, bw, rtt
         self.profile_ref = profile_ref  # {"path", "sha256"} of the profile file, recorded with every decision
         self.t_probe = 0.0  # set by the caller after probing an OnlineLink (once per connection)
+        self.calibration = None  # set by the caller after --calibrate: its factors (scaled(prior, factors) decides)
         self.load, self.choices = load, choices
         self.explore, self.explore_gap = explore, explore_gap  # OnlineLoad only: see its doc
 
@@ -396,7 +510,9 @@ class Controller:
         t0 = time.perf_counter()
         allowed = self.profile.allowed(self.acc_tol, self.choices)
         load = self.load_factor()
-        pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt, load) for f in allowed}
+        per = isinstance(self.load, OnlineLoad) and self.load.sender is not None
+        pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt, self.load.factors_for(f) if per else load)
+                for f in allowed}  # fmt: skip
         fmt = min(pred, key=pred.get)
         explored = False
         if self.explore and isinstance(self.load, OnlineLoad) and self.load.since_prefill >= self.explore:
@@ -414,6 +530,8 @@ class Controller:
             rec["choices"] = list(self.choices)
         if explored:
             rec["explore"] = True
+        if self.calibration is not None:
+            rec["calibration"] = self.calibration
         return fmt, rec
 
     def reprobe(self, wire, max_age_s):
@@ -430,9 +548,13 @@ class Controller:
             self.link.observe(nbytes, t_xfer)
         p = self.profile.fmts.get(rec["fmt"]) if rec is not None else None
         if isinstance(self.load, OnlineLoad) and p is not None and p.parts is not None:
-            pre, ans = p.receiver_parts(ctx_tokens(rec), rec.get("n_answer_tokens"))
+            n = ctx_tokens(rec)
+            pre, ans = p.receiver_parts(n, rec.get("n_answer_tokens"))
             obs_pre = rec.get("t_recv_prefill", 0.0)
-            self.load.observe(obs_pre, pre, rec["t_recv_gen"] - obs_pre, ans)
+            snd = ("sender_gen", "encode", "decode")
+            obs_snd = sum(rec.get(f"t_{k}", 0.0) for k in snd) if self.load.sender is not None else 0.0
+            self.load.observe(obs_pre, pre, rec["t_recv_gen"] - obs_pre, ans, rec["fmt"], obs_snd,
+                              sum(poly(p.parts[k], n) for k in snd))  # fmt: skip
 
 
 def save_profile(path, profile, link, meta):
@@ -465,6 +587,9 @@ def main():
     p.add_argument("--train", choices=["even", "all"], default="even",
                    help="even: fit on fold 0, fold 1 stays held out (folds(): item parity for GSM8K, alternate within "
                         "each length bucket for longqa)")  # fmt: skip
+    p.add_argument("--deg", type=int, default=None,
+                   help="fit time parts by length with this degree for any task (0: one mean per part, e.g. GSM8K, so "
+                        "--recv_load online and --calibrate can use the profile); default: by length for longqa only")  # fmt: skip
     p.add_argument("--out", required=True)
     args = p.parse_args()
     # one pass = one argument, its comma-joined files pooled (e.g. the two hosts' halves of one causal pass)
@@ -477,14 +602,16 @@ def main():
         for f in dict.fromkeys(r["fmt"] for r in by_pass[arg]):
             source.setdefault(f, arg)
     recs = [r for arg, rs in by_pass.items() for r in rs if source[r["fmt"]] == arg]
-    profile, link = Profile(recs), LinkModel(load_jsonl(args.bw) if args.bw else [])
+    profile = Profile(recs) if args.deg is None else Profile(recs, by_length=True, deg=args.deg)
+    link = LinkModel(load_jsonl(args.bw) if args.bw else [])
     by_length = any(fp.parts for fp in profile.fmts.values())
     meta = {"model": recs[0]["model"], "train": args.train, "n_items": len({r["item_id"] for r in recs}),
             "sources": [*args.compute, *([args.bw] if args.bw else [])], "format_source": source,
             "format_counts": {f: sum(r["fmt"] == f for r in recs) for f in source}}  # fmt: skip
     if by_length:  # GSM8K profiles keep their old meta keys
         xs = [ctx_tokens(r) for r in recs]
-        meta |= {"task": recs[0].get("task"), "quality": profile.quality, "by_length": True, "ctx_tokens": [min(xs), max(xs)]}
+        meta |= {"task": recs[0].get("task"), "quality": profile.quality, "by_length": True, "ctx_tokens": [min(xs), max(xs)],
+                 **({"deg": args.deg} if args.deg is not None else {})}  # fmt: skip
     save_profile(args.out, profile, link, meta)
     q = "F1" if profile.quality == "f1" else "acc"
     for f, fp in profile.fmts.items():

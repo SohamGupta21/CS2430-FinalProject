@@ -442,9 +442,9 @@ they are (section 7, `final_results/`).
     `GSM_CHOICES` at a 5-point accuracy budget;
   - with a busy receiver, on 40 of them: the controller and the formats within the budget as fixed baselines
     (`FIXED`). Text is left out of those baselines: ~62 s of writing makes it ~3x slower than the rest.
-  - The replay baseline (every format on the same questions) is a compute pass: on the T4 the final run's
-    (`results/final_raw`), checked by `gsm_drift` (10 questions again, same machines?); on the L4 and L40S a new one on
-    the held-out half (`extgsm`).
+  - The replay baseline (every format on the same questions) is a compute pass: on the T4 the final run's for items
+    101-199 (`results/final_raw`, checked by `gsm_drift`: 10 questions again, same machines?) and a new one for
+    201-299 (`extgsm`); on the L4 and L40S a new one on all 100 (`extgsm`).
 - **Profiles:**
   - The T4 runs on its own profiles. The GSM8K one is the final T4 run's, fit with time parts
     (`profiles/qwen3-1.7b_t4_gsm8k_parts.json`); the document one is fit by `ext_t4` from `extlq_bw0`'s fit half
@@ -468,11 +468,11 @@ they are (section 7, `final_results/`).
 | pair | plan | hours | cost |
 |---|---|---|---|
 | T4 smoke | `ext_smoke_t4`: every new path on a few items, calibration and `PIPELINE=off` included | ~1.5 | ~$2 |
-| T4 (g4dn.xlarge) | `ext_t4`: documents ~4, GSM8K live ~6.3 (busy baselines ~2.5 of it), HotpotQA ~2 | ~13 | ~$14 |
+| T4 (g4dn.xlarge) | `ext_t4`: documents ~4, GSM8K live ~6.3 (busy baselines ~2.5 of it), held-out pass 201-299 ~2.2, HotpotQA ~2 | ~15 | ~$16 |
 | L4 (g6.xlarge) | `ext_l4`: documents ~3.5, GSM8K ~8.4 (held-out pass ~3.4), 8B ~2.2 | ~14 | ~$23 |
 | L40S (g6e.xlarge) | `ext_l40s`: documents ~2.5, 8B ~1.7, GSM8K ~6.8 | ~11 | ~$42 |
 
-About $80 in all. GSM8K dominates: its answers decode one token at a time, only ~1.3x faster on an L4 and ~1.6x on an
+About $82 in all. GSM8K dominates: its answers decode one token at a time, only ~1.3x faster on an L4 and ~1.6x on an
 L40S than on a T4 (the document runs' notes, decoding at length). If the L40S has no capacity by Saturday 2026-12-12,
 report the T4 and L4 only, with 8B from the L4 if it fit there.
 

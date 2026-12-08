@@ -30,6 +30,13 @@ kv_drop_randspan one contiguous run of them, in the order the droppable position
 Long-context QA (kvnet.longqa; the sender read a document): notes = utf-8 text; doc_text = the sender's prompt token
 ids (receiver re-prefills); doc_kv = their cache, as kv_full; doc_kv_noinstr = doc_kv without the sender's
 instruction span [N_SINK, prompt_lens[0]), keys re-rotated.
+The lossy methods of GSM8K, on the document's cache (KV_ALIAS: the same codecs, so the same bytes as on GSM8K):
+doc_kv_int8 = doc_kv as kv_int8; doc_kv_int4 = as kv_int4; doc_kv_topk = as kv_topk (the last WINDOW keys, the end of
+the question, stand in for the receiver's queries: SnapKV's observation window). kv_latent_only has no document
+counterpart (the document sender takes no latent steps); notes is the documents' compressed-text method. Under
+kvnet.agent's fast transport these are built on the cache's own GPU, not the host (select(device=...),
+kvnet.fastkv.pack_quantized): a document's cache is up to ~2 GB, where the host path costs seconds and, quantizing, ~7
+copies of the cache in host memory.
 """
 
 import math
@@ -39,14 +46,15 @@ import torch
 import zstandard
 from transformers import DynamicCache
 
-from kvnet.constants import DROP, RANDOM_DROP
+from kvnet.constants import DOC_LOSSY, DROP, RANDOM_DROP
 from kvnet.transport import MAX_PAYLOAD
 
-DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr")
+DOC = ("notes", "doc_text", "doc_kv", "doc_kv_noinstr", *DOC_LOSSY)
 TEXT, IDS = ("text", "notes"), ("chain_text", "doc_text")  # utf-8 strings; token ids the receiver re-prefills
 BASE = ("text", "kv_full", "kv_int8", "kv_int4", "kv_latent_only", "kv_topk", "chain_text", "chain_kv", "chain_kv_int8", *DROP, *DOC)
 FORMATS = BASE + tuple(f"{f}+zstd" for f in BASE if f not in TEXT + IDS)
-KV_ALIAS = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8", "doc_kv": "kv_full", "doc_kv_noinstr": "kv_full"}  # same KV codecs
+KV_ALIAS = {"chain_kv": "kv_full", "chain_kv_int8": "kv_int8", "doc_kv": "kv_full", "doc_kv_noinstr": "kv_full",
+            "doc_kv_int8": "kv_int8", "doc_kv_int4": "kv_int4", "doc_kv_topk": "kv_topk"}  # same KV codecs  # fmt: skip
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 QUANT = {"kv_int8": (8, None), "kv_int4": (4, 32)}  # bits, group size along head_dim (None = whole head)
 N_SINK, WINDOW = 4, 8  # kv_topk: always keep first N_SINK and last WINDOW positions
@@ -78,35 +86,40 @@ def encode(msg, fmt: str, latent_steps: int = 10, keep_ratio: float = 0.25, rope
     return header, payload, time.perf_counter() - t0
 
 
-def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_lens=None, seed=0):
-    """The (L, 2, B, H, T', D) host tensor a KV format ships, before serialization: the cache stacked and copied to the
-    host, then the format's positions kept and their keys re-rotated (kv_latent_only, kv_topk, kv_drop_*). encode
-    serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead."""
+def select(msg, fmt, latent_steps=10, keep_ratio=0.25, rope_theta=None, prompt_lens=None, seed=0, device="cpu"):
+    """The (L, 2, B, H, T', D) tensor a KV format ships, before serialization: the cache stacked, then the format's
+    positions kept and their keys re-rotated (kv_latent_only, kv_topk, kv_drop_*, doc_kv_noinstr, doc_kv_topk). encode
+    serializes it; kvnet.agent's fast transport packs it into a pinned buffer instead. device: where it is built, the
+    host (the default; every GSM8K format) or, None, the cache's own device (doc_kv_topk under the fast transport: a
+    document's cache is ~30x a GSM8K one, and choosing and re-rotating its positions on the host takes seconds)."""
     name = _base(fmt)
     layers = msg.to_legacy_cache() if isinstance(msg, DynamicCache) else msg
     k0 = layers[0][0]
+    device = k0.device if device is None else device
     T = k0.shape[-2]
     keep = None
     if name == "kv_latent_only" and N_SINK + latent_steps < T:
         keep = torch.cat([torch.arange(N_SINK), torch.arange(T - latent_steps, T)])
     elif name in DROP or name == "doc_kv_noinstr":
         keep = drop_keep(name, T, prompt_lens, latent_steps, seed)
-    if keep is not None:  # compacted one layer at a time: the same values, but only one layer's float32 re-rotation
-        # temporaries on the host (the whole cache at once took ~6 copies of it: a 15k-token document's 1.75 GB cache
-        # ran the T4 host's 16 GB out, HotpotQA's doc_kv_noinstr)
-        kv = torch.empty((len(layers), 2, *k0.shape[:-2], len(keep), k0.shape[-1]), dtype=k0.dtype)
-        layer = torch.empty((2, *k0.shape), dtype=k0.dtype)
+    topk = KV_ALIAS.get(name, name) == "kv_topk" and _topk_budget(T, keep_ratio) < T
+    if keep is not None or topk:  # compacted one layer at a time: the same values as compacting the stacked cache, but
+        # only one layer's float32 temporaries (the whole cache at once took ~6 copies of it: a 15k-token document's
+        # 1.75 GB cache ran the T4 host's 16 GB out, HotpotQA's doc_kv_noinstr)
+        kv = None
+        layer = torch.empty((2, *k0.shape), dtype=k0.dtype, device=device)
         for i, (k, v) in enumerate(layers):
             layer[0].copy_(k)
             layer[1].copy_(v)
-            kv[i] = _compact(layer, keep, rope_theta)
+            c = _compact(layer, _topk_keep(layer[0], keep_ratio) if topk else keep.to(layer.device), rope_theta)
+            if kv is None:
+                kv = torch.empty((len(layers), *c.shape), dtype=c.dtype, device=device)
+            kv[i] = c
         return kv
-    kv = torch.empty((len(layers), 2, *k0.shape), dtype=k0.dtype)  # (L, 2, B, H, T, D) on the host
+    kv = torch.empty((len(layers), 2, *k0.shape), dtype=k0.dtype, device=device)  # (L, 2, B, H, T, D)
     for i, (k, v) in enumerate(layers):  # layer by layer: no stacked copy of the whole cache on the GPU first
         kv[i, 0].copy_(k)
         kv[i, 1].copy_(v)
-    if name == "kv_topk":
-        kv = _topk(kv, keep_ratio, rope_theta)
     return kv
 
 
@@ -173,21 +186,19 @@ def dequantize(q, scale, bits, shape, dtype):
     return (x * scale.float()).reshape(shape).to(dtype)
 
 
-def _topk(kv, keep_ratio, rope_theta):
-    # ponytail: the last WINDOW keys stand in for queries (sender never sees the judger's queries);
-    # true SnapKV scores with real observation-window queries. Same positions kept for all heads of a layer.
-    L, _, B, H, T, D = kv.shape
-    budget = max(N_SINK + WINDOW, math.ceil(keep_ratio * T))
-    if budget >= T:
-        return kv
-    out = []
-    for layer in kv:  # (2, B, H, T, D)
-        k = layer[0].float()
-        attn = torch.softmax(k[:, :, -WINDOW:] @ k.transpose(-1, -2) / math.sqrt(D), dim=-1).sum(dim=(0, 1, 2))
-        mid = attn[N_SINK : T - WINDOW].topk(budget - N_SINK - WINDOW).indices.sort().values + N_SINK
-        keep = torch.cat([torch.arange(N_SINK), mid, torch.arange(T - WINDOW, T)])
-        out.append(_compact(layer, keep, rope_theta))
-    return torch.stack(out)
+def _topk_budget(T, keep_ratio):
+    return max(N_SINK + WINDOW, math.ceil(keep_ratio * T))
+
+
+def _topk_keep(k, keep_ratio):
+    """kv_topk's positions (sorted) of one layer's keys k (B, H, T, D): the sinks, the last WINDOW, and between them the
+    most attended. ponytail: the last WINDOW keys stand in for queries (the sender never sees the judger's queries);
+    true SnapKV scores with real observation-window queries. Same positions for all heads of a layer."""
+    T, D = k.shape[-2:]
+    k = k.float()
+    attn = torch.softmax(k[:, :, -WINDOW:] @ k.transpose(-1, -2) / math.sqrt(D), dim=-1).sum(dim=(0, 1, 2))
+    mid = attn[N_SINK : T - WINDOW].topk(_topk_budget(T, keep_ratio) - N_SINK - WINDOW).indices.sort().values + N_SINK
+    return torch.cat([torch.arange(N_SINK, device=k.device), mid, torch.arange(T - WINDOW, T, device=k.device)])
 
 
 def drop_keep(fmt, T, prompt_lens, latent_steps, seed=0):
@@ -239,14 +250,14 @@ def _compact(kv, keep, rope_theta):
     kv = kv[..., keep, :].clone()
     if rope_theta is not None:
         k = kv.select(kv.ndim - 5, 0)
-        k.copy_(rope_rotate(k, torch.arange(len(keep)) - keep, rope_theta))
+        k.copy_(rope_rotate(k, torch.arange(len(keep), device=keep.device) - keep, rope_theta))
     return kv
 
 
 def rope_rotate(x, delta, theta):
     """Rotate post-RoPE vectors x (..., T, D) by delta[T] positions (HF rotate_half convention)."""
     D = x.shape[-1]
-    inv_freq = 1.0 / theta ** (torch.arange(0, D, 2, dtype=torch.float32) / D)
+    inv_freq = 1.0 / theta ** (torch.arange(0, D, 2, dtype=torch.float32, device=x.device) / D)
     ang = delta.float()[:, None] * inv_freq  # (T, D/2)
     cos, sin = torch.cat([ang, ang], -1).cos(), torch.cat([ang, ang], -1).sin()
     xf = x.float()

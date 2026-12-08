@@ -26,6 +26,14 @@ Pipelined (CUDA; the frame on the wire is the same, so either side can pipeline 
 So the copies hide behind the wire instead of adding to it: t_encode becomes the launch, the sender's waits (if the
 copies ever fall behind the wire) land in t_xfer, and t_decode is only the tail after the last byte. The ack still
 goes when every byte has landed in host memory, so t_xfer measures the same thing either way.
+
+Quantized (doc_kv_int8, doc_kv_int4; header "quant": [bits, group]):
+  sender  : header, buf, t_pack = pack_quantized(cache, pool, bits, group)  # codec.quantize on the GPU, layer by layer
+  receiver: cache, t_unpack = unpack(header, payload, device)               # one copy of the codes, dequantized there
+The payload is byte for byte the codec's kv_int8 / kv_int4 payload (every layer's codes, then every layer's fp16
+scales), only built where the cache is: the codec path quantizes on the host, ~7 float32 copies of the cache there
+(a 16k-token document's 1.9 GB cache would not fit a T4 host's 16 GB) and seconds of CPU. Not pipelined (the scales of
+a layer arrive after every layer's codes); "shape"/"dtype" describe the dequantized cache.
 Like transport: no auth or encryption; bind non-loopback only inside a locked-down security group.
 """
 
@@ -84,6 +92,53 @@ def pack(cache, pool):
     sync(k0.device)
     header = {"fmt": "kv_fast", "shape": shape, "dtype": str(k0.dtype).removeprefix("torch."), "nbytes": nbytes}
     return header, buf, time.perf_counter() - t0
+
+
+def quant_layout(shape, bits, group):
+    """Bytes per layer of a quantized frame: (codes, fp16 scales), as codec.quantize lays them out (group None: one
+    scale per head vector)."""
+    n, g = math.prod(shape[1:]), group or shape[-1]
+    return n * bits // 8, n // g * 2
+
+
+def pack_quantized(cache, pool, bits, group=None):
+    """codec.quantize on the cache's own device, one layer at a time (one layer's float32 temporaries), into the pinned
+    buffer: every layer's codes, then every layer's scales, the codec's own payload layout. Returns (header, uint8 host
+    tensor, seconds)."""
+    t0 = time.perf_counter()
+    layers = cache.to_legacy_cache() if isinstance(cache, DynamicCache) else cache
+    k0 = layers[0][0]
+    shape, L = [len(layers), 2, *k0.shape], len(layers)
+    code_b, scale_b = quant_layout(shape, bits, group)
+    buf = pool.get(L * (code_b + scale_b))
+    layer = torch.empty((2, *k0.shape), dtype=k0.dtype, device=k0.device)
+    for i, (k, v) in enumerate(layers):  # stream-ordered: reusing `layer` waits for the copies out of the last one
+        layer[0].copy_(k)
+        layer[1].copy_(v)
+        q, scale = codec.quantize(layer, bits, group)
+        buf[i * code_b : (i + 1) * code_b].copy_(q, non_blocking=True)
+        buf[L * code_b + i * scale_b : L * code_b + (i + 1) * scale_b].copy_(scale.flatten().view(torch.uint8), non_blocking=True)
+    sync(k0.device)
+    header = {"fmt": "kv_fast", "shape": shape, "dtype": str(k0.dtype).removeprefix("torch."), "nbytes": buf.numel(),
+              "quant": [bits, group], "pipeline": False}  # fmt: skip
+    return header, buf, time.perf_counter() - t0
+
+
+def _unpack_quantized(header, payload, device):
+    """The frame's codes and scales to `device` in one copy, dequantized there a layer at a time into the cache."""
+    t0 = time.perf_counter()
+    dtype, shape = _check(header, payload.numel())
+    bits, group = header["quant"]
+    code_b, scale_b = quant_layout(shape, bits, group)
+    L = shape[0]
+    dev = payload.to(device, non_blocking=True)
+    cache = DynamicCache()
+    for i in range(L):
+        scale = dev[L * code_b + i * scale_b : L * code_b + (i + 1) * scale_b].view(torch.float16)
+        layer = codec.dequantize(dev[i * code_b : (i + 1) * code_b], scale.reshape(*shape[1:-1], -1, 1), bits, shape[1:], dtype)
+        cache.update(layer[0], layer[1], i)  # copies the layer in (as from_legacy_cache does); this one is freed next
+    sync(device)
+    return cache, time.perf_counter() - t0
 
 
 def pack_pipelined(cache, pool):
@@ -174,6 +229,8 @@ def unpack(header, payload, device):
     still in flight."""
     if isinstance(payload, Upload):
         return payload.finish()
+    if header.get("quant"):
+        return _unpack_quantized(header, payload, device)
     t0 = time.perf_counter()
     dtype, shape = _check(header, payload.numel())
     kv = payload.view(dtype).view(shape).to(device, non_blocking=True)
@@ -184,9 +241,14 @@ def unpack(header, payload, device):
 
 def _check(header, nbytes):
     dtype = codec.DTYPES[header["dtype"]]  # KeyError on anything else
-    shape = header["shape"]
-    if not (len(shape) == 6 and all(type(d) is int and d > 0 for d in shape)) or math.prod(shape) * dtype.itemsize != nbytes:
-        raise ValueError(f"bad kv_fast header: shape {shape}, dtype {header['dtype']}, {nbytes} bytes")
+    shape, quant = header["shape"], header.get("quant")
+    ok = len(shape) == 6 and all(type(d) is int and d > 0 for d in shape)
+    if ok and quant:  # [bits, group]: the codec's int8 (group None) or int4 (group 32) layouts only
+        ok = quant in ([8, None], [4, 32]) and shape[-1] % (quant[1] or shape[-1]) == 0 and sum(quant_layout(shape, *quant)) * shape[0] == nbytes
+    elif ok:
+        ok = math.prod(shape) * dtype.itemsize == nbytes
+    if not ok:
+        raise ValueError(f"bad kv_fast header: shape {shape}, dtype {header['dtype']}, quant {quant}, {nbytes} bytes")
     return dtype, shape
 
 
@@ -285,7 +347,7 @@ def recv_frame(ctrl, pool, stripes=None, device=None):
     view = memoryview(buf.numpy())
     # a frame may opt out ("pipeline": false: handoff_bench's non-pipelined hand-offs); probes are never uploaded
     up = None
-    if device is not None and not header.get("probe") and header.get("pipeline", True):
+    if device is not None and not header.get("probe") and header.get("pipeline", True) and not header.get("quant"):
         try:
             up = Upload(header, buf, device, k)
         except torch.cuda.OutOfMemoryError:  # no room for the cache on the GPU: read into the host buffer as unpipelined

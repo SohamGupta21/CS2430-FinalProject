@@ -18,10 +18,14 @@ that reproduce those pass it). The receiver reads every frame with fastkv.recv_f
 once copied (formats that ship the cache as is), the receiver copies each layer to the GPU as it lands. Rows record
 the transport, stripes and pipelining each message used.
 
---task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr): the
-sender reads a document plus the question, the receiver gets only the question and the hand-off. --lq_subset picks the
-LongBench-E set (multifieldqa_en_e, or the multi-passage hotpotqa_e / 2wikimqa_e); the receiver reads it from the
-header, and replies report its confidence in the answer (rows: answer_logprob, answer_min_prob).
+--task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr, and
+GSM8K's lossy methods on the document's cache, doc_kv_int8 / doc_kv_int4 / doc_kv_topk): the sender reads a document
+plus the question, the receiver gets only the question and the hand-off. --lq_subset picks the LongBench-E set
+(multifieldqa_en_e, or the multi-passage hotpotqa_e / 2wikimqa_e); the receiver reads it from the header, and replies
+report its confidence in the answer (rows: answer_logprob, answer_min_prob). Under --transport fast the lossy document
+formats are built on the sender's GPU (a document's cache is ~30x a GSM8K one): fastkv.pack_quantized quantizes each
+layer there into the pinned buffer (byte for byte the codec's kv_int8 / kv_int4 payload) and the receiver dequantizes
+on its GPU; doc_kv_topk picks and re-rotates positions there (codec.select(device=None)). Neither is pipelined.
 
 --policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
 (--profile), this question's exact KV length (--task longqa: the document's tokens, with a by-length profile), and the
@@ -60,6 +64,10 @@ from prompts import build_agent_messages_sequential_text_mas as text_prompt
 
 *SENDERS, JUDGER = default_agents()  # Planner, Critic, Refiner | Judger
 FAST_FMTS = ("kv_full", "kv_latent_only", "kv_topk", "chain_kv", *codec.DROP, "doc_kv", "doc_kv_noinstr")  # fp16 KV: fastkv under --transport fast
+# documents' lossy methods: fastkv under --transport fast too, built on the cache's GPU (a document's cache is ~30x a
+# GSM8K one): quantized (fastkv.pack_quantized: the codec's bytes) or top-k (codec.select on the GPU, then fastkv.pack)
+DOC_QUANT = {f: codec.QUANT[codec.KV_ALIAS[f]] for f in codec.DOC_LOSSY if codec.KV_ALIAS[f] in codec.QUANT}
+ON_DEVICE = tuple(f for f in codec.DOC_LOSSY if f not in DOC_QUANT)
 
 
 sync = fastkv.sync  # wait for the device's queued work (CUDA, MPS) before reading a clock
@@ -74,7 +82,7 @@ def tokenize(model, messages):
 def sender_mode(fmt):
     """Which sender reasoning a format ships: written text (text_mas), latent steps (latent_mas), KV-of-text, or for
     --task longqa the read document (doc_*) or notes written about it."""
-    if fmt in ("doc_text", "doc_kv", "doc_kv_noinstr"):
+    if fmt in ("doc_text", "doc_kv", "doc_kv_noinstr", *codec.DOC_LOSSY):
         return "doc"
     if fmt == "notes":
         return "notes"
@@ -162,7 +170,7 @@ class Wire:
     def send(self, msg, fmt, extra, prompt_lens=None, seed=0):
         """-> (header, payload bytes, t_encode, t_xfer, (transport, stripes, pipelined))"""
         a = self.args
-        if self.fast and fmt in FAST_FMTS:
+        if self.fast and (fmt in FAST_FMTS or fmt in codec.DOC_LOSSY):
             t0 = time.perf_counter()
             ready = None
             if fmt in ("kv_full", "chain_kv", "doc_kv"):  # the cache as is: GPU layers straight into the pinned buffer
@@ -170,8 +178,11 @@ class Wire:
                     header, buf, _, ready = fastkv.pack_pipelined(msg, self.pool)
                 else:
                     header, buf, _ = fastkv.pack(msg, self.pool)
-            else:  # the codec's position selection and re-rotation (on the host), then the same pinned buffer
-                kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed)
+            elif fmt in DOC_QUANT:  # quantized where the cache is, into the pinned buffer (the codec's payload bytes)
+                header, buf, _ = fastkv.pack_quantized(msg, self.pool, *DOC_QUANT[fmt])
+            else:  # the codec's position selection and re-rotation (on the host; ON_DEVICE: the cache's GPU), then the buffer
+                dev = None if fmt in ON_DEVICE else "cpu"  # None: the cache's own device
+                kv = codec.select(msg, fmt, a.latent_steps, a.keep_ratio, self.rope_theta, prompt_lens, seed, dev)
                 header, buf, _ = fastkv.pack(tuple((kv[i, 0], kv[i, 1]) for i in range(kv.shape[0])), self.pool)
             t_encode = time.perf_counter() - t0
             data = self._stripes()

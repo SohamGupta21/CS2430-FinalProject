@@ -60,6 +60,10 @@ def test_docs():
     assert run("docs", rows) == 0
     rows = [{**r, "oom": True} if r["fmt"] == "doc_text" and r["item_id"] > 15 else r for r in doc_rows()]
     assert run("docs", rows) == gate.FATAL  # half of doc_text out of memory: broken
+    # the lossy formats ship a quarter of the bytes, so their fixed costs weigh more and their goodput reads lower:
+    # not the link's fault, and not compared with the setting (the whole cache is)
+    lossy = [{**r, "fmt": "doc_kv_int4", "payload_bytes": 2.8e7} for r in doc_rows() if r["fmt"] == "doc_kv"]
+    assert run("docs", doc_rows() + lossy) == 0
 
 
 def test_drift():

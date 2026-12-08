@@ -347,9 +347,10 @@ class OnlineLoad:
     part of every format at connect, before the first choice.
 
     sender=True (kvnet.agent --online_sender): also a factor per format on its sender's parts (its reading or writing,
-    encode and decode), moved only by that format's own messages and only upward, so a format that runs slower than
-    predicted (a calibration that caught one short notes) stops looking cheap once picked. Replayed (kvnet.dynsim) the
-    other ways lost: one factor shared by the formats, as the receiver's are, learned reading's 7x speedup from doc_text
+    encode and decode): an EWMA of observed / predicted over that format's own messages, used only where above 1, so a
+    format that runs slower than predicted (a calibration that caught one short notes) stops looking cheap once picked,
+    while noise averages out (clipping each sample at 1 instead biased every picked format upward). Replayed
+    (kvnet.dynsim) the other ways lost: one factor shared by the formats, as the receiver's are, learned reading's 7x speedup from doc_text
     and applied it to notes' writing (+39% time on the L40S from the T4's profile); allowed to fall, doc_kv's learned its
     fast read while doc_text, sharing that read but no longer picked, kept the profile's slow one (+19% at 10-20 Gbps):
     a speedup learned only from the format picked makes the pick look ever cheaper."""
@@ -358,7 +359,7 @@ class OnlineLoad:
         self.alpha, self.lo, self.hi = alpha, lo, hi
         self.answer, self.ratio = 1.0, 1.0
         self.n_obs = self.n_prefill = self.since_prefill = 0
-        self.sender = {} if sender else None  # format -> factor on its sender's parts (sender=True)
+        self.sender = {} if sender else None  # format -> EWMA of its sender's parts' observed / predicted (sender=True)
 
     @property
     def factors(self):
@@ -366,8 +367,8 @@ class OnlineLoad:
         return self.ratio * self.answer, self.answer
 
     def factors_for(self, fmt):
-        """factors, plus this format's sender factor when there is one: FmtProfile.compute's load for fmt."""
-        return self.factors if self.sender is None else (*self.factors, self.sender.get(fmt, 1.0))
+        """factors, plus this format's sender factor (its EWMA, at least 1) with sender=True: FmtProfile.compute's load."""
+        return self.factors if self.sender is None else (*self.factors, max(1.0, self.sender.get(fmt, 1.0)))
 
     @property
     def factor(self):
@@ -381,8 +382,7 @@ class OnlineLoad:
         """One reply: the receiver's parts observed and predicted unloaded; with sender=True, also fmt's sender parts
         (its reading or writing, encode and decode, seconds)."""
         if self.sender is not None and fmt is not None and pred_sender > 1e-3 and obs_sender > 0:
-            old = self.sender.get(fmt, 1.0)
-            self.sender[fmt] = (1 - self.alpha) * old + self.alpha * min(max(obs_sender / pred_sender, 1.0), self.hi)
+            self.sender[fmt] = self._ewma(self.sender.get(fmt, 1.0), obs_sender / pred_sender)
         ans = obs_answer / pred_answer if pred_answer > 0 and obs_answer > 0 else None
         if ans is not None:
             self.answer = self._ewma(self.answer, ans)

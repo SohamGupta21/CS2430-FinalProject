@@ -357,10 +357,10 @@ def test_calibration_sums():
 
 
 def test_online_sender():
-    """OnlineLoad(sender=True): a format whose sender parts take longer than predicted gets its own factor, which rises
-    toward observed / predicted, and the controller weighs it; one that is faster than predicted keeps 1 (an estimate
-    learned only from the format picked would otherwise make the pick look ever cheaper); without sender=True,
-    nothing changes."""
+    """OnlineLoad(sender=True): a format whose sender parts take longer than predicted gets its own factor, an EWMA
+    toward observed / predicted, and the controller weighs it; one faster than predicted is still predicted at 1 (an
+    estimate learned only from the format picked would otherwise make the pick look ever cheaper), and noise around 1
+    does not drift a factor up; without sender=True, nothing changes."""
     prof = ctl.Profile(longqa_records(answer_tokens=20))
     n = 13000  # doc_kv chosen at 5 Gbps, doc_text close behind (test_explore)
     c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad(sender=True))
@@ -373,7 +373,11 @@ def test_online_sender():
     assert abs(rec["pred_e2e"]["doc_kv"] - ctl.predict(prof, GBPS5, "doc_kv", n, 5000, 2, c.load.factors_for("doc_kv"))) < 1e-12
     for r in faster(longqa_records(answer_tokens=20), {"sender_gen": 0.2})[::2][:12]:
         c.observe(r["payload_bytes"], 1.0, r)
-    assert c.load.sender["doc_text"] == 1.0, c.load.sender
+    assert c.load.sender["doc_text"] < 0.3 and c.load.factors_for("doc_text")[2] == 1.0, c.load.sender
+    noisy = ctl.OnlineLoad(sender=True)
+    for k in range(40):  # sender times alternately 20% over and under the prediction
+        noisy.observe(0.0, 0.0, 1.0, 1.0, "doc_kv", 1.2 if k % 2 else 0.8, 1.0)
+    assert noisy.factors_for("doc_kv")[2] < 1.05, noisy.sender
     plain = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())
     for r in faster(longqa_records(answer_tokens=20), {"sender_gen": 3.0})[1::2][:12]:
         plain.observe(r["payload_bytes"], 1.0, r)

@@ -16,7 +16,11 @@ zstd and text formats keep the codec path, and so does --transport codec everywh
 that reproduce those pass it). The receiver reads every frame with fastkv.recv_frame, which handles both. --pipeline
 (auto: on CUDA) overlaps the GPU <-> host copies with the wire on each side that has it: the sender sends each layer
 once copied (formats that ship the cache as is), the receiver copies each layer to the GPU as it lands. Rows record
-the transport, stripes and pipelining each message used.
+the transport, stripes and pipelining each message used. --pipeline off on both hosts (the document scripts' PIPELINE=off)
+leaves the plain striped low-copy path, kvnet.handoff_bench's "striped": on the final run's L40S it moved a 16k-token
+Qwen3-1.7B cache at 16.7 Gbps over 8 streams against 8.8 pipelined (the sender waited 0.48 s on its per-layer copies),
+a 1.25 s hand-off against 1.72, and won from ~4k tokens; on the T4 pipelining won (0.89 s against 1.31), on the L4 the
+two tied. So auto stays the default, and the L40S's document runs can opt out.
 
 --task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr, and
 GSM8K's lossy methods on the document's cache, doc_kv_int8 / doc_kv_int4 / doc_kv_topk): the sender reads a document

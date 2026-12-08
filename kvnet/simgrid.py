@@ -27,13 +27,19 @@ the lossy document formats until a run measures them (their files join a setup's
 
   uv run python -m kvnet.simgrid                                    # every setup -> results/ext/sim/ (~10 min)
   uv run python -m kvnet.simgrid --setups "T4 1.7B GSM8K" --n_random 3 --n_sens 2 --out /tmp/sim   # a quick look
+  uv run python -m kvnet.simgrid --ext                              # the ext run's document setups -> results/ext/sim_ext/
+  uv run python -m kvnet.simgrid --ext --pair T4=results/ext_smoke_raw --out /tmp/sim   # another pull (NAME=DIR)
 Writes rows.csv (one row per world, profile, budget and policy), summary.md and meta.json (inputs and their sha256).
+--ext: the document setups of the ext run (scripts/session.sh ext_*, pulled to results/ext_raw*), every method measured
+(the lossy caches next to the rest), from the files there (ext_setups); the GSM8K setups above already have every
+Figure 1a method.
   uv run python -m kvnet.simgrid --split    # only D's estimate (split_estimate) -> results/ext/split/split.md
 """
 
 import argparse
 import csv
 import json
+import re
 import statistics as st
 import subprocess
 import time
@@ -63,6 +69,25 @@ SETUPS = {  # name -> (task, GPU, unloaded runs: timing and quality, the T4 setu
     "L40S 8B GSM8K": ("gsm8k", "L40S", tuple(f"results/final_raw_l40s/{h}/gsm8k8b{s}_{h}.jsonl" for s in ("", "_s43", "_s44")
                                              for h in "ab"), None),  # fmt: skip
 }
+EXT = {"T4": "results/ext_raw/a", "L4": "results/ext_raw_l4/a", "L40S": "results/ext_raw_l40s/a"}  # the ext run's pulls
+
+
+def ext_setups(roots=None):
+    """The ext run's document setups that were pulled (a run at bw 0 is there), every method it measured: name ->
+    SETUPS entry, every unloaded run of the tag (<tag>_bw<bw>.jsonl). The L4's and L40S's Qwen3-1.7B MultiFieldQA carry
+    the T4's over, as the final setups do."""
+    out, t4 = {}, f"T4 1.7B {MFQA}, every method"
+    for gpu, root in (roots or EXT).items():
+        for tag, model, data in (("extlq", "1.7B", MFQA), ("exthotpot", "1.7B", "HotpotQA"), ("extlq8b", "8B", MFQA)):
+            runs = sorted((p for p in Path(root).glob(f"{tag}_bw*.jsonl") if re.fullmatch(rf"{tag}_bw\d+\.jsonl", p.name)),
+                          key=lambda p: int(re.search(r"_bw(\d+)", p.name).group(1)))  # fmt: skip
+            if not any(p.name == f"{tag}_bw0.jsonl" for p in runs):
+                continue
+            carry = t4 if (gpu, model, data) != ("T4", "1.7B", MFQA) and (model, data) == ("1.7B", MFQA) and t4 in out else None
+            out[f"{gpu} {model} {data}, every method"] = ("longqa", gpu, tuple(str(p) for p in runs), carry)
+    return out
+
+
 LOADED = {  # GPU -> (unloaded, loaded) Qwen3-1.7B MultiFieldQA runs on the same links: its slowdown next to gpu_load
     "T4": (files(T4, "lqfull_bw{}", 0, 4000), files(T4, "lqfull_bw{}_prefill-loop", 0, 4000)),
     "L4": (files(L4, "lqfull_bw{}", 0, 4000), files(L4, "lqfull_bw{}_prefill-loop", 0, 4000)),
@@ -348,13 +373,23 @@ def split_summary(names):
 
 def main():
     p = argparse.ArgumentParser(description="the controller simulated over every measured setup (kvnet.dynsim)")
-    p.add_argument("--setups", nargs="+", default=list(SETUPS), choices=list(SETUPS))
+    p.add_argument("--setups", nargs="+", default=None, help=f"default: every setup ({', '.join(SETUPS)}); --ext: every ext one")
+    p.add_argument("--ext", action="store_true", help="the ext run's document setups (ext_setups); default out results/ext/sim_ext")
+    p.add_argument("--pair", nargs="+", default=None, help="with --ext: NAME=DIR per pulled pair (default: EXT's)")
     p.add_argument("--n_random", type=int, default=20, help="random changing schedules (after the task's first)")
     p.add_argument("--n_sens", type=int, default=10, help="random schedules per sensitivity variant (0: no sensitivity)")
     p.add_argument("--out", default=None, help="default results/ext/sim; with --split results/ext/split")
     p.add_argument("--split", action="store_true", help="only the split hand-off estimate (D) for the document setups")
     args = p.parse_args()
-    out = Path(args.out or ("results/ext/split" if args.split else "results/ext/sim"))
+    roots = {n: f"{d}/a" for n, d in (s.split("=", 1) for s in args.pair)} if args.pair else EXT
+    ext = ext_setups(roots) if args.ext else {}
+    SETUPS.update(ext)
+    if args.ext and not ext:
+        p.error(f"--ext: no ext run pulled (none of {', '.join(f'{r}/extlq_bw0.jsonl' for r in roots.values())})")
+    args.setups = args.setups or list(ext or SETUPS)
+    if bad := [n for n in args.setups if n not in SETUPS]:
+        p.error(f"unknown setups {bad}; known: {list(SETUPS)}")
+    out = Path(args.out or ("results/ext/split" if args.split else "results/ext/sim_ext" if args.ext else "results/ext/sim"))
     out.mkdir(parents=True, exist_ok=True)
     args.out = str(out)
     if args.split:

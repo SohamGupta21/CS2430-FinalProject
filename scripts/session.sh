@@ -2,7 +2,8 @@
 # The final session for one machine pair, run ON host a, so the laptop only starts it, checks on it and pulls results
 # (docs/experiments.md, section 4). After `PAIR=<p> scripts/aws.sh up`, then `sync` and `fresh` (each with PAIR=<p>):
 #   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh start t4'   plans t4 | l4 | l40s (one per pair, run in
-#                                                                     that order; scripts/run_pairs.sh chains them)
+#                                                                     that order; scripts/run_pairs.sh chains them;
+#                                                                     the ext run: ext_t4 | ext_l4 | ext_l40s, EXT=1)
 #   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'     steps done, the current one, the log's tail
 #   PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh stop'       stop it (start again later: it resumes)
 #   scripts/session.sh plan t4                                         print the steps (anywhere; runs nothing)
@@ -144,6 +145,113 @@ docs_controller|wait_profile $DOC_PROFILE && PROFILE=$DOC_PROFILE scripts/longqa
 EOF
 }
 
+# ext plans: the run after the final one (the professor's feedback; docs/experiments.md, section 8). Every
+# Figure 1a method on both tasks (documents: the lossy caches doc_kv_int8/int4/topk and notes next to doc_text and
+# doc_kv; GSM8K: every format), and the controller live over all of them at a 5-point budget (EXT_TOL) on held-out items:
+# fixed links from 10 Mbps to the pair's maximum (unshaped, bw 0), idle and busy receiver (kvnet.gpu_load), one changing
+# schedule. Each step writes new file names (ext*), and the first step stops the session unless both hosts' results/
+# are empty (scripts/aws.sh fresh): nothing here resumes from, skips because of or appends to an older session's files.
+# T4: its own profiles. L4 and L40S: the T4's, self-calibrated at the session's first controller run (one CALIB_OUT per
+# task, reused by the later runs) and, for the calibration comparison, as they are. The GSM8K profile is the final T4
+# run's (committed, time parts); the document one is fit by ext_t4 (fit_docs) and handed on (PROFILE_TAG=ext
+# scripts/aws.sh profiles; run_pairs.sh EXT=1 does it). Steps run by priority: 8B last on the L4, where it may not fit.
+EXT_TOL=0.05
+EXT_GSM_PROFILE=profiles/qwen3-1.7b_t4_gsm8k_parts.json EXT_DOC_PROFILE=profiles/qwen3-1.7b_t4_longqa_ext.json
+EXT_8B_PROFILE=profiles/qwen3-8b_l40s_longqa_ext.json
+DOC_METHODS="doc_text doc_kv doc_kv_int8 doc_kv_int4 doc_kv_topk notes"  # what the document controller may pick
+DOC_CACHES="doc_text doc_kv doc_kv_int8 doc_kv_int4 doc_kv_topk"  # measured at shaped links (notes: ~1 KB, as at bw 0)
+GSM_KV=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts  # GSM_CHOICES' KV
+# the loaded GSM8K baselines: the formats within 5 points of the profile's best but text (~62 s of writing: 3x slower)
+GSM_BUSY="kv_full kv_topk kv_latent_only kv_drop_critic kv_drop_prompts"
+GSM_LINKS="10 100 1000 0"
+plan_ext_t4() {
+  local links="4000 2000 1000" busy="0 4000" dyn="12:0:none,12:2000:none,12:500:prefill-loop,12:4000:none,12:1000:none,12:0:prefill-loop"
+  cat <<EOF
+fresh|fresh_check
+prefetch|prefetch "Qwen/Qwen3-1.7B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+links|TAG=extlink scripts/link_check.sh "4000:2 2000:2 1000:2 100:2 10:2"
+bw|aside extbw.jsonl && OUT=extbw scripts/bw_pass.sh "2" "$GSM_LINKS"
+docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+fit_docs|fit_docs results/extlq_bw0.jsonl $EXT_DOC_PROFILE
+docs_links|ext_doc_links extlq "$links" 4000 "$busy"
+docs_controller|ext_doc_ctl extlqctl $EXT_DOC_PROFILE "$links" "$busy"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 scripts/longqa_dynamic.sh "$dyn"
+gsm_drift|PARITY=odd FIRST=101 scripts/compute_pass.sh results/extgsmdrift_a.jsonl 121 ${GSM_BUSY// /,} && gate a gsm8k results/extgsmdrift_a.jsonl
+gsm_controller|ext_gsm_ctl extgsm 100 "$GSM_LINKS"
+gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && ext_gsm_ctl extgsm 40 0 prefill-loop
+hotpot|TAG=exthotpot SUBSET=hotpotqa_e N=251 ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+EOF
+}
+plan_ext_l4() {
+  local links="8000 4000 2000 1000" busy="0 4000" dyn="12:0:none,12:2000:none,12:500:prefill-loop,12:8000:none,12:1000:none,12:0:prefill-loop"
+  cat <<EOF
+fresh|fresh_check
+prefetch|prefetch "Qwen/Qwen3-1.7B Qwen/Qwen3-8B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+links|TAG=extlink scripts/link_check.sh "8000:2 4000:2 2000:2 1000:2 100:2 10:2"
+bw|aside extbw.jsonl && OUT=extbw scripts/bw_pass.sh "2" "$GSM_LINKS"
+docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+docs_links|ext_doc_links extlq "$links" 4000 "$busy"
+docs_controller|wait_profile $EXT_DOC_PROFILE && CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl ext_doc_ctl extlqcal $EXT_DOC_PROFILE "$links" "$busy"
+docs_controller_t4|ext_doc_ctl extlqt4 $EXT_DOC_PROFILE "$links" "$busy"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
+gsm8k|STEPS=gsm8k GSM8K_TAG=extgsm PARITY=odd KV_FMTS=$GSM_KV POLL=120 scripts/measure.sh
+gsm_controller|CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 100 "$GSM_LINKS"
+gsm_controller_t4|ext_gsm_ctl extgsmt4 100 1000
+gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 40 0 prefill-loop
+bench_8b|aside bench_ext8b_a.jsonl bench_ext8b_b.jsonl bench_link_ext8b.jsonl && TAG=ext8b MODELS="Qwen/Qwen3-8B" scripts/bench_pass.sh
+docs_8b|TAG=extlq8b MODEL=Qwen/Qwen3-8B ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+docs_8b_links|MODEL=Qwen/Qwen3-8B ext_doc_links extlq8b "4000 2000 1000" "" ""
+EOF
+}
+plan_ext_l40s() {
+  local links="16000 8000 4000 2000 1000" busy="0 8000" dyn="12:0:none,12:8000:none,12:1000:prefill-loop,12:16000:none,12:2000:none,12:0:prefill-loop"
+  cat <<EOF
+fresh|fresh_check
+prefetch|prefetch "Qwen/Qwen3-1.7B Qwen/Qwen3-8B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-8B scripts/selftest.sh all
+links|TAG=extlink scripts/link_check.sh "16000:2 8000:2 4000:2 2000:2 1000:2 100:2 10:2"
+bw|aside extbw.jsonl && OUT=extbw scripts/bw_pass.sh "2" "$GSM_LINKS"
+docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+docs_links|ext_doc_links extlq "$links" 8000 "$busy"
+docs_controller|wait_profile $EXT_DOC_PROFILE && CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl ext_doc_ctl extlqcal $EXT_DOC_PROFILE "$links" "$busy"
+docs_controller_t4|ext_doc_ctl extlqt4 $EXT_DOC_PROFILE "$links" "$busy"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
+docs_8b|TAG=extlq8b MODEL=Qwen/Qwen3-8B PIPELINE=off ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+fit_8b|fit_docs results/extlq8b_bw0.jsonl $EXT_8B_PROFILE
+docs_8b_links|MODEL=Qwen/Qwen3-8B PIPELINE=off ext_doc_links extlq8b "16000 8000 4000 2000" "" ""
+docs_8b_pipelined|TAG=extlq8bpipe MODEL=Qwen/Qwen3-8B PARITY=odd STEPS=links scripts/longqa_full.sh "0"
+docs_8b_controller|MODEL=Qwen/Qwen3-8B PIPELINE=off ext_doc_ctl extlq8bctl $EXT_8B_PROFILE "16000 8000 4000 2000" ""
+gsm8k|STEPS=gsm8k GSM8K_TAG=extgsm PARITY=odd KV_FMTS=$GSM_KV POLL=120 scripts/measure.sh
+gsm_controller|CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 100 "$GSM_LINKS"
+gsm_controller_t4|ext_gsm_ctl extgsmt4 100 1000
+gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 40 0 prefill-loop
+EOF
+}
+# the ext smoke (T4, ~1.5 h): every new path of the ext plans on a few items, through the same helpers and gates, the
+# calibration and the plain striped path (PIPELINE=off) included, which the T4 plan itself does not run (8B: no T4)
+plan_ext_smoke_t4() {
+  cat <<EOF
+fresh|fresh_check
+prefetch|prefetch "Qwen/Qwen3-1.7B"
+selftest|DEVICE=cuda MODEL=Qwen/Qwen3-1.7B scripts/selftest.sh all
+links|TAG=extlink scripts/link_check.sh "4000:2 1000:2 10:2"
+bw|aside extbw.jsonl && OUT=extbw scripts/bw_pass.sh "2" "10 0"
+docs|TAG=extlq N=12 ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+fit_docs|fit_docs results/extlq_bw0.jsonl $EXT_DOC_PROFILE
+docs_links|N=12 ext_doc_links extlq 4000 4000 "0"
+docs_controller|N=12 ext_doc_ctl extlqctl $EXT_DOC_PROFILE 4000 0
+docs_calibrated|N=12 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl ext_doc_ctl extlqcal $EXT_DOC_PROFILE 4000 ""
+docs_dynamic|TAG=extlqdyn N=12 PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "2:0:none,2:1000:prefill-loop"
+docs_striped|TAG=extlqstriped N=12 PIPELINE=off PARITY=odd LINK_FMTS="doc_text doc_kv" STEPS=links scripts/longqa_full.sh "4000"
+gsm_drift|PARITY=odd FIRST=101 scripts/compute_pass.sh results/extgsmdrift_a.jsonl 105 ${GSM_BUSY// /,} && gate a gsm8k results/extgsmdrift_a.jsonl
+gsm_controller|CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 2 "0 10"
+gsm_busy|FIXED="kv_full kv_latent_only" ext_gsm_ctl extgsmfixed 1 0 prefill-loop && ext_gsm_ctl extgsm 1 0 prefill-loop
+hotpot|TAG=exthotpot SUBSET=hotpotqa_e N=4 ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
+EOF
+}
+
 # helpers the plans call
 aside() {  # aside FILE...: a step running again (it failed before) moves its partial outputs aside on both hosts first
   local stamp h
@@ -157,22 +265,24 @@ fit_gsm8k() {  # the GSM8K profile on the pass's even items (both halves: b's co
     && $UV run python -m kvnet.controller fit --compute "results/gsm8k_a.jsonl,$HOME/peer/gsm8k_b.jsonl" --bw results/bw.jsonl --out $GSM_PROFILE \
     && cp $GSM_PROFILE results/
 }
-fit_docs() {  # the long-document profile on the full run's fit half
-  $UV run python -m kvnet.controller fit --compute results/lqfull_bw0.jsonl --out $DOC_PROFILE && cp $DOC_PROFILE results/
+fit_docs() {  # fit_docs [RUN PROFILE]: the long-document profile on a full run's fit half (default: the final session's)
+  local run=${1:-results/lqfull_bw0.jsonl} out=${2:-$DOC_PROFILE}
+  $UV run python -m kvnet.controller fit --compute "$run" --out "$out" && cp "$out" results/
 }
 doc_links() {  # doc_links "<Mbps ...>" [REQUIRED_MBPS ...]: the document links netem held in this session's link check
   # (>= 90% of the setting with 8 streams, the KV path's stripes); a setting it did not check is kept. If none of the
   # planned links held: the highest checked setting below them that did (logged). Exit 3 (the session stops) when a
   # required link (the live controller's loaded link) did not hold, or nothing at 2 ms did. Prints the links; every
-  # decision also goes to results/doc_links.log.
+  # decision also goes to results/doc_links.log. env LINKS_TAG=linkcheck: the link check's file names (its TAG)
   python3 - "$@" <<'PY'
-import glob, json, re, statistics, sys
+import glob, json, os, re, statistics, sys
 links, required, keep, log = sys.argv[1].split(), sys.argv[2:], [], open("results/doc_links.log", "a")
+tag = os.environ.get("LINKS_TAG", "linkcheck")
 def say(m):
     print(m, file=sys.stderr)
     print(m, file=log)
 def delivered(bw):  # Gbps netem delivered at bw Mbps, RTT 2 ms, 8 streams (as kvnet.analyze.handoff.iperf_gbps); None: not checked
-    f = sorted(glob.glob(f"results/linkcheck_bw{bw}_rtt2_P8.json"))
+    f = sorted(glob.glob(f"results/{tag}_bw{bw}_rtt2_P8.json"))
     if not f:
         return None
     r = [x["sum"]["bits_per_second"] / 1e9 for x in json.load(open(f[-1])).get("intervals", [])]
@@ -187,7 +297,7 @@ if bad := [bw for bw in required if not held(bw)]:
     say(f"doc_links: the required link {bad} did not hold: the live controller's loaded runs depend on it; stopping")
     sys.exit(3)
 if not keep:
-    checked = sorted(int(m.group(1)) for f in glob.glob("results/linkcheck_bw*_rtt2_P8.json")
+    checked = sorted(int(m.group(1)) for f in glob.glob(f"results/{tag}_bw*_rtt2_P8.json")
                      if (m := re.search(r"_bw(\d+)_rtt2", f)) and int(m.group(1)) > 0)
     below = [bw for bw in checked if bw <= max(map(int, links)) and held(bw)]
     if not below:
@@ -203,12 +313,55 @@ wait_profile() {  # wait_profile FILE: the other pairs run the controller on the
   local n=0
   until [[ -f $1 ]]; do
     if ((n % 60 == 0)); then
-      echo "   waiting for $1 (${n} min so far): once the T4 session has done fit_docs, on the laptop: PAIR=$plan scripts/aws.sh profiles"
+      echo "   waiting for $1 (${n} min so far): once the T4 session has done fit_docs, on the laptop: PAIR=<this pair> scripts/aws.sh profiles (ext plans: PROFILE_TAG=ext)"
     fi
     sleep 60
     n=$((n + 1))
   done
   echo "   $1 is here"
+}
+fresh_check() {  # the ext plans' first step: both hosts' results/ hold nothing but this session's own start files
+  # (scripts/aws.sh fresh ran), else exit 3 (the session stops): an ext session never resumes from or appends to older files
+  local a b
+  a=$(cd results && ls -A | grep -vE "^session(\.pid|_${plan}(\.log|\.done|_manifest\.jsonl))$")
+  b=$(scripts/aws.sh ssh b "ls -A kvnet/results 2>/dev/null" < /dev/null) || { echo "   host b does not answer"; return 1; }
+  if [[ -n $a || -n $b ]]; then
+    echo "   results/ is not empty: from the laptop, PAIR=<pair> scripts/aws.sh fresh moves it aside (then start again)"
+    [[ -z $a ]] || echo "   host a: $(tr '\n' ' ' <<<"$a")"
+    [[ -z $b ]] || echo "   host b: $(tr '\n' ' ' <<<"$b")"
+    return 3
+  fi
+  echo "   both hosts' results/ are empty: a fresh start"
+}
+ext_doc_links() {  # ext_doc_links TAG "<links>" REQUIRED "<busy links>": the fixed document hand-offs on the held-out
+  # half: every cache (DOC_CACHES) at the links netem holds (doc_links; REQUIRED: the busy link must hold), doc_text alone
+  # at 100 and 10 Mbps (a cache would take minutes per document there), every cache next to kvnet.gpu_load at the busy
+  # links ("": none). Env passes on (MODEL, PIPELINE, N)
+  local held
+  held=$(LINKS_TAG=extlink doc_links "$2" $3) || return $?
+  TAG=$1 PARITY=odd LINK_FMTS="$DOC_CACHES" LOAD_BWS="$4" STEPS="links${4:+ load}" scripts/longqa_full.sh "$held" || return $?
+  TAG=$1 PARITY=odd LINK_FMTS=doc_text STEPS=links scripts/longqa_full.sh "100 10"
+}
+ext_doc_ctl() {  # ext_doc_ctl TAG PROFILE "<links>" "<busy links>": the document controller live on the held-out half,
+  # every method (DOC_METHODS) at EXT_TOL, link, load and sender parts online: idle at bw 0 first (where a calibration
+  # runs), the held links, 100 and 10 Mbps; then next to kvnet.gpu_load at the busy links ("": none). Env passes on
+  # (CALIBRATE, CALIB_OUT, MODEL, PIPELINE, N)
+  local held
+  held=$(LINKS_TAG=extlink doc_links "$3") || return $?
+  TAG=$1 PROFILE=$2 CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL ONLINE_SENDER=1 scripts/longqa_controller.sh "${N:-149}" "0 $held 100 10" none || return $?
+  [[ -z $4 ]] || TAG=$1 PROFILE=$2 CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL ONLINE_SENDER=1 scripts/longqa_controller.sh "${N:-149}" "$4" prefill-loop
+}
+ext_gsm_ctl() {  # ext_gsm_ctl TAG N "<links>" [LOAD]: the GSM8K controller live on N held-out items (odd, from 101), every
+  # format in GSM_CHOICES at EXT_TOL, link, load and sender parts online, over the compute pass's transport (codec);
+  # LOAD=prefill-loop: next to kvnet.gpu_load. FIXED="<fmts>": those formats on every item instead (the loaded
+  # baselines; the compute pass is unloaded). Env passes on (CALIBRATE, CALIB_OUT). Then the health gate on its files
+  local load=${4:-none} bw files=()
+  TAG=$1 FIRST=101 PROFILE=$EXT_GSM_PROFILE CHOICES="$GSM_CHOICES" ACC_TOL=$EXT_TOL RECV_LOAD=online ONLINE_SENDER=1 \
+    TRANSPORT=codec LOADS=$load scripts/controller_check.sh "$2" "$3" || return $?
+  for bw in $3; do
+    if [[ $load == none ]]; then files+=("results/controller_$1_bw$bw.jsonl"); else files+=("results/controller_$1_bw${bw}_$load.jsonl"); fi
+  done
+  gate a gsm8k "${files[@]}"
 }
 boot_b() {  # host b's boot id (empty if b does not answer): it changes when b restarts. No stdin: inside run()'s plan loop
   timeout 90 scripts/aws.sh ssh b 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null
@@ -242,7 +395,7 @@ imds() {  # imds PATH: an instance metadata value (instance-type)
 }
 restore_profiles() {  # profiles fit here earlier in the session, if something removed them (fit steps are not rerun)
   local f
-  for f in results/qwen3-*_final.json; do
+  for f in results/qwen3-*_final.json results/qwen3-*_ext.json; do
     [[ -f $f && ! -f profiles/${f#results/} ]] && cp "$f" profiles/ && echo "restored profiles/${f#results/} from results/"
   done
   return 0
@@ -264,7 +417,7 @@ alive() {  # the session recorded in results/session.pid is running (a pid reuse
     && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'session.sh run'
 }
 
-steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4, l40s, or smoke_t4, smoke_l4, smoke_l40s)" >&2; return 1; }; }
+steps() { "plan_$1" 2>/dev/null || { echo "unknown plan: $1 (want t4, l4, l40s, smoke_t4, smoke_l4, smoke_l40s, or ext_t4, ext_l4, ext_l40s, ext_smoke_t4)" >&2; return 1; }; }
 
 manifest() {  # manifest PLAN EVENT: what this start (or end) ran on, one JSON line in results/session_<plan>_manifest.jsonl
   # (pulled with the rest; kvnet.verify checks one commit per pair). models: the Hugging Face snapshot of each cached

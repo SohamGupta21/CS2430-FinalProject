@@ -11,7 +11,7 @@
 #                          results/final_raw_<pair> for other pairs; the midterm's were DEST=results/aws)
 #   scripts/aws.sh profiles  the T4 pair's fitted controller profiles (its host a's results/) into profiles/ here and
 #                          onto this pair's host a: the L4 and L40S sessions' last step (the controller with the T4
-#                          profile) waits for them
+#                          profile) waits for them. PROFILE_TAG=ext: the ext session's (qwen3-*_t4_*ext.json)
 #   scripts/aws.sh check   read-only: your login, the GPU quota, a dry run (nothing launches) of launching TYPE, and
 #                          whether the machine image (AMI) is still there
 #   scripts/aws.sh state   the pair's machines' states (running, stopped, ...): read-only
@@ -121,7 +121,7 @@ sync)
     # --delete spares what the hosts make themselves: results/, older sessions' results_<time>/ (fresh), the profiles
     # session.sh fits there (protected: a laptop copy of the same name still replaces it)
     rsync -az --delete -e "$SSH" --exclude .venv --exclude results --exclude __pycache__ --exclude '.aws_*' --exclude guidance --exclude report \
-      --exclude '*.pdf' --exclude .ruff_cache --filter 'P /results_*/' --filter 'P /profiles/*_final.json' ./ "ubuntu@$h:kvnet/"
+      --exclude '*.pdf' --exclude .ruff_cache --filter 'P /results_*/' --filter 'P /profiles/*_final.json' --filter 'P /profiles/*_ext.json' ./ "ubuntu@$h:kvnet/"
     push_key "$role"
     $SSH "ubuntu@$h" 'command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; cd kvnet && ~/.local/bin/uv sync -q' &
     pids="${pids:-} $!"
@@ -160,20 +160,21 @@ pull)
 profiles)
   [[ -n $PAIR && $PAIR != all ]] || { echo "profiles brings the T4 pair's fitted profiles to another pair: PAIR=l4|l40s scripts/aws.sh profiles"; exit 1; }
   [[ -f $HOSTS ]] || { echo "no $HOSTS: run PAIR=$PAIR scripts/aws.sh up first"; exit 1; }
-  T4H=.aws_hosts.t4 WANT=qwen3-1.7b_t4_longqa_final.json  # the profile the other pairs' controller step runs with
+  PT=${PROFILE_TAG:-final}  # final: the final session's profiles; ext: the ext session's (scripts/session.sh)
+  T4H=.aws_hosts.t4 WANT=qwen3-1.7b_t4_longqa_$PT.json  # the profile the other pairs' controller step runs with
   if [[ -f $T4H ]] && push_key a "$T4H" 2>/dev/null \
-    && rsync -az -e "$SSH -o ConnectTimeout=15" "ubuntu@$(host a "$T4H"):kvnet/results/qwen3-*_final.json" profiles/; then
+    && rsync -az -e "$SSH -o ConnectTimeout=15" "ubuntu@$(host a "$T4H"):kvnet/results/qwen3-*_$PT.json" profiles/; then
     echo "fetched the T4 pair's fitted profiles into profiles/"
-  elif ls "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*final.json >/dev/null 2>&1; then  # run_pairs.sh SMOKE=1: smoke_raw
-    cp "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*final.json profiles/
+  elif ls "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*$PT.json >/dev/null 2>&1; then  # run_pairs.sh SMOKE=1: smoke_raw
+    cp "${T4_RESULTS:-results/final_raw}"/a/qwen3-*_t4_*$PT.json profiles/
     echo "the T4 pair's host a did not answer (stopped?): took its profiles from the pulled ${T4_RESULTS:-results/final_raw}/a/"
   else
     echo "could not fetch from the T4 pair's host a (stopped, or nothing fit yet): using profiles/ as it is"
   fi
   [[ -f profiles/$WANT ]] || { echo "no profiles/$WANT yet: the T4 session writes it at fit_docs (PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status')"; exit 1; }
   push_key a
-  rsync -az -e "$SSH" profiles/qwen3-*_t4_*final.json "ubuntu@$(host a):kvnet/profiles/"
-  echo "on $NAME-a now: $(cd profiles && ls qwen3-*_t4_*final.json | tr '\n' ' ')"
+  rsync -az -e "$SSH" profiles/qwen3-*_t4_*$PT.json "ubuntu@$(host a):kvnet/profiles/"
+  echo "on $NAME-a now: $(cd profiles && ls qwen3-*_t4_*$PT.json | tr '\n' ' ')"
   ;;
 check)
   echo "login: $(aws sts get-caller-identity --query Arn --output text)"

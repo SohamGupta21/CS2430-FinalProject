@@ -9,7 +9,8 @@ GPU on the laptop.
 
 Contents: [access](#1-access-and-machines) · [experiments](#2-the-experiments) ·
 [midterm commands](#3-midterm-passes-done) · [final runs](#4-the-final-runs-in-order) ·
-[analysis](#5-analysis) · [record format](#6-output-records) · [committed results](#7-committed-raw-results)
+[analysis](#5-analysis) · [record format](#6-output-records) · [committed results](#7-committed-raw-results) ·
+[ext runs](#8-the-ext-runs-after-the-final-ones)
 
 ---
 
@@ -416,3 +417,82 @@ that are not committed (e.g. logs); commit only what an analysis reads.
 Not read by any analysis (kept as the raw record): `results/aws/{a,b}/bench_{a,b}.jsonl` and
 `results/aws/a/bench_link.jsonl` (benchmark run 1, superseded by run 2; see section 5) and
 `results/aws/a/t7_cross.jsonl` (a 6-question cross-machine smoke test from before the compute pass).
+
+---
+
+## 8. The ext runs (after the final ones)
+
+The professor's feedback: test the controller on every Figure 1a method on both tasks, not only on text vs the full
+cache. The ext runs measure the lossy document caches (`doc_kv_int8`, `doc_kv_int4`, `doc_kv_topk`) next to
+`doc_text`, `doc_kv` and `notes` (the compressed-text method for documents). They also run the controller live over all
+of them, and over every GSM8K format, on held-out items. Everything they write is new: the final runs' files stay as
+they are (section 7, `final_results/`).
+
+**What each pair runs** (`scripts/session.sh plan ext_t4` etc. print the exact steps):
+- **Documents (Qwen3-1.7B, MultiFieldQA):**
+  - every method on all 149 documents, unshaped (`extlq_bw0`);
+  - on the held-out half, every cache at the shaped links netem holds, and `doc_text` alone at 100 and 10 Mbps, where a
+    cache would take minutes per document;
+  - every cache next to `kvnet.gpu_load` at two links (the busy receiver's fixed baselines);
+  - the controller live over the six methods at a 5-point F1 budget (`EXT_TOL`): idle at 10 Mbps to unshaped, busy at
+    the two loaded links;
+  - one changing schedule (`longqa_dynamic.sh`, 72 messages, 0.5-4 Gbps on the T4, idle and busy).
+- **GSM8K (Qwen3-1.7B):**
+  - the controller live on 100 held-out questions (odd items in 101-300) at 10, 100 and 1000 Mbps and unshaped, over
+    `GSM_CHOICES` at a 5-point accuracy budget;
+  - with a busy receiver, on 40 of them: the controller and the formats within the budget as fixed baselines
+    (`FIXED`). Text is left out of those baselines: ~62 s of writing makes it ~3x slower than the rest.
+  - The replay baseline (every format on the same questions) is a compute pass: on the T4 the final run's
+    (`results/final_raw`), checked by `gsm_drift` (10 questions again, same machines?); on the L4 and L40S a new one on
+    the held-out half (`extgsm`).
+- **Profiles:**
+  - The T4 runs on its own profiles. The GSM8K one is the final T4 run's, fit with time parts
+    (`profiles/qwen3-1.7b_t4_gsm8k_parts.json`); the document one is fit by `ext_t4` from `extlq_bw0`'s fit half
+    (`qwen3-1.7b_t4_longqa_ext.json`).
+  - The L4 and L40S run the controller twice on those T4 profiles: self-calibrated (`--calibrate 2`, `extlqcal`,
+    `extgsmcal`) and as they are (`extlqt4`, `extgsmt4`), the calibration comparison.
+  - A session calibrates once, at its first controller run (idle, unshaped); the later runs reuse those rows
+    (`CALIB_OUT`; the decisions record `reused`), so the analysis charges the calibration once.
+- **8B and the other set:**
+  - T4: HotpotQA, every method on 251 documents (`exthotpot`).
+  - L4: Qwen3-8B benchmark (`bench_ext8b`) and documents (`extlq8b`), last in its plan because 8B on a 24 GB GPU may run
+    out of memory on the longest documents.
+  - L40S: 8B documents over the plain striped transport (`PIPELINE=off`, `extlq8b`), one pipelined pass on the same
+    held-out documents (`extlq8bpipe`, the comparison), and the 8B controller on a profile fit from the striped pass
+    (`qwen3-8b_l40s_longqa_ext.json`).
+
+**Estimated hours and cost** (rough: the final runs' per-item times; on-demand list prices, both machines):
+
+| pair | plan | hours | cost |
+|---|---|---|---|
+| T4 smoke | `ext_smoke_t4`: every new path on a few items, calibration and `PIPELINE=off` included | ~1.5 | ~$2 |
+| T4 (g4dn.xlarge) | `ext_t4`: documents ~4, GSM8K live ~6.3 (busy baselines ~2.5 of it), HotpotQA ~2 | ~13 | ~$14 |
+| L4 (g6.xlarge) | `ext_l4`: documents ~3.5, GSM8K ~8.4 (held-out pass ~3.4), 8B ~2.2 | ~14 | ~$23 |
+| L40S (g6e.xlarge) | `ext_l40s`: documents ~2.5, 8B ~1.7, GSM8K ~6.8 | ~11 | ~$42 |
+
+About $80 in all. GSM8K dominates: its answers decode one token at a time, only ~1.3x faster on an L4 and ~1.6x on an
+L40S than on a T4 (the document runs' notes, decoding at length). If the L40S has no capacity by Saturday 2026-12-12,
+report the T4 and L4 only, with 8B from the L4.
+
+**How to run.** Ask Yash before each launch, start, `fresh`, stop or terminate (each costs money or changes AWS
+state):
+
+```bash
+export AWS_PROFILE=kvnet
+EXT=1 SMOKE=1 caffeinate -is scripts/run_pairs.sh        # the T4 smoke (ext_smoke_t4): results/ext_smoke_raw/
+uv run python -m kvnet.smoke results/ext_smoke_raw       # every step's minutes, gates, files: fix anything first
+EXT=1 caffeinate -is scripts/run_pairs.sh                # T4, L4, L40S in order: results/ext_raw, ext_raw_l4, ext_raw_l40s
+PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'   # any time
+scripts/analyze_ext.sh                                   # the analysis (results/ext/)
+```
+
+`EXT=1` keeps its own state and log (`results/run_pairs_ext.state`, `results/run_pairs_ext.log`; the smoke:
+`run_pairs_ext_smoke.*`) and hands the L4 and L40S the T4's ext profile (`PROFILE_TAG=ext scripts/aws.sh profiles`).
+
+**What keeps the final runs' results safe:**
+- **Before `fresh`:** `run_pairs.sh` lists both hosts' `results/` and stops unless every file there is already pulled
+  (by name, in `results/final_raw*`, `smoke_raw*`, `ext_smoke_raw*`, `ext_raw*` or, for the T4, `aws`).
+- **First step:** each ext session stops (FATAL) unless both hosts' `results/` hold nothing but its own start files.
+- **New names:** every output has one (`extlq*`, `extgsm*`, `controller_ext*`, `extbw`, `extlink*`, `bench_ext8b*`,
+  `session_ext_*`), so nothing appends to, resumes from or skips because of an older file. Pulls always name their
+  directory (`DEST=results/ext_raw...`).

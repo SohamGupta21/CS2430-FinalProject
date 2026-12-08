@@ -10,6 +10,10 @@
 #        CHOICES="doc_text doc_kv" (the same state two ways: same answers, so ACC_TOL=1 admits both)
 #        TRANSPORT=fast STRIPES=8 PIPELINE= (as scripts/longqa_full.sh)  REPROBE_S=30  LINK_JUMP=2  RECV_LOAD=online (or a fixed
 #        factor, or none)
+#        CALIBRATE=0 (k: --calibrate k, the profile's times rescaled to k fit-half documents at connect, another GPU's
+#          profile; kvnet.agent) CALIB_OUT (their rows; default per run: <out>.calib.jsonl. One file for every run of a
+#          session calibrates once, at its first run, and the later runs reuse those rows: put an unshaped, idle run first)
+#        ONLINE_SENDER=0 (1: --online_sender, each format's sender parts corrected from its own messages)
 #        DOC_MAX=16000 (keep it as the fixed runs' longqa_full.sh used: item ids index the documents in that range, and
 #        a resume refuses an --out whose ids now name other documents; a document the loaded receiver cannot fit is
 #        recorded as oom and listed by the analysis)
@@ -21,7 +25,10 @@ set -euo pipefail
 N=${1:-40} BWS=${2:-"0 1000"} LOADS=${3:-"none prefill-loop"} RTT=2 TAG=${TAG:-lqctl}
 PROFILE=${PROFILE:?set PROFILE (kvnet.controller fit output; the final session: profiles/qwen3-1.7b_t4_longqa_final.json)} CHOICES=${CHOICES:-"doc_text doc_kv"} ACC_TOL=${ACC_TOL:-1}
 TRANSPORT=${TRANSPORT:-fast} STRIPES=${STRIPES:-8} REPROBE_S=${REPROBE_S:-30} LINK_JUMP=${LINK_JUMP:-2}
-RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000}
+RECV_LOAD=${RECV_LOAD:-online} DOC_MAX=${DOC_MAX:-16000} CALIBRATE=${CALIBRATE:-0} CALIB_OUT=${CALIB_OUT:-}
+EXTRA=""  # the opt-in controller pieces (kvnet.agent --calibrate, --online_sender)
+if [[ $CALIBRATE != 0 ]]; then EXTRA="--calibrate $CALIBRATE${CALIB_OUT:+ --calib_out $CALIB_OUT}"; fi
+if [[ ${ONLINE_SENDER:-0} == 1 ]]; then EXTRA="$EXTRA --online_sender"; fi
 source "$(dirname "$0")/lib.sh"  # B, $A / $BB, shape, unshape
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}  # sender, receiver and stressor alike
 # shellcheck disable=SC2088  # ~ expands on the hosts, where these commands run
@@ -58,7 +65,7 @@ for load in $LOADS; do
     LABEL=""
     if [[ $load != none ]]; then LABEL="--load_label $load"; fi
     # grep may find nothing on a resumed, finished setting: the agent's own exit status decides failure (pipefail)
-    $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5557 --task longqa --doc_tokens 1000 $DOC_MAX --policy cost --profile $PROFILE --choices $CHOICES --acc_tol $ACC_TOL --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load $RECV_LOAD --transport $TRANSPORT --stripes $STRIPES --parity odd --max_samples $N --bw_mbps $bw --rtt_ms $RTT $LABEL --out results/${TAG}_bw${bw}_${load}.jsonl 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered -E '^(probe|item)' || true; }" \
+    $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5557 --task longqa --doc_tokens 1000 $DOC_MAX --policy cost --profile $PROFILE --choices $CHOICES --acc_tol $ACC_TOL --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load $RECV_LOAD $EXTRA --transport $TRANSPORT --stripes $STRIPES --parity odd --max_samples $N --bw_mbps $bw --rtt_ms $RTT $LABEL --out results/${TAG}_bw${bw}_${load}.jsonl 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered -E '^(probe|item)' || true; }" \
       || { echo "controller run failed at load=$load bw=$bw; see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
     gone=0
     if [[ $load != none ]]; then $BB "pgrep -f '[k]vnet.gpu_load' >/dev/null" || gone=$?; fi  # 1: no stressor (255: ssh)

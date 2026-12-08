@@ -475,7 +475,9 @@ def calibrate(model, args, wire, controller, data, fold):
     controller's profile by them (kvnet.controller.calibrated). Returns the record every decision then carries (None
     when the controller may pick only one format: nothing to choose between): the factors, and its cost two ways,
     t_items (the K items' hand-offs, a shared reasoning once: what kvnet.dynsim.calibration_time charges) and t_calib
-    (wall clock in this process, warmup included; less after a restart)."""
+    (wall clock in this process, warmup included; less after a restart). A --calib_out that already has every row (an
+    earlier run of the same session, scripts/session.sh) is reused as it is, without a hand-off or warmup: reused is
+    true, t_calib ~0, and the analysis charges the calibration once."""
     allowed = controller.profile.allowed(controller.acc_tol, controller.choices)
     if len(allowed) < 2:
         return None
@@ -489,17 +491,19 @@ def calibrate(model, args, wire, controller, data, fold):
     done = {(r["fmt"], r["item_id"]) for r in rows}
     cargs = argparse.Namespace(**{**vars(args), "fmt": list(allowed), "policy": "fixed"})
     t0 = time.perf_counter()
-    with records.open_append(out) as f:
-        for rec in run_sender(model, cargs, wire, [(i, src[i]) for i in (0, *ids)], done, rewarm=any(i == 0 for _, i in done)):
-            f.write(json.dumps(rec) + "\n")
-            f.flush()
-            rows.append(rec)
+    reused = all((f, i) in done for f in allowed for i in ids)
+    if not reused:
+        with records.open_append(out) as f:
+            for rec in run_sender(model, cargs, wire, [(i, src[i]) for i in (0, *ids)], done, rewarm=any(i == 0 for _, i in done)):
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+                rows.append(rec)
     measured = [r for r in rows if r["item_id"] in ids and r["fmt"] in allowed and not r.get("oom")]
     controller.profile, factors = ctl.calibrated(controller.profile, measured)
     reads = {(r["item_id"], sender_mode(r["fmt"])): r["t_sender_gen"] for r in measured}  # one per shared generation
     controller.calibration = {"factors": factors, "items": ids, "fmts": list(allowed), "rows": len(measured),
                               "t_items": sum(r["t_e2e"] - r["t_sender_gen"] for r in measured) + sum(reads.values()),
-                              "t_calib": time.perf_counter() - t0, "out": out}  # fmt: skip
+                              "t_calib": time.perf_counter() - t0, "out": out, "reused": reused}  # fmt: skip
     return controller.calibration
 
 

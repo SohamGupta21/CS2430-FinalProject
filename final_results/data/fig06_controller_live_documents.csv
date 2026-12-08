@@ -3,6 +3,10 @@ L4,unshaped,idle receiver,"{'doc_text': 34, 'doc_kv': 40}",0.03,-0.02,0.1,2.45
 L4,unshaped,busy receiver,"{'doc_text': 63, 'doc_kv': 11}",0.06,0.02,0.11,3.88
 L4,4000 Mbps,idle receiver,{'doc_text': 74},0.02,0.01,0.03,2.45
 L4,4000 Mbps,busy receiver,"{'doc_text': 66, 'doc_kv': 8}",0.05,0.02,0.09,3.86
+L40S,unshaped,idle receiver,"{'doc_text': 54, 'doc_kv': 20}",0.15,0.06,0.26,1.23
+L40S,unshaped,busy receiver,"{'doc_text': 54, 'doc_kv': 20}",0.14,0.07,0.21,1.41
+L40S,8000 Mbps,idle receiver,"{'doc_text': 54, 'doc_kv': 20}",0.15,0.08,0.23,1.24
+L40S,8000 Mbps,busy receiver,"{'doc_text': 54, 'doc_kv': 20}",0.13,0.07,0.21,1.41
 T4,unshaped,idle receiver,"{'doc_text': 2, 'doc_kv': 72}",-0.14,-0.21,-0.04,3.54
 T4,unshaped,busy receiver,"{'doc_text': 7, 'doc_kv': 67}",-1.27,-1.54,-1.01,7.07
 T4,4000 Mbps,idle receiver,"{'doc_text': 54, 'doc_kv': 20}",-0.07,-0.13,-0.01,4.53

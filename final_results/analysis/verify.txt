@@ -72,6 +72,39 @@
    b/bench_final_b.jsonl: 103 rows
    b/lqctl_stress.jsonl: 54 rows
    b/lqfull_stress.jsonl: 210 rows
+
+== results/final_raw_l40s (pair l40s)
+   a/bench_final_a.jsonl: 152 rows
+   a/bench_link_final.jsonl: 24 rows
+   a/gsm8k8b_a.jsonl: 561 rows; 11 formats x up to 50 items
+   a/gsm8k8b_s43_a.jsonl: 561 rows; 11 formats x up to 50 items
+   a/gsm8k8b_s44_a.jsonl: 561 rows; 11 formats x up to 50 items
+   a/gsm8k_s43_a.jsonl: 1111 rows; 11 formats x up to 100 items
+   a/gsm8k_s44_a.jsonl: 1111 rows; 11 formats x up to 100 items
+   a/lqctl_bw0_none.jsonl: 75 rows; 2 formats x up to 54 items
+   a/lqctl_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 54 items
+   a/lqctl_bw8000_none.jsonl: 75 rows; 2 formats x up to 54 items
+   a/lqctl_bw8000_prefill-loop.jsonl: 75 rows; 2 formats x up to 54 items
+   a/lqdrift_bw8000.jsonl: 40 rows; 2 formats x up to 19 items
+   a/lqfull8b_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull8b_bw2000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull8b_bw4000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull8b_bw8000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw0.jsonl: 596 rows; 4 formats x up to 148 items
+   a/lqfull_bw0_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw16000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw4000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw8000.jsonl: 298 rows; 2 formats x up to 148 items
+   a/lqfull_bw8000_prefill-loop.jsonl: 298 rows; 2 formats x up to 148 items
+   a/session_l40s_manifest.jsonl: 2 rows
+   b/bench_final_b.jsonl: 152 rows
+   b/gsm8k8b_b.jsonl: 561 rows; 11 formats x up to 50 items
+   b/gsm8k8b_s43_b.jsonl: 561 rows; 11 formats x up to 50 items
+   b/gsm8k8b_s44_b.jsonl: 561 rows; 11 formats x up to 50 items
+   b/gsm8k_s43_b.jsonl: 1111 rows; 11 formats x up to 100 items
+   b/gsm8k_s44_b.jsonl: 1111 rows; 11 formats x up to 100 items
+   b/lqctl_stress.jsonl: 22 rows
+   b/lqfull_stress.jsonl: 85 rows
 PROBLEM: results/final_raw/a/session_t4_manifest.jsonl: the session ran 3 commits (1d5b0151, 27d7cd4c, 39bb0abf)
 
 1 problem(s), 0 warning(s)

@@ -618,6 +618,36 @@ Per machine pair and model: the break-even goodput from that pair's own local me
 | L4 | Qwen3-4B | 2k | 373 ms | 48 ms | 7.4 Gbps | 6.5 Gbps | - | - | - |
 | L4 | Qwen3-4B | 4k | 874 ms | 96 ms | 6.2 Gbps | 5.5 Gbps | - | - | - |
 | L4 | Qwen3-4B | 8k | 2018 ms | 193 ms | 5.3 Gbps | 4.8 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 256 | 30 ms | 5 ms | 9.3 Gbps | 7.8 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 512 | 31 ms | 9 ms | 22.1 Gbps | 15.3 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 1k | 30 ms | 18 ms | 82.6 Gbps | 31.6 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 2k | 30 ms | 36 ms | never | 63.1 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 4k | 45 ms | 72 ms | never | 82.8 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 8k | 124 ms | 144 ms | never | 60.8 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 16k | 376 ms | 288 ms | 170.5 Gbps | 39.9 Gbps | - | - | - |
+| L40S | Qwen3-0.6B | 32k | 1125 ms | 576 ms | 54.8 Gbps | 26.7 Gbps | - | - | - |
+| L40S | Qwen3-1.7B | 256 | 31 ms | 5 ms | 9.0 Gbps | 7.6 Gbps | 17.0 Gbps | 1.75x | yes |
+| L40S | Qwen3-1.7B | 512 | 30 ms | 9 ms | 22.3 Gbps | 15.5 Gbps | - | - | - |
+| L40S | Qwen3-1.7B | 1k | 30 ms | 18 ms | 78.9 Gbps | 31.1 Gbps | 14.3 Gbps | 0.38x | yes |
+| L40S | Qwen3-1.7B | 2k | 41 ms | 36 ms | 409.6 Gbps | 45.9 Gbps | - | - | - |
+| L40S | Qwen3-1.7B | 4k | 89 ms | 72 ms | 223.1 Gbps | 42.1 Gbps | 15.4 Gbps | 0.30x | yes |
+| L40S | Qwen3-1.7B | 8k | 224 ms | 144 ms | 93.9 Gbps | 33.5 Gbps | - | - | - |
+| L40S | Qwen3-1.7B | 16k | 603 ms | 288 ms | 47.8 Gbps | 24.9 Gbps | 15.7 Gbps | 0.49x | yes |
+| L40S | Qwen3-1.7B | 32k | 1531 ms | 576 ms | 31.5 Gbps | 19.6 Gbps | - | - | - |
+| L40S | Qwen3-4B | 256 | 39 ms | 6 ms | 9.1 Gbps | 7.7 Gbps | - | - | - |
+| L40S | Qwen3-4B | 512 | 39 ms | 12 ms | 22.3 Gbps | 15.4 Gbps | - | - | - |
+| L40S | Qwen3-4B | 1k | 53 ms | 24 ms | 40.9 Gbps | 22.8 Gbps | - | - | - |
+| L40S | Qwen3-4B | 2k | 104 ms | 47 ms | 42.3 Gbps | 23.3 Gbps | - | - | - |
+| L40S | Qwen3-4B | 4k | 226 ms | 93 ms | 36.3 Gbps | 21.4 Gbps | - | - | - |
+| L40S | Qwen3-4B | 8k | 570 ms | 186 ms | 25.1 Gbps | 17.0 Gbps | - | - | - |
+| L40S | Qwen3-4B | 16k | 1409 ms | 371 ms | 18.6 Gbps | 13.7 Gbps | - | - | - |
+| L40S | Qwen3-8B | 256 | 41 ms | 6 ms | 8.6 Gbps | 7.3 Gbps | - | - | - |
+| L40S | Qwen3-8B | 512 | 50 ms | 12 ms | 16.1 Gbps | 12.2 Gbps | - | - | - |
+| L40S | Qwen3-8B | 1k | 81 ms | 24 ms | 21.2 Gbps | 15.0 Gbps | - | - | - |
+| L40S | Qwen3-8B | 2k | 162 ms | 47 ms | 20.9 Gbps | 14.9 Gbps | - | - | - |
+| L40S | Qwen3-8B | 4k | 361 ms | 92 ms | 18.0 Gbps | 13.4 Gbps | - | - | - |
+| L40S | Qwen3-8B | 8k | 854 ms | 185 ms | 14.4 Gbps | 11.3 Gbps | - | - | - |
+| L40S | Qwen3-8B | 16k | 1928 ms | 371 ms | 12.4 Gbps | 10.0 Gbps | - | - | - |
 | T4 | Qwen3-0.6B | 256 | 40 ms | 10 ms | 7.9 Gbps | 5.9 Gbps | - | - | - |
 | T4 | Qwen3-0.6B | 512 | 40 ms | 19 ms | 23.2 Gbps | 11.9 Gbps | - | - | - |
 | T4 | Qwen3-0.6B | 1k | 78 ms | 38 ms | 23.9 Gbps | 12.1 Gbps | - | - | - |
@@ -639,7 +669,43 @@ Per machine pair and model: the break-even goodput from that pair's own local me
 | T4 | Qwen3-4B | 4k | 1781 ms | 193 ms | 3.0 Gbps | 2.7 Gbps | - | - | - |
 | T4 | Qwen3-4B | 8k | 4444 ms | 390 ms | 2.4 Gbps | 2.2 Gbps | - | - | - |
 
-The break-even formula, computed from each pair's local measurements alone, agreed with the measured hand-off on 8 of 8 (GPU, model, length) points.
+The break-even formula, computed from each pair's local measurements alone, agreed with the measured hand-off on 12 of 12 (GPU, model, length) points.
+
+## GSM8K across models
+
+Per model (its GPU in brackets; accuracy does not depend on it): each format's accuracy, payload and boxed share on the 100 items every model ran with every format (the same questions for all models, so their accuracies pair), and escalation on an unboxed answer.
+
+| model | format | items | accuracy (95% CI) | payload | boxed |
+|---|---|---|---|---|---|
+| Qwen3-1.7B (T4) | text | 100 | 0.86 (0.78-0.91) | 0.0 MB | 1.00 |
+| Qwen3-1.7B (T4) | kv_full | 100 | 0.79 (0.70-0.86) | 62.2 MB | 0.64 |
+| Qwen3-1.7B (T4) | kv_int8 | 100 | 0.75 (0.66-0.82) | 31.6 MB | 0.67 |
+| Qwen3-1.7B (T4) | kv_int4 | 100 | 0.62 (0.52-0.71) | 17.5 MB | 0.33 |
+| Qwen3-1.7B (T4) | kv_topk | 100 | 0.84 (0.76-0.90) | 15.6 MB | 0.99 |
+| Qwen3-1.7B (T4) | kv_latent_only | 100 | 0.86 (0.78-0.91) | 1.6 MB | 0.95 |
+| Qwen3-1.7B (T4) | kv_drop_critic | 100 | 0.87 (0.79-0.92) | 40.5 MB | 0.98 |
+| Qwen3-1.7B (T4) | kv_drop_planner | 100 | 0.81 (0.72-0.87) | 45.6 MB | 0.90 |
+| Qwen3-1.7B (T4) | kv_drop_prompts | 100 | 0.86 (0.78-0.91) | 3.9 MB | 0.98 |
+| Qwen3-1.7B (T4) | kv_drop_random | 100 | 0.75 (0.66-0.82) | 40.5 MB | 0.74 |
+| Qwen3-1.7B (T4) | kv_drop_randspan | 100 | 0.80 (0.71-0.87) | 40.5 MB | 0.83 |
+| Qwen3-8B (L40S) | text | 100 | 0.95 (0.89-0.98) | 0.0 MB | 1.00 |
+| Qwen3-8B (L40S) | kv_full | 100 | 0.94 (0.88-0.97) | 79.9 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_int8 | 100 | 0.96 (0.90-0.98) | 40.6 MB | 1.00 |
+| Qwen3-8B (L40S) | kv_int4 | 100 | 0.96 (0.90-0.98) | 22.5 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_topk | 100 | 0.95 (0.89-0.98) | 20.1 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_latent_only | 100 | 0.95 (0.89-0.98) | 2.1 MB | 0.96 |
+| Qwen3-8B (L40S) | kv_drop_critic | 100 | 0.96 (0.90-0.98) | 52.1 MB | 1.00 |
+| Qwen3-8B (L40S) | kv_drop_planner | 100 | 0.94 (0.88-0.97) | 58.7 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_drop_prompts | 100 | 0.96 (0.90-0.98) | 5.0 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_drop_random | 100 | 0.96 (0.90-0.98) | 52.1 MB | 0.99 |
+| Qwen3-8B (L40S) | kv_drop_randspan | 100 | 0.97 (0.92-0.99) | 52.1 MB | 0.99 |
+
+| model | escalation | accuracy | escalated | always text | always the first format |
+|---|---|---|---|---|---|
+| Qwen3-1.7B (T4) | kv_topk, unboxed -> text | 0.84 | 1% | 0.86 | 0.84 |
+| Qwen3-1.7B (T4) | kv_latent_only, unboxed -> text | 0.88 | 5% | 0.86 | 0.86 |
+| Qwen3-8B (L40S) | kv_topk, unboxed -> text | 0.95 | 1% | 0.95 | 0.95 |
+| Qwen3-8B (L40S) | kv_latent_only, unboxed -> text | 0.95 | 4% | 0.95 | 0.95 |
 
 ## Network share of end-to-end time (compute pass + bwpass link model, RTT 2 ms)
 
@@ -684,6 +750,7 @@ Sustained for 5.0 min at a median 14.9 Gbps, never below 10 Gbps.
 | pair | streams | duration | per-interval min / median / max | whole run |
 |---|---|---|---|---|
 | L4 | 8 | 300 s | 9.1 / 9.1 / 10.5 Gbps | 9.1 Gbps |
+| L40S | 8 | 300 s | 18.4 / 18.7 / 19.5 Gbps | 18.8 Gbps |
 
 ## What the shaped links delivered (iperf3 a -> b, per netem setting)
 
@@ -694,6 +761,9 @@ Delivered rate with one stream and with several (median per-second rate after th
 | L4 | 8000 Mbps, RTT 2 ms | yes | 4.97 Gbps | 8.87 Gbps (x8) | 111% |
 | L4 | 4000 Mbps, RTT 2 ms | yes | 3.97 Gbps | 4.46 Gbps (x8) | 111% |
 | L4 | 2000 Mbps, RTT 2 ms | yes | 2.17 Gbps | 2.22 Gbps (x8) | 111% |
+| L40S | 16000 Mbps, RTT 2 ms | yes | 4.96 Gbps | 17.70 Gbps (x8) | 111% |
+| L40S | 8000 Mbps, RTT 2 ms | yes | 4.97 Gbps | 8.90 Gbps (x8) | 111% |
+| L40S | 4000 Mbps, RTT 2 ms | yes | 3.97 Gbps | 4.45 Gbps (x8) | 111% |
 | T4 | 6000 Mbps, RTT 2 ms | yes | 4.96 Gbps | 6.68 Gbps (x8) | 111% |
 | T4 | 4000 Mbps, RTT 2 ms | yes | 3.97 Gbps | 4.44 Gbps (x8) | 111% |
 | T4 | 3000 Mbps, RTT 2 ms | yes | 2.98 Gbps | 3.33 Gbps (x8) | 111% |
@@ -736,6 +806,188 @@ Size-matched control kv_drop_randspan: as many positions as kv_drop_critic drops
 No fallback to plan-style output after kv_drop_critic: 0 plan-style unboxed answers (kv_full: 0).
 
 Reproducibility: these formats ran in the compute pass itself, on the same sender generations as every other format, so there is no second kv_full run to compare with.
+
+## Causal test: does the Critic's prompt make the Judger copy its template? (100 items, Qwen3-8B)
+
+The sender's latent cache is [prompt][latent steps] per agent (Planner, Critic, Refiner). kv_drop_critic removes the Critic's prompt span; kv_drop_planner (control) removes the Planner's except the first 4 attention-sink positions; kv_drop_prompts keeps only the sinks and the latent steps. kv_drop_random / kv_drop_randspan (size-matched controls) remove as many positions as kv_drop_critic, scattered / as one run, from the Planner's and Refiner's prompts (never sinks or latent steps; seeded per item). Kept keys are re-rotated. All formats of an item share one sender generation. lost/gained = kv_full yes and this format no / the reverse; p = exact McNemar; Holm = adjusted over this model's 26 tests. Accuracy among boxed answers is compared on the items boxed under both formats (each format's own boxed items differ: the drop changes boxing).
+
+| format | n | boxed | boxed: lost/gained | acc (95% CI) | acc: lost/gained | both boxed: n, acc kv_full / this | both boxed: lost/gained | payload | positions kept | dropped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kv_full | 100 | 0.99 | - | 0.94 (0.88-0.97) | - | - | - | 79.9 MB | 542.0 | 0.0 |
+| kv_drop_critic | 100 | 1.00 | 0/1 (p = 1; Holm 1) | 0.96 (0.90-0.98) | 1/3 (p = 0.625; Holm 1) | 99, 0.95 / 0.97 | 1/3 (p = 0.625; Holm 1) | 52.1 MB | 353.0 | 189.0 |
+| kv_drop_planner | 100 | 0.99 | 0/0 (p = 1; Holm 1) | 0.94 (0.88-0.97) | 1/1 (p = 1; Holm 1) | 99, 0.95 / 0.95 | 1/1 (p = 1; Holm 1) | 58.7 MB | 398.0 | 144.0 |
+| kv_drop_prompts | 100 | 0.99 | 0/0 (p = 1; Holm 1) | 0.96 (0.90-0.98) | 0/2 (p = 0.5; Holm 1) | 99, 0.95 / 0.97 | 0/2 (p = 0.5; Holm 1) | 5.0 MB | 34.0 | 508.0 |
+| kv_drop_random | 100 | 0.99 | 0/0 (p = 1; Holm 1) | 0.96 (0.90-0.98) | 0/2 (p = 0.5; Holm 1) | 99, 0.95 / 0.97 | 0/2 (p = 0.5; Holm 1) | 52.1 MB | 353.0 | 189.0 |
+| kv_drop_randspan | 100 | 0.99 | 0/0 (p = 1; Holm 1) | 0.97 (0.92-0.99) | 0/3 (p = 0.25; Holm 1) | 99, 0.95 / 0.98 | 0/3 (p = 0.25; Holm 1) | 52.1 MB | 353.0 | 189.0 |
+
+Why answers are unboxed: Critic template anywhere in the answer; unfinished = thinking never closed (token cap); plan-style = after </think>, Planner/Refiner-style headings or a step list instead of an answer.
+
+| format | unboxed | Critic template | plan-style | unfinished | other | Critic template, all answers | template: lost/gained |
+|---|---|---|---|---|---|---|---|
+| kv_full | 1 | 0 | 0 | 1 | 0 | 0.01 | - |
+| kv_drop_critic | 0 | 0 | 0 | 0 | 0 | 0.00 | 1/0 (p = 1; Holm 1) |
+| kv_drop_planner | 1 | 0 | 0 | 1 | 0 | 0.00 | 1/0 (p = 1; Holm 1) |
+| kv_drop_prompts | 1 | 0 | 0 | 1 | 0 | 0.00 | 1/0 (p = 1; Holm 1) |
+| kv_drop_random | 1 | 0 | 0 | 0 | 1 | 0.00 | 1/0 (p = 1; Holm 1) |
+| kv_drop_randspan | 1 | 0 | 0 | 1 | 0 | 0.01 | 1/1 (p = 1; Holm 1) |
+
+kv_drop_critic against kv_drop_planner (not size-matched: it drops a median 144 positions, kv_drop_critic 189), paired directly: boxed share 100% vs 99%: no evidence of a difference (p = 1); Critic template 0% vs 0%: no evidence of a difference (p = 1). A specific effect of the Critic's prompt needs this direct difference, not one test significant and the other not.
+
+Size-matched control kv_drop_random: as many positions as kv_drop_critic drops (equal on 100 of 100 items), scattered positions from the other agents' prompts (median 88 from the Planner's block, 103 from the Refiner's). Against kv_drop_critic: boxed share 100% vs 99%: no evidence of a difference (p = 1); Critic template 0% vs 0%: no evidence of a difference (p = 1).
+
+Size-matched control kv_drop_randspan: as many positions as kv_drop_critic drops (equal on 100 of 100 items), one contiguous run from the other agents' prompts (median 80 from the Planner's block, 112 from the Refiner's). Against kv_drop_critic: boxed share 100% vs 99%: no evidence of a difference (p = 1); Critic template 0% vs 1%: no evidence of a difference (p = 1).
+
+No fallback to plan-style output after kv_drop_critic: 0 plan-style unboxed answers (kv_full: 0).
+
+## GSM8K accuracy over several draws (seeds)
+
+The Judger samples, so one pass is one draw of every answer; each GSM8K pass ran once per seed. Accuracy = per question, the share of draws answered correctly, averaged over questions; 95% intervals by bootstrap over questions; p = paired sign-flip test over questions. Every number here is on the questions all draws of all formats answered. Timing does not depend on the seed (the other sections use the seed-42 pass).
+
+### Qwen3-1.7B: 3 draws (seeds 42, 43, 44), 200 questions (GPU by draw: 42 T4, 43 L40S, 44 L40S; the same fp16 weights, so draws differ by sampling and the GPUs' rounding)
+
+| format | accuracy (95% CI) | per draw | questions whose grade changes between draws | boxed | Critic template | at the token cap |
+|---|---|---|---|---|---|---|
+| text | 0.875 (0.830-0.917) | 0.86 / 0.88 / 0.89 | 7% | 1.00 | 0.00 | 0% |
+| kv_full | 0.805 (0.758-0.850) | 0.81 / 0.82 / 0.79 | 21% | 0.64 | 0.94 | 1% |
+| kv_int8 | 0.795 (0.752-0.838) | 0.80 / 0.80 / 0.79 | 29% | 0.65 | 0.94 | 0% |
+| kv_int4 | 0.618 (0.565-0.672) | 0.59 / 0.64 / 0.62 | 41% | 0.35 | 0.98 | 0% |
+| kv_topk | 0.855 (0.808-0.897) | 0.86 / 0.85 / 0.84 | 10% | 0.99 | 0.06 | 1% |
+| kv_latent_only | 0.870 (0.828-0.910) | 0.86 / 0.85 / 0.90 | 12% | 0.98 | 0.00 | 3% |
+| kv_drop_critic | 0.865 (0.823-0.903) | 0.90 / 0.85 / 0.85 | 14% | 0.99 | 0.00 | 1% |
+| kv_drop_planner | 0.832 (0.788-0.873) | 0.84 / 0.81 / 0.84 | 20% | 0.92 | 0.64 | 1% |
+| kv_drop_prompts | 0.887 (0.847-0.925) | 0.89 / 0.87 / 0.91 | 9% | 0.98 | 0.00 | 2% |
+| kv_drop_random | 0.785 (0.738-0.830) | 0.78 / 0.78 / 0.80 | 28% | 0.71 | 0.94 | 1% |
+| kv_drop_randspan | 0.822 (0.778-0.863) | 0.83 / 0.83 / 0.80 | 24% | 0.83 | 0.89 | 1% |
+
+Noise floor: one format's accuracy moved by up to 4.5 points between draws (kv_drop_critic; median over formats 3.5). A single pass cannot resolve differences between formats smaller than that; the paired intervals below can.
+
+Noise floor on one GPU (L40S: seeds 43, 44): up to 4.0 points (kv_latent_only; median 2.5), against 4.5 across all draws.
+
+GPU against GPU: T4 draws (seeds 42) minus L40S draws (seeds 43, 44), accuracy in points, paired over questions:
+
+| format | difference (95% CI) | p | Holm |
+|---|---|---|---|
+| text | -1.5 (-4.5 to +1.5) | 0.424 | 1 |
+| kv_full | +0.0 (-4.5 to +4.2) | 1 | 1 |
+| kv_int8 | +0.8 (-5.0 to +6.5) | 0.868 | 1 |
+| kv_int4 | -3.5 (-10.0 to +3.0) | 0.35 | 1 |
+| kv_topk | +1.5 (-1.5 to +4.2) | 0.4 | 1 |
+| kv_latent_only | -1.5 (-5.0 to +2.0) | 0.492 | 1 |
+| kv_drop_critic | +4.5 (+1.0 to +8.2) | 0.0202 | 0.222 |
+| kv_drop_planner | +2.0 (-3.0 to +7.0) | 0.508 | 1 |
+| kv_drop_prompts | -0.2 (-3.5 to +3.0) | 1 | 1 |
+| kv_drop_random | -0.8 (-6.2 to +4.5) | 0.853 | 1 |
+| kv_drop_randspan | +1.2 (-3.2 to +5.8) | 0.662 | 1 |
+
+Paired against kv_full (format minus kv_full, in points; per draw = the same difference within each single draw; Holm = p adjusted over these 10 accuracy comparisons):
+
+| format | accuracy (95% CI) | p | Holm | per draw | boxed share (95% CI) | Critic template share (95% CI) |
+|---|---|---|---|---|---|---|
+| text | +7.0 (+3.5 to +10.7) | 0.0002 | 0.0016 | +6.0 / +5.0 / +10.0 | +36.5 (+31.8 to +41.0) | -93.5 (-95.8 to -90.8) |
+| kv_int8 | -1.0 (-4.3 to +2.3) | 0.625 | 0.86 | -0.5 / -3.0 / +0.5 | +1.7 (-3.5 to +7.0) | +0.8 (-1.0 to +2.8) |
+| kv_int4 | -18.7 (-23.2 to -14.2) | 0.0001 | 0.001 | -21.0 / -19.0 / -16.0 | -28.2 (-34.0 to -22.3) | +5.0 (+2.7 to +7.7) |
+| kv_topk | +5.0 (+1.2 to +9.0) | 0.0185 | 0.0925 | +6.0 / +3.0 / +6.0 | +35.2 (+30.5 to +39.8) | -88.0 (-91.3 to -84.3) |
+| kv_latent_only | +6.5 (+2.8 to +10.2) | 0.001 | 0.006 | +5.5 / +3.0 / +11.0 | +34.3 (+29.7 to +39.2) | -93.5 (-95.8 to -90.8) |
+| kv_drop_critic | +6.0 (+2.7 to +9.3) | 0.0005 | 0.0035 | +9.0 / +2.5 / +6.5 | +35.3 (+30.7 to +40.0) | -93.5 (-95.8 to -90.8) |
+| kv_drop_planner | +2.7 (-1.0 to +6.3) | 0.198 | 0.792 | +4.0 / -1.5 / +5.5 | +28.5 (+24.0 to +33.2) | -30.0 (-34.7 to -25.2) |
+| kv_drop_prompts | +8.2 (+4.7 to +11.8) | 0.0001 | 0.001 | +8.0 / +4.5 / +12.0 | +34.5 (+29.7 to +39.2) | -93.5 (-95.8 to -90.8) |
+| kv_drop_random | -2.0 (-5.3 to +1.7) | 0.287 | 0.86 | -2.5 / -5.0 / +1.5 | +8.0 (+3.3 to +12.7) | +0.7 (-1.3 to +2.8) |
+| kv_drop_randspan | +1.7 (-1.7 to +5.0) | 0.399 | 0.86 | +2.5 / +1.0 / +1.5 | +19.5 (+14.8 to +24.5) | -5.0 (-7.7 to -2.2) |
+
+Escalation over draws (send the compressed cache; if that draw's answer is unboxed, use the same draw's written-reasoning answer):
+
+| policy | accuracy (95% CI) | per draw | escalated (cases, all draws) |
+|---|---|---|---|
+| always text | 0.875 (0.830-0.917) | 0.86 / 0.88 / 0.89 | - |
+| always kv_topk | 0.855 (0.808-0.897) | 0.86 / 0.85 / 0.84 | - |
+| kv_topk, unboxed -> text | 0.857 (0.812-0.897) | 0.86 / 0.85 / 0.85 | 1% (8) |
+| always kv_latent_only | 0.870 (0.828-0.910) | 0.86 / 0.85 / 0.90 | - |
+| kv_latent_only, unboxed -> text | 0.878 (0.837-0.917) | 0.88 / 0.86 / 0.90 | 2% (13) |
+
+Controller replay over draws (100 held-out questions, RTT 2 ms; the replay's picks, each scored by its share of correct draws):
+
+| bw | policy | accuracy (95% CI) | picks |
+|---|---|---|---|
+| 10 | fixed:text | 0.880 (0.820-0.937) |  |
+| 10 | fixed:kv_full | 0.800 (0.733-0.863) |  |
+| 10 | fixed:kv_int8 | 0.797 (0.737-0.853) |  |
+| 10 | cost@0 | 0.880 (0.820-0.933) | {'kv_drop_prompts': 100} |
+| 10 | cost@0.1 | 0.860 (0.800-0.920) | {'kv_drop_prompts': 73, 'kv_topk': 20, 'kv_latent_only': 7} |
+| 10 | cost@0.2 | 0.860 (0.800-0.920) | {'kv_drop_prompts': 73, 'kv_topk': 20, 'kv_latent_only': 7} |
+| 10 | cost@1 | 0.717 (0.643-0.787) | {'kv_drop_prompts': 34, 'kv_int4': 59, 'kv_latent_only': 7} |
+| 100 | fixed:text | 0.880 (0.820-0.937) |  |
+| 100 | fixed:kv_full | 0.800 (0.733-0.863) |  |
+| 100 | fixed:kv_int8 | 0.797 (0.737-0.853) |  |
+| 100 | cost@0 | 0.880 (0.820-0.933) | {'kv_drop_prompts': 100} |
+| 100 | cost@0.1 | 0.873 (0.817-0.927) | {'kv_drop_critic': 100} |
+| 100 | cost@0.2 | 0.873 (0.817-0.927) | {'kv_drop_critic': 100} |
+| 100 | cost@1 | 0.757 (0.683-0.823) | {'kv_int4': 38, 'kv_drop_critic': 62} |
+| 1000 | fixed:text | 0.880 (0.820-0.937) |  |
+| 1000 | fixed:kv_full | 0.800 (0.733-0.863) |  |
+| 1000 | fixed:kv_int8 | 0.797 (0.737-0.853) |  |
+| 1000 | cost@0 | 0.880 (0.820-0.933) | {'kv_drop_prompts': 100} |
+| 1000 | cost@0.1 | 0.873 (0.817-0.927) | {'kv_drop_critic': 100} |
+| 1000 | cost@0.2 | 0.873 (0.817-0.927) | {'kv_drop_critic': 100} |
+| 1000 | cost@1 | 0.873 (0.817-0.927) | {'kv_drop_critic': 100} |
+
+### Qwen3-8B: 3 draws (seeds 42, 43, 44), 100 questions
+
+| format | accuracy (95% CI) | per draw | questions whose grade changes between draws | boxed | Critic template | at the token cap |
+|---|---|---|---|---|---|---|
+| text | 0.953 (0.910-0.987) | 0.95 / 0.95 / 0.96 | 2% | 1.00 | 0.00 | 0% |
+| kv_full | 0.953 (0.913-0.987) | 0.94 / 0.96 / 0.96 | 3% | 0.99 | 0.01 | 1% |
+| kv_int8 | 0.963 (0.923-0.993) | 0.96 / 0.96 / 0.97 | 1% | 0.99 | 0.00 | 1% |
+| kv_int4 | 0.963 (0.927-0.993) | 0.96 / 0.96 / 0.97 | 2% | 0.99 | 0.00 | 1% |
+| kv_topk | 0.950 (0.907-0.983) | 0.95 / 0.94 / 0.96 | 2% | 0.99 | 0.00 | 1% |
+| kv_latent_only | 0.950 (0.900-0.990) | 0.95 / 0.95 / 0.95 | 0% | 0.98 | 0.00 | 2% |
+| kv_drop_critic | 0.960 (0.920-0.990) | 0.96 / 0.96 / 0.96 | 2% | 1.00 | 0.00 | 0% |
+| kv_drop_planner | 0.950 (0.910-0.983) | 0.94 / 0.94 / 0.97 | 5% | 0.99 | 0.00 | 1% |
+| kv_drop_prompts | 0.950 (0.907-0.983) | 0.96 / 0.95 / 0.94 | 2% | 0.98 | 0.00 | 2% |
+| kv_drop_random | 0.953 (0.910-0.987) | 0.96 / 0.94 / 0.96 | 2% | 0.99 | 0.00 | 1% |
+| kv_drop_randspan | 0.963 (0.927-0.993) | 0.97 / 0.97 / 0.95 | 2% | 0.99 | 0.00 | 1% |
+
+Noise floor: one format's accuracy moved by up to 3.0 points between draws (kv_drop_planner; median over formats 2.0). A single pass cannot resolve differences between formats smaller than that; the paired intervals below can.
+
+Paired against kv_full (format minus kv_full, in points; per draw = the same difference within each single draw; Holm = p adjusted over these 10 accuracy comparisons):
+
+| format | accuracy (95% CI) | p | Holm | per draw | boxed share (95% CI) | Critic template share (95% CI) |
+|---|---|---|---|---|---|---|
+| text | +0.0 (-2.0 to +2.3) | 1 | 1 | +1.0 / -1.0 / +0.0 | +1.0 (+0.0 to +3.0) | -0.7 (-1.7 to +0.0) |
+| kv_int8 | +1.0 (+0.0 to +2.7) | 0.506 | 1 | +2.0 / +0.0 / +1.0 | +0.3 (+0.0 to +1.0) | -0.7 (-1.7 to +0.0) |
+| kv_int4 | +1.0 (+0.0 to +2.3) | 0.257 | 1 | +2.0 / +0.0 / +1.0 | +0.3 (+0.0 to +1.0) | -0.7 (-1.7 to +0.0) |
+| kv_topk | -0.3 (-2.3 to +1.7) | 1 | 1 | +1.0 / -2.0 / +0.0 | -0.3 (-1.0 to +0.0) | -0.7 (-1.7 to +0.0) |
+| kv_latent_only | -0.3 (-2.3 to +1.7) | 1 | 1 | +1.0 / -1.0 / -1.0 | -1.3 (-3.0 to +0.0) | -0.7 (-1.7 to +0.0) |
+| kv_drop_critic | +0.7 (-1.3 to +3.3) | 1 | 1 | +2.0 / +0.0 / +0.0 | +0.7 (+0.0 to +2.0) | -0.7 (-1.7 to +0.0) |
+| kv_drop_planner | -0.3 (-2.0 to +1.0) | 1 | 1 | +0.0 / -2.0 / +1.0 | +0.3 (+0.0 to +1.0) | -0.3 (-1.7 to +0.7) |
+| kv_drop_prompts | -0.3 (-2.0 to +1.7) | 1 | 1 | +2.0 / -1.0 / -2.0 | -0.7 (-1.7 to +0.0) | -0.7 (-1.7 to +0.0) |
+| kv_drop_random | +0.0 (-2.0 to +1.3) | 1 | 1 | +2.0 / -2.0 / +0.0 | -0.3 (-1.0 to +0.0) | -0.3 (-1.3 to +0.7) |
+| kv_drop_randspan | +1.0 (-0.3 to +3.0) | 0.495 | 1 | +3.0 / +1.0 / -1.0 | +0.3 (+0.0 to +1.0) | -0.3 (-1.3 to +0.7) |
+
+Escalation over draws (send the compressed cache; if that draw's answer is unboxed, use the same draw's written-reasoning answer):
+
+| policy | accuracy (95% CI) | per draw | escalated (cases, all draws) |
+|---|---|---|---|
+| always text | 0.953 (0.910-0.987) | 0.95 / 0.95 / 0.96 | - |
+| always kv_topk | 0.950 (0.907-0.983) | 0.95 / 0.94 / 0.96 | - |
+| kv_topk, unboxed -> text | 0.953 (0.910-0.987) | 0.95 / 0.95 / 0.96 | 1% (4) |
+| always kv_latent_only | 0.950 (0.900-0.990) | 0.95 / 0.95 / 0.95 | - |
+| kv_latent_only, unboxed -> text | 0.950 (0.900-0.990) | 0.95 / 0.95 / 0.95 | 2% (7) |
+
+Accuracy by model over draws (100 questions every model answered; 95% bootstrap over questions):
+
+| format | Qwen3-1.7B | Qwen3-8B | Qwen3-8B - Qwen3-1.7B (points, 95% CI) |
+|---|---|---|---|
+| text | 0.873 (0.810-0.930) | 0.953 (0.910-0.990) | +8.0 (+3.3 to +13.7) |
+| kv_full | 0.797 (0.730-0.863) | 0.953 (0.910-0.987) | +15.7 (+10.0 to +22.0) |
+| kv_int8 | 0.770 (0.707-0.830) | 0.963 (0.923-0.993) | +19.3 (+14.0 to +25.0) |
+| kv_int4 | 0.623 (0.550-0.703) | 0.963 (0.923-0.993) | +34.0 (+25.7 to +42.0) |
+| kv_topk | 0.833 (0.767-0.897) | 0.950 (0.907-0.987) | +11.7 (+5.3 to +18.7) |
+| kv_latent_only | 0.860 (0.800-0.917) | 0.950 (0.900-0.990) | +9.0 (+3.7 to +14.7) |
+| kv_drop_critic | 0.843 (0.780-0.907) | 0.960 (0.920-0.993) | +11.7 (+6.7 to +17.3) |
+| kv_drop_planner | 0.797 (0.727-0.860) | 0.950 (0.907-0.983) | +15.3 (+9.3 to +21.3) |
+| kv_drop_prompts | 0.870 (0.810-0.927) | 0.950 (0.903-0.987) | +8.0 (+3.0 to +13.3) |
+| kv_drop_random | 0.760 (0.690-0.827) | 0.953 (0.910-0.990) | +19.3 (+13.0 to +25.7) |
+| kv_drop_randspan | 0.803 (0.740-0.863) | 0.963 (0.923-0.993) | +16.0 (+9.7 to +22.3) |
 
 ## Long-document QA: which hand-off wins per document length (148 items, Qwen3-1.7B)
 
@@ -1090,6 +1342,323 @@ Rows next to kvnet.gpu_load paired with unloaded rows of the same link, format a
 | unshaped, RTT 2 ms | prefill-loop | doc_text | 148 | 1.90x | 1.85x | - | 0.99x | 2.44 s | 3.88 s |
 | 4000 Mbps, RTT 2 ms | prefill-loop | doc_kv | 148 | - | 1.84x | 1.72x | 1.00x | 3.34 s | 4.11 s |
 | 4000 Mbps, RTT 2 ms | prefill-loop | doc_text | 148 | 1.86x | 1.83x | - | 1.00x | 2.44 s | 3.87 s |
+
+## Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, L40S, 148 items, Qwen3-1.7B)
+
+The sender reads a LongBench-E multifieldqa_en document plus the question; the receiver gets only the question and the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; doc_kv_noinstr = without the sender's instruction span. Mean per bucket, on the documents every format measured on that link finished (n); F1 / EM as LongBench scores them.
+
+| link | doc tokens | n | notes: e2e, F1 | doc_text: e2e, F1 | doc_kv: e2e, F1 | doc_kv_noinstr: e2e, F1 | fastest | best F1 |
+|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1-2k | 8 | 2.9 s, 0.47 | 0.8 s, 0.41 | 1.0 s, 0.41 | 1.2 s, 0.37 | doc_text | notes |
+| unshaped, RTT 2 ms | 2-4k | 30 | 2.5 s, 0.54 | 0.6 s, 0.53 | 0.9 s, 0.53 | 1.3 s, 0.53 | doc_text | notes |
+| unshaped, RTT 2 ms | 4-8k | 48 | 3.8 s, 0.45 | 1.1 s, 0.49 | 1.6 s, 0.49 | 2.7 s, 0.44 | doc_text | doc_text |
+| unshaped, RTT 2 ms | 8-16k | 62 | 5.3 s, 0.44 | 1.6 s, 0.40 | 2.4 s, 0.40 | 5.4 s, 0.42 | doc_text | notes |
+| 4000 Mbps, RTT 2 ms | 1-2k | 8 | - | 0.8 s, 0.41 | 1.2 s, 0.41 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 2-4k | 30 | - | 0.6 s, 0.53 | 1.3 s, 0.53 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 4-8k | 48 | - | 1.1 s, 0.49 | 2.4 s, 0.49 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 8-16k | 62 | - | 1.6 s, 0.40 | 3.8 s, 0.40 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 1-2k | 8 | - | 0.8 s, 0.41 | 1.0 s, 0.41 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 2-4k | 30 | - | 0.6 s, 0.53 | 1.0 s, 0.53 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 4-8k | 48 | - | 1.1 s, 0.49 | 1.8 s, 0.49 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 8-16k | 62 | - | 1.6 s, 0.40 | 2.6 s, 0.40 | - | doc_text | doc_text |
+| 16000 Mbps, RTT 2 ms | 1-2k | 8 | - | 0.8 s, 0.41 | 0.9 s, 0.41 | - | doc_text | doc_text |
+| 16000 Mbps, RTT 2 ms | 2-4k | 30 | - | 0.6 s, 0.53 | 0.8 s, 0.53 | - | doc_text | doc_text |
+| 16000 Mbps, RTT 2 ms | 4-8k | 48 | - | 1.1 s, 0.49 | 1.5 s, 0.49 | - | doc_text | doc_text |
+| 16000 Mbps, RTT 2 ms | 8-16k | 62 | - | 1.6 s, 0.40 | 2.2 s, 0.40 | - | doc_text | doc_text |
+
+The links as the cache transfers saw them (doc_kv: payload bytes x 8 / transfer time, median; a setting netem cannot hold delivers less than its label):
+
+| link | transfers | goodput | of set |
+|---|---|---|---|
+| unshaped, RTT 2 ms | 148 | 9.14 Gbps | - |
+| 4000 Mbps, RTT 2 ms | 148 | 3.96 Gbps | 99% |
+| 8000 Mbps, RTT 2 ms | 148 | 7.57 Gbps | 95% |
+| 16000 Mbps, RTT 2 ms | 148 | 11.48 Gbps | 72% |
+
+Per-message choice (fit on half the items, scored on the other half, alternating within each length bucket; formats within 0.05 F1 of the best on the fitted half):
+
+| link | held-out items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |
+|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 74 | notes, doc_text, doc_kv, doc_kv_noinstr | 1.2 s, 0.44, {'doc_text': 72, 'doc_kv_noinstr': 2} | doc_text 1.2 s, 0.44 | +1% e2e [+0%, +2%], -0.00 F1 |
+| 4000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 1.2 s, 0.44, {'doc_text': 74} | doc_text 1.2 s, 0.44 | +0% e2e [+0%, +0%], +0.00 F1 |
+| 8000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 1.2 s, 0.44, {'doc_text': 74} | doc_text 1.2 s, 0.44 | +0% e2e [+0%, +0%], +0.00 F1 |
+| 16000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 1.2 s, 0.44, {'doc_text': 74} | doc_text 1.2 s, 0.44 | +0% e2e [+0%, +0%], +0.00 F1 |
+
+(Brackets: 95% interval over 2000 resamples of the held-out documents.)
+
+Latency / F1 trade-off with 95% intervals (2000 resamples of the documents; paired = against doc_text on the same documents and resamples):
+
+| link | documents | format | mean e2e | mean F1 | paired: F1 - doc_text | paired: e2e / doc_text |
+|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 148 | notes | 4.09 s [3.67, 4.50] | 0.466 [0.415, 0.519] | +0.009 [-0.037, +0.057] | 3.32x [3.05, 3.59] |
+| unshaped, RTT 2 ms | 148 | doc_text | 1.23 s [1.12, 1.35] | 0.457 [0.401, 0.512] | - | - |
+| unshaped, RTT 2 ms | 148 | doc_kv | 1.78 s [1.63, 1.93] | 0.457 [0.401, 0.512] | +0.000 [+0.000, +0.000] | 1.45x [1.41, 1.49] |
+| unshaped, RTT 2 ms | 148 | doc_kv_noinstr | 3.43 s [3.12, 3.75] | 0.447 [0.392, 0.497] | -0.010 [-0.034, +0.011] | 2.79x [2.61, 2.98] |
+| 4000 Mbps, RTT 2 ms | 148 | doc_text | 1.23 s [1.12, 1.35] | 0.457 [0.401, 0.512] | - | - |
+| 4000 Mbps, RTT 2 ms | 148 | doc_kv | 2.70 s [2.50, 2.90] | 0.457 [0.401, 0.512] | +0.000 [+0.000, +0.000] | 2.19x [2.10, 2.29] |
+| 8000 Mbps, RTT 2 ms | 148 | doc_text | 1.24 s [1.12, 1.36] | 0.457 [0.401, 0.512] | - | - |
+| 8000 Mbps, RTT 2 ms | 148 | doc_kv | 1.92 s [1.77, 2.07] | 0.457 [0.401, 0.512] | +0.000 [+0.000, +0.000] | 1.55x [1.51, 1.60] |
+| 16000 Mbps, RTT 2 ms | 148 | doc_text | 1.24 s [1.12, 1.35] | 0.457 [0.401, 0.512] | - | - |
+| 16000 Mbps, RTT 2 ms | 148 | doc_kv | 1.65 s [1.51, 1.79] | 0.457 [0.401, 0.512] | +0.000 [+0.000, +0.000] | 1.33x [1.30, 1.37] |
+
+Per document length: KV time / doc_text time on the same documents (below 1: sending the cache wins), with 95% intervals:
+
+| link | doc tokens | documents | doc_kv / doc_text | doc_kv_noinstr / doc_text |
+|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1-2k | 8 | 1.14x [1.08, 1.33] (n=8) | 1.38x [1.24, 1.83] (n=8) |
+| unshaped, RTT 2 ms | 2-4k | 30 | 1.37x [1.27, 1.54] (n=30) | 2.01x [1.70, 2.49] (n=30) |
+| unshaped, RTT 2 ms | 4-8k | 48 | 1.44x [1.37, 1.53] (n=48) | 2.36x [2.17, 2.62] (n=48) |
+| unshaped, RTT 2 ms | 8-16k | 62 | 1.48x [1.43, 1.55] (n=62) | 3.25x [3.02, 3.51] (n=62) |
+| 4000 Mbps, RTT 2 ms | 1-2k | 8 | 1.43x [1.25, 2.01] (n=8) | - |
+| 4000 Mbps, RTT 2 ms | 2-4k | 30 | 2.05x [1.80, 2.44] (n=30) | - |
+| 4000 Mbps, RTT 2 ms | 4-8k | 48 | 2.15x [2.00, 2.35] (n=48) | - |
+| 4000 Mbps, RTT 2 ms | 8-16k | 62 | 2.29x [2.17, 2.41] (n=62) | - |
+| 8000 Mbps, RTT 2 ms | 1-2k | 8 | 1.20x [1.12, 1.48] (n=8) | - |
+| 8000 Mbps, RTT 2 ms | 2-4k | 30 | 1.49x [1.37, 1.69] (n=30) | - |
+| 8000 Mbps, RTT 2 ms | 4-8k | 48 | 1.54x [1.47, 1.64] (n=48) | - |
+| 8000 Mbps, RTT 2 ms | 8-16k | 62 | 1.59x [1.54, 1.65] (n=62) | - |
+| 16000 Mbps, RTT 2 ms | 1-2k | 8 | 1.12x [1.06, 1.28] (n=8) | - |
+| 16000 Mbps, RTT 2 ms | 2-4k | 30 | 1.30x [1.23, 1.42] (n=30) | - |
+| 16000 Mbps, RTT 2 ms | 4-8k | 48 | 1.33x [1.28, 1.39] (n=48) | - |
+| 16000 Mbps, RTT 2 ms | 8-16k | 62 | 1.36x [1.31, 1.40] (n=62) | - |
+
+## Controller on long-document QA: recompute or send, per document (replay, MultiFieldQA, single document, Qwen3-1.7B, L40S; 74 held-out documents)
+
+Held out: 74 documents of 1301-14851 tokens; profiles fit on the other 74 (the other half of each length bucket). Choice: doc_text (the receiver re-prefills) or doc_kv (it loads the cache): the same state, so the same answers. Mean end-to-end time per document = measured compute + modeled link (2 ms + bytes / goodput) + receiver load (its re-prefill and answer, each x its slowdown: measured on this set's loaded passes (median loaded / unloaded, per part)). Length-blind = one mean compute time per format (the midterm's profile); by length = the by-length profile at load 1; + load = told the load; oracle = the faster per document, known afterwards. 'doc_kv wins at' = document lengths the by-length + load profile would send as KV. profile from MultiFieldQA, single document, Qwen3-1.7B, T4 = by length + load with the profile fit on that set's fit half: does a profile carry over?
+
+| goodput | receiver load | always doc_text | always doc_kv | length-blind | by length | by length + load | profile from MultiFieldQA, single document, Qwen3-1.7B, T4 | oracle | doc_kv wins at | by length + load: picks | vs best fixed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 Gbps | 1x | 1.24 s | 7.63 s | 1.24 s | 1.24 s | 1.24 s | 1.24 s | 1.24 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 1 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 7.68 s | 1.41 s | 1.41 s | 1.41 s | 1.41 s | 1.41 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 2 Gbps | 1x | 1.23 s | 4.34 s | 1.23 s | 1.23 s | 1.23 s | 1.23 s | 1.23 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 2 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 4.39 s | 1.41 s | 1.41 s | 1.41 s | 1.65 s | 1.41 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 3 Gbps | 1x | 1.23 s | 3.24 s | 1.23 s | 1.23 s | 1.23 s | 1.23 s | 1.23 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 3 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 3.29 s | 1.41 s | 1.41 s | 1.41 s | 2.95 s | 1.41 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 5 Gbps | 1x | 1.23 s | 2.36 s | 1.23 s | 1.23 s | 1.23 s | 2.21 s | 1.23 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 5 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 2.41 s | 1.41 s | 1.41 s | 1.41 s | 2.41 s | 1.41 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 10 Gbps | 1x | 1.23 s | 1.71 s | 1.24 s | 1.23 s | 1.23 s | 1.71 s | 1.23 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 10 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 1.75 s | 1.41 s | 1.41 s | 1.41 s | 1.75 s | 1.41 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 20 Gbps | 1x | 1.23 s | 1.38 s | 1.25 s | 1.23 s | 1.23 s | 1.38 s | 1.23 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 20 Gbps | re-prefill 1.59x, answer 1.06x | 1.41 s | 1.43 s | 1.42 s | 1.41 s | 1.39 s | 1.43 s | 1.39 s | 9.6k+ | {'doc_text': 58, 'doc_kv': 16} | -1.4% |
+
+By length + load vs the better fixed format of each setting: more than 1% faster at 1 of 12 settings (20 Gbps at re-prefill 1.59x, answer 1.06x), more than 1% slower at 0, within 1% elsewhere. Each policy against the best fixed format of each setting (which fixed format that is changes), over all 12 settings:
+
+| policy | worst | mean |
+|---|---|---|
+| always doc_text | +0.0% | +0.0% |
+| always doc_kv | +517.8% | +163.5% |
+| length-blind | +1.5% | +0.2% |
+| by length | +0.0% | +0.0% |
+| by length + load | +0.0% | -0.1% |
+| profile from MultiFieldQA, single document, Qwen3-1.7B, T4 | +110.1% | +29.5% |
+| oracle | +0.0% | -0.1% |
+
+## Escalate on low receiver confidence: answer quality and latency on documents (MultiFieldQA, single document, Qwen3-1.7B, L40S; held-out half)
+
+Send the cache; when the receiver's confidence in its answer is below a threshold set on the fit half (escalate the q least confident there), the sender's notes follow and the receiver answers from them; an escalated document pays for both. Random = escalating as many held-out documents at random (2000 draws: mean F1, 5-95% range); P = share of random draws with at least the policy's F1.
+
+| link | signal | q | escalated | mean F1 | mean e2e | random escalation: F1 | P |
+|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | always doc_kv | - | 0% | 0.443 | 1.78 s | - | - |
+| unshaped, RTT 2 ms | always notes | - | 100% | 0.459 | 5.96 s | - | - |
+| unshaped, RTT 2 ms | oracle | - | 27% | 0.547 | 3.22 s | - | - |
+| unshaped, RTT 2 ms | least likely answer token | 0.1 | 11% | 0.443 | 2.44 s | 0.445 (0.427-0.466) | 0.548 |
+| unshaped, RTT 2 ms | least likely answer token | 0.25 | 32% | 0.452 | 3.50 s | 0.447 (0.418-0.476) | 0.383 |
+| unshaped, RTT 2 ms | least likely answer token | 0.5 | 57% | 0.455 | 4.83 s | 0.452 (0.422-0.482) | 0.439 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.1 | 15% | 0.451 | 2.51 s | 0.445 (0.424-0.466) | 0.291 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.25 | 30% | 0.460 | 3.17 s | 0.447 (0.420-0.474) | 0.210 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.5 | 51% | 0.446 | 4.37 s | 0.451 (0.420-0.481) | 0.618 |
+| 4000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.443 | 2.71 s | - | - |
+| 4000 Mbps, RTT 2 ms | always notes | - | 100% | 0.459 | 6.88 s | - | - |
+| 4000 Mbps, RTT 2 ms | oracle | - | 27% | 0.547 | 4.14 s | - | - |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 11% | 0.443 | 3.37 s | 0.445 (0.426-0.466) | 0.524 |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 32% | 0.452 | 4.43 s | 0.448 (0.419-0.477) | 0.423 |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 57% | 0.455 | 5.75 s | 0.451 (0.421-0.483) | 0.436 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 15% | 0.451 | 3.44 s | 0.445 (0.425-0.469) | 0.316 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 30% | 0.460 | 4.09 s | 0.447 (0.421-0.475) | 0.221 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 51% | 0.446 | 5.30 s | 0.451 (0.419-0.482) | 0.613 |
+| 8000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.443 | 1.92 s | - | - |
+| 8000 Mbps, RTT 2 ms | always notes | - | 100% | 0.459 | 6.09 s | - | - |
+| 8000 Mbps, RTT 2 ms | oracle | - | 27% | 0.547 | 3.35 s | - | - |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 11% | 0.443 | 2.58 s | 0.444 (0.427-0.465) | 0.526 |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 32% | 0.452 | 3.64 s | 0.448 (0.420-0.480) | 0.405 |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 57% | 0.455 | 4.97 s | 0.452 (0.422-0.482) | 0.451 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 15% | 0.451 | 2.65 s | 0.445 (0.425-0.469) | 0.313 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 30% | 0.460 | 3.30 s | 0.447 (0.420-0.476) | 0.219 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 51% | 0.446 | 4.51 s | 0.451 (0.421-0.482) | 0.608 |
+| 16000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.443 | 1.65 s | - | - |
+| 16000 Mbps, RTT 2 ms | always notes | - | 100% | 0.459 | 5.82 s | - | - |
+| 16000 Mbps, RTT 2 ms | oracle | - | 27% | 0.547 | 3.08 s | - | - |
+| 16000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 11% | 0.443 | 2.31 s | 0.444 (0.427-0.465) | 0.513 |
+| 16000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 32% | 0.452 | 3.37 s | 0.448 (0.421-0.477) | 0.393 |
+| 16000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 57% | 0.455 | 4.70 s | 0.452 (0.422-0.482) | 0.456 |
+| 16000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 15% | 0.451 | 2.38 s | 0.445 (0.424-0.468) | 0.313 |
+| 16000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 30% | 0.460 | 3.04 s | 0.448 (0.421-0.476) | 0.225 |
+| 16000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 51% | 0.446 | 4.24 s | 0.452 (0.420-0.483) | 0.623 |
+
+## Receiver load on long documents (measured, multifieldqa_1.7b_l40s)
+
+Rows next to kvnet.gpu_load paired with unloaded rows of the same link, format and document; median loaded / unloaded ratio per part (answer: per answer token when the replies count them). The sender's read runs on the other host, so its ratio is a check (~1x).
+
+| link | load | format | n | re-prefill | answer | decode | sender read (check) | e2e unloaded | e2e loaded |
+|---|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | prefill-loop | doc_kv | 148 | - | 1.07x | 1.24x | 1.00x | 1.78 s | 2.75 s |
+| unshaped, RTT 2 ms | prefill-loop | doc_text | 148 | 1.59x | 1.06x | - | 1.00x | 1.23 s | 1.41 s |
+| 8000 Mbps, RTT 2 ms | prefill-loop | doc_kv | 148 | - | 1.06x | 1.24x | 1.00x | 1.92 s | 1.95 s |
+| 8000 Mbps, RTT 2 ms | prefill-loop | doc_text | 148 | 1.59x | 1.06x | - | 1.00x | 1.24 s | 1.41 s |
+
+## Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, L40S, 148 items, Qwen3-8B)
+
+The sender reads a LongBench-E multifieldqa_en document plus the question; the receiver gets only the question and the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; doc_kv_noinstr = without the sender's instruction span. Mean per bucket, on the documents every format measured on that link finished (n); F1 / EM as LongBench scores them.
+
+| link | doc tokens | n | notes: e2e, F1 | doc_text: e2e, F1 | doc_kv: e2e, F1 | doc_kv_noinstr: e2e, F1 | fastest | best F1 |
+|---|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1-2k | 8 | 5.1 s, 0.57 | 1.3 s, 0.51 | 1.3 s, 0.51 | 1.5 s, 0.51 | doc_text | notes |
+| unshaped, RTT 2 ms | 2-4k | 30 | 3.4 s, 0.61 | 1.2 s, 0.61 | 1.2 s, 0.61 | 1.7 s, 0.61 | doc_text | notes |
+| unshaped, RTT 2 ms | 4-8k | 48 | 5.3 s, 0.49 | 2.2 s, 0.52 | 2.4 s, 0.52 | 4.0 s, 0.54 | doc_text | doc_kv_noinstr |
+| unshaped, RTT 2 ms | 8-16k | 62 | 6.7 s, 0.50 | 3.5 s, 0.49 | 4.0 s, 0.49 | 7.7 s, 0.50 | doc_text | doc_kv_noinstr |
+| 2000 Mbps, RTT 2 ms | 1-2k | 8 | - | 1.3 s, 0.51 | 2.2 s, 0.51 | - | doc_text | doc_text |
+| 2000 Mbps, RTT 2 ms | 2-4k | 30 | - | 1.2 s, 0.61 | 2.8 s, 0.61 | - | doc_text | doc_text |
+| 2000 Mbps, RTT 2 ms | 4-8k | 48 | - | 2.2 s, 0.52 | 5.3 s, 0.52 | - | doc_text | doc_text |
+| 2000 Mbps, RTT 2 ms | 8-16k | 62 | - | 3.5 s, 0.49 | 8.6 s, 0.49 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 1-2k | 8 | - | 1.3 s, 0.51 | 1.6 s, 0.51 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 2-4k | 30 | - | 1.2 s, 0.61 | 1.8 s, 0.61 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 4-8k | 48 | - | 2.2 s, 0.52 | 3.5 s, 0.52 | - | doc_text | doc_text |
+| 4000 Mbps, RTT 2 ms | 8-16k | 62 | - | 3.5 s, 0.49 | 5.5 s, 0.49 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 1-2k | 8 | - | 1.3 s, 0.51 | 1.4 s, 0.51 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 2-4k | 30 | - | 1.2 s, 0.61 | 1.4 s, 0.61 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 4-8k | 48 | - | 2.2 s, 0.52 | 2.6 s, 0.52 | - | doc_text | doc_text |
+| 8000 Mbps, RTT 2 ms | 8-16k | 62 | - | 3.5 s, 0.49 | 4.0 s, 0.49 | - | doc_text | doc_text |
+
+The links as the cache transfers saw them (doc_kv: payload bytes x 8 / transfer time, median; a setting netem cannot hold delivers less than its label):
+
+| link | transfers | goodput | of set |
+|---|---|---|---|
+| unshaped, RTT 2 ms | 148 | 8.96 Gbps | - |
+| 2000 Mbps, RTT 2 ms | 148 | 1.98 Gbps | 99% |
+| 4000 Mbps, RTT 2 ms | 148 | 3.96 Gbps | 99% |
+| 8000 Mbps, RTT 2 ms | 148 | 7.80 Gbps | 98% |
+
+Per-message choice (fit on half the items, scored on the other half, alternating within each length bucket; formats within 0.05 F1 of the best on the fitted half):
+
+| link | held-out items | allowed | per-message: e2e, F1, picks | best fixed: e2e, F1 | per-message vs best fixed |
+|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 74 | doc_text, doc_kv, doc_kv_noinstr | 2.6 s, 0.48, {'doc_text': 71, 'doc_kv_noinstr': 3} | doc_text 2.6 s, 0.48 | +0% e2e [+0%, +1%], +0.00 F1 |
+| 2000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 2.6 s, 0.48, {'doc_text': 74} | doc_text 2.6 s, 0.48 | +0% e2e [+0%, +0%], +0.00 F1 |
+| 4000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 2.6 s, 0.48, {'doc_text': 74} | doc_text 2.6 s, 0.48 | +0% e2e [+0%, +0%], +0.00 F1 |
+| 8000 Mbps, RTT 2 ms | 74 | doc_text, doc_kv | 2.6 s, 0.48, {'doc_text': 74} | doc_text 2.6 s, 0.48 | +0% e2e [+0%, +0%], +0.00 F1 |
+
+(Brackets: 95% interval over 2000 resamples of the held-out documents.)
+
+Latency / F1 trade-off with 95% intervals (2000 resamples of the documents; paired = against doc_text on the same documents and resamples):
+
+| link | documents | format | mean e2e | mean F1 | paired: F1 - doc_text | paired: e2e / doc_text |
+|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | 148 | notes | 5.49 s [4.96, 6.04] | 0.522 [0.472, 0.572] | -0.005 [-0.047, +0.035] | 2.20x [2.03, 2.38] |
+| unshaped, RTT 2 ms | 148 | doc_text | 2.49 s [2.29, 2.70] | 0.526 [0.473, 0.575] | - | - |
+| unshaped, RTT 2 ms | 148 | doc_kv | 2.79 s [2.55, 3.04] | 0.526 [0.473, 0.575] | +0.000 [+0.000, +0.000] | 1.12x [1.10, 1.15] |
+| unshaped, RTT 2 ms | 148 | doc_kv_noinstr | 4.97 s [4.54, 5.42] | 0.537 [0.486, 0.587] | +0.011 [-0.004, +0.028] | 1.99x [1.92, 2.07] |
+| 2000 Mbps, RTT 2 ms | 148 | doc_text | 2.50 s [2.30, 2.71] | 0.526 [0.473, 0.575] | - | - |
+| 2000 Mbps, RTT 2 ms | 148 | doc_kv | 6.03 s [5.59, 6.47] | 0.526 [0.473, 0.575] | +0.000 [+0.000, +0.000] | 2.41x [2.34, 2.48] |
+| 4000 Mbps, RTT 2 ms | 148 | doc_text | 2.50 s [2.29, 2.70] | 0.526 [0.473, 0.575] | - | - |
+| 4000 Mbps, RTT 2 ms | 148 | doc_kv | 3.90 s [3.61, 4.20] | 0.526 [0.473, 0.575] | +0.000 [+0.000, +0.000] | 1.56x [1.53, 1.60] |
+| 8000 Mbps, RTT 2 ms | 148 | doc_text | 2.50 s [2.30, 2.71] | 0.526 [0.473, 0.575] | - | - |
+| 8000 Mbps, RTT 2 ms | 148 | doc_kv | 2.86 s [2.64, 3.10] | 0.526 [0.473, 0.575] | +0.000 [+0.000, +0.000] | 1.14x [1.13, 1.16] |
+
+Per document length: KV time / doc_text time on the same documents (below 1: sending the cache wins), with 95% intervals:
+
+| link | doc tokens | documents | doc_kv / doc_text | doc_kv_noinstr / doc_text |
+|---|---|---|---|---|
+| unshaped, RTT 2 ms | 1-2k | 8 | 1.03x [1.01, 1.07] (n=8) | 1.21x [1.12, 1.45] (n=8) |
+| unshaped, RTT 2 ms | 2-4k | 30 | 1.08x [1.06, 1.12] (n=30) | 1.52x [1.35, 1.71] (n=30) |
+| unshaped, RTT 2 ms | 4-8k | 48 | 1.09x [1.07, 1.12] (n=48) | 1.80x [1.70, 1.91] (n=48) |
+| unshaped, RTT 2 ms | 8-16k | 62 | 1.14x [1.11, 1.19] (n=62) | 2.20x [2.12, 2.29] (n=62) |
+| 2000 Mbps, RTT 2 ms | 1-2k | 8 | 1.69x [1.42, 2.38] (n=8) | - |
+| 2000 Mbps, RTT 2 ms | 2-4k | 30 | 2.39x [2.17, 2.69] (n=30) | - |
+| 2000 Mbps, RTT 2 ms | 4-8k | 48 | 2.38x [2.27, 2.51] (n=48) | - |
+| 2000 Mbps, RTT 2 ms | 8-16k | 62 | 2.46x [2.37, 2.56] (n=62) | - |
+| 4000 Mbps, RTT 2 ms | 1-2k | 8 | 1.29x [1.17, 1.57] (n=8) | - |
+| 4000 Mbps, RTT 2 ms | 2-4k | 30 | 1.59x [1.49, 1.71] (n=30) | - |
+| 4000 Mbps, RTT 2 ms | 4-8k | 48 | 1.56x [1.51, 1.61] (n=48) | - |
+| 4000 Mbps, RTT 2 ms | 8-16k | 62 | 1.58x [1.54, 1.62] (n=62) | - |
+| 8000 Mbps, RTT 2 ms | 1-2k | 8 | 1.10x [1.06, 1.19] (n=8) | - |
+| 8000 Mbps, RTT 2 ms | 2-4k | 30 | 1.18x [1.15, 1.23] (n=30) | - |
+| 8000 Mbps, RTT 2 ms | 4-8k | 48 | 1.15x [1.13, 1.17] (n=48) | - |
+| 8000 Mbps, RTT 2 ms | 8-16k | 62 | 1.14x [1.12, 1.17] (n=62) | - |
+
+## Controller on long-document QA: recompute or send, per document (replay, MultiFieldQA, single document, Qwen3-8B, L40S; 74 held-out documents)
+
+Held out: 74 documents of 1301-14851 tokens; profiles fit on the other 74 (the other half of each length bucket). Choice: doc_text (the receiver re-prefills) or doc_kv (it loads the cache): the same state, so the same answers. Mean end-to-end time per document = measured compute + modeled link (2 ms + bytes / goodput) + receiver load (its re-prefill and answer, each x its slowdown: the primary set's, measured on its loaded passes (this set has none)). Length-blind = one mean compute time per format (the midterm's profile); by length = the by-length profile at load 1; + load = told the load; oracle = the faster per document, known afterwards. 'doc_kv wins at' = document lengths the by-length + load profile would send as KV. profile from MultiFieldQA, single document, Qwen3-1.7B, T4 = by length + load with the profile fit on that set's fit half: does a profile carry over?
+
+| goodput | receiver load | always doc_text | always doc_kv | length-blind | by length | by length + load | profile from MultiFieldQA, single document, Qwen3-1.7B, T4 | oracle | doc_kv wins at | by length + load: picks | vs best fixed |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 Gbps | 1x | 2.59 s | 10.33 s | 2.59 s | 2.59 s | 2.59 s | 2.59 s | 2.59 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 1 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 11.42 s | 4.32 s | 4.32 s | 4.32 s | 4.32 s | 4.32 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 2 Gbps | 1x | 2.59 s | 6.10 s | 2.59 s | 2.59 s | 2.59 s | 2.59 s | 2.59 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 2 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 7.19 s | 4.32 s | 4.32 s | 4.32 s | 5.10 s | 4.32 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 3 Gbps | 1x | 2.59 s | 4.69 s | 2.61 s | 2.59 s | 2.59 s | 2.59 s | 2.59 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 3 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 5.78 s | 4.34 s | 4.32 s | 4.32 s | 5.78 s | 4.32 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 5 Gbps | 1x | 2.59 s | 3.56 s | 2.64 s | 2.59 s | 2.59 s | 3.42 s | 2.59 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 5 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 4.65 s | 4.35 s | 4.32 s | 4.32 s | 4.65 s | 4.32 s | never | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 10 Gbps | 1x | 2.59 s | 2.71 s | 2.63 s | 2.59 s | 2.59 s | 2.71 s | 2.59 s | 15.2k+ | {'doc_text': 74, 'doc_kv': 0} | +0.0% |
+| 10 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 3.80 s | 4.24 s | 4.32 s | 3.80 s | 3.80 s | 3.79 s | every length | {'doc_text': 0, 'doc_kv': 74} | +0.0% |
+| 20 Gbps | 1x | 2.59 s | 2.29 s | 2.34 s | 2.29 s | 2.29 s | 2.29 s | 2.27 s | 1.1k+ | {'doc_text': 0, 'doc_kv': 74} | +0.0% |
+| 20 Gbps | re-prefill 1.84x, answer 2.03x | 4.32 s | 3.38 s | 3.57 s | 3.38 s | 3.38 s | 3.38 s | 3.38 s | every length | {'doc_text': 0, 'doc_kv': 74} | +0.0% |
+
+By length + load vs the better fixed format of each setting: more than 1% faster at 0 of 12 settings, more than 1% slower at 0, within 1% elsewhere. Each policy against the best fixed format of each setting (which fixed format that is changes), over all 12 settings:
+
+| policy | worst | mean |
+|---|---|---|
+| always doc_text | +27.9% | +4.6% |
+| always doc_kv | +298.9% | +69.1% |
+| length-blind | +11.6% | +2.1% |
+| by length | +13.7% | +1.1% |
+| by length + load | +0.0% | +0.0% |
+| profile from MultiFieldQA, single document, Qwen3-1.7B, T4 | +33.6% | +8.0% |
+| oracle | +0.0% | -0.1% |
+
+## Escalate on low receiver confidence: answer quality and latency on documents (MultiFieldQA, single document, Qwen3-8B, L40S; held-out half)
+
+Send the cache; when the receiver's confidence in its answer is below a threshold set on the fit half (escalate the q least confident there), the sender's notes follow and the receiver answers from them; an escalated document pays for both. Random = escalating as many held-out documents at random (2000 draws: mean F1, 5-95% range); P = share of random draws with at least the policy's F1.
+
+| link | signal | q | escalated | mean F1 | mean e2e | random escalation: F1 | P |
+|---|---|---|---|---|---|---|---|
+| unshaped, RTT 2 ms | always doc_kv | - | 0% | 0.484 | 2.90 s | - | - |
+| unshaped, RTT 2 ms | always notes | - | 100% | 0.521 | 8.51 s | - | - |
+| unshaped, RTT 2 ms | oracle | - | 42% | 0.571 | 5.61 s | - | - |
+| unshaped, RTT 2 ms | least likely answer token | 0.1 | 3% | 0.490 | 3.13 s | 0.485 (0.479-0.493) | 0.117 |
+| unshaped, RTT 2 ms | least likely answer token | 0.25 | 24% | 0.492 | 4.63 s | 0.493 (0.474-0.513) | 0.550 |
+| unshaped, RTT 2 ms | least likely answer token | 0.5 | 45% | 0.507 | 5.78 s | 0.500 (0.477-0.523) | 0.302 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.1 | 3% | 0.483 | 3.05 s | 0.485 (0.479-0.492) | 0.766 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.25 | 16% | 0.490 | 3.84 s | 0.490 (0.474-0.507) | 0.484 |
+| unshaped, RTT 2 ms | mean log-probability of the answer | 0.5 | 38% | 0.495 | 5.14 s | 0.498 (0.477-0.520) | 0.586 |
+| 2000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.484 | 6.13 s | - | - |
+| 2000 Mbps, RTT 2 ms | always notes | - | 100% | 0.521 | 11.74 s | - | - |
+| 2000 Mbps, RTT 2 ms | oracle | - | 42% | 0.571 | 8.84 s | - | - |
+| 2000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 3% | 0.490 | 6.35 s | 0.485 (0.479-0.492) | 0.098 |
+| 2000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 24% | 0.492 | 7.85 s | 0.492 (0.474-0.512) | 0.517 |
+| 2000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 45% | 0.507 | 9.01 s | 0.501 (0.478-0.524) | 0.320 |
+| 2000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 3% | 0.483 | 6.27 s | 0.485 (0.479-0.493) | 0.782 |
+| 2000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 16% | 0.490 | 7.06 s | 0.490 (0.474-0.507) | 0.475 |
+| 2000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 38% | 0.495 | 8.36 s | 0.498 (0.477-0.519) | 0.594 |
+| 4000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.484 | 4.00 s | - | - |
+| 4000 Mbps, RTT 2 ms | always notes | - | 100% | 0.521 | 9.61 s | - | - |
+| 4000 Mbps, RTT 2 ms | oracle | - | 42% | 0.571 | 6.71 s | - | - |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 3% | 0.490 | 4.22 s | 0.485 (0.479-0.492) | 0.095 |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 24% | 0.492 | 5.72 s | 0.493 (0.474-0.513) | 0.546 |
+| 4000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 45% | 0.507 | 6.88 s | 0.501 (0.479-0.523) | 0.309 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 3% | 0.483 | 4.14 s | 0.485 (0.479-0.493) | 0.761 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 16% | 0.490 | 4.93 s | 0.490 (0.475-0.507) | 0.462 |
+| 4000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 38% | 0.495 | 6.23 s | 0.498 (0.477-0.521) | 0.592 |
+| 8000 Mbps, RTT 2 ms | always doc_kv | - | 0% | 0.484 | 2.96 s | - | - |
+| 8000 Mbps, RTT 2 ms | always notes | - | 100% | 0.521 | 8.57 s | - | - |
+| 8000 Mbps, RTT 2 ms | oracle | - | 42% | 0.571 | 5.66 s | - | - |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.1 | 3% | 0.490 | 3.18 s | 0.485 (0.478-0.493) | 0.098 |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.25 | 24% | 0.492 | 4.68 s | 0.493 (0.474-0.513) | 0.554 |
+| 8000 Mbps, RTT 2 ms | least likely answer token | 0.5 | 45% | 0.507 | 5.84 s | 0.501 (0.478-0.523) | 0.310 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.1 | 3% | 0.483 | 3.10 s | 0.485 (0.478-0.492) | 0.763 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.25 | 16% | 0.490 | 3.89 s | 0.490 (0.475-0.507) | 0.485 |
+| 8000 Mbps, RTT 2 ms | mean log-probability of the answer | 0.5 | 38% | 0.495 | 5.19 s | 0.499 (0.476-0.520) | 0.617 |
 
 ## Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, T4, 148 items, Qwen3-0.6B)
 
@@ -1474,6 +2043,10 @@ Per link and receiver load: the controller's picks and mean end-to-end time and 
 | L4, Qwen3-1.7B, MultiFieldQA: unshaped, RTT 2 ms | prefill-loop | 74 | 0 | {'doc_text': 63, 'doc_kv': 11} | 3.94 s, 0.44 | 74: 3.94 s, 0.44 | doc_text 3.88 s | +0.06 s (+0.02 to +0.11) | 3.88 s | 3.97 Gbps | 0.94, 0.84 | 0.0 ms | 2, 258 ms total |
 | L4, Qwen3-1.7B, MultiFieldQA: 4000 Mbps, RTT 2 ms | none | 74 | 0 | {'doc_text': 74} | 2.47 s, 0.44 | 74: 2.47 s, 0.44 | doc_text 2.45 s | +0.02 s (+0.01 to +0.03) | 2.45 s | 3.97 Gbps | 0.53, 0.45 | 0.0 ms | 5, 644 ms total |
 | L4, Qwen3-1.7B, MultiFieldQA: 4000 Mbps, RTT 2 ms | prefill-loop | 74 | 0 | {'doc_text': 66, 'doc_kv': 8} | 3.91 s, 0.44 | 74: 3.91 s, 0.44 | doc_text 3.86 s | +0.05 s (+0.02 to +0.09) | 3.86 s | 3.96 Gbps | 0.95, 0.83 | 0.0 ms | 3, 386 ms total |
+| L40S, Qwen3-1.7B, MultiFieldQA: unshaped, RTT 2 ms | none | 74 | 0 | {'doc_text': 54, 'doc_kv': 20} | 1.38 s, 0.44 | 74: 1.38 s, 0.44 | doc_text 1.23 s | +0.15 s (+0.06 to +0.26) | 1.23 s | 9.96 Gbps | 0.15, 0.13 | 0.1 ms | 2, 101 ms total |
+| L40S, Qwen3-1.7B, MultiFieldQA: unshaped, RTT 2 ms | prefill-loop | 74 | 0 | {'doc_text': 54, 'doc_kv': 20} | 1.54 s, 0.44 | 74: 1.54 s, 0.44 | doc_text 1.41 s | +0.14 s (+0.07 to +0.21) | 1.41 s | 7.73 Gbps | 0.24, 0.21 | 0.1 ms | 2, 146 ms total |
+| L40S, Qwen3-1.7B, MultiFieldQA: 8000 Mbps, RTT 2 ms | none | 74 | 0 | {'doc_text': 54, 'doc_kv': 20} | 1.39 s, 0.44 | 74: 1.39 s, 0.44 | doc_text 1.24 s | +0.15 s (+0.08 to +0.23) | 1.24 s | 7.83 Gbps | 0.15, 0.13 | 0.0 ms | 2, 146 ms total |
+| L40S, Qwen3-1.7B, MultiFieldQA: 8000 Mbps, RTT 2 ms | prefill-loop | 74 | 0 | {'doc_text': 54, 'doc_kv': 20} | 1.54 s, 0.44 | 74: 1.54 s, 0.44 | doc_text 1.41 s | +0.13 s (+0.07 to +0.21) | 1.41 s | 7.79 Gbps | 0.24, 0.21 | 0.1 ms | 2, 145 ms total |
 | T4, Qwen3-1.7B, MultiFieldQA: unshaped, RTT 2 ms | none | 74 | 0 | {'doc_text': 2, 'doc_kv': 72} | 3.41 s, 0.44 | 74: 3.41 s, 0.44 | doc_kv 3.54 s | -0.14 s (-0.21 to -0.04) | 3.54 s | 15.14 Gbps | 1.26, 0.52 | 0.0 ms | 0 |
 | T4, Qwen3-1.7B, MultiFieldQA: unshaped, RTT 2 ms | prefill-loop | 74 | 0 | {'doc_text': 7, 'doc_kv': 67} | 5.81 s, 0.44 | 74: 5.81 s, 0.44 | doc_text 7.07 s | -1.27 s (-1.54 to -1.01) | 6.99 s | 3.96 Gbps | 1.52, 1.39 | 0.0 ms | 0 |
 | T4, Qwen3-1.7B, MultiFieldQA: 4000 Mbps, RTT 2 ms | none | 74 | 0 | {'doc_text': 54, 'doc_kv': 20} | 4.46 s, 0.44 | 74: 4.46 s, 0.44 | doc_text 4.53 s | -0.07 s (-0.13 to -0.01) | 4.43 s | 3.96 Gbps | 1.00, 0.92 | 0.0 ms | 0 |
@@ -1517,6 +2090,8 @@ Again / first = the drift run over the fixed run hours earlier, same documents, 
 |---|---|---|---|---|---|---|---|
 | L4 | Qwen3-1.7B | 4000 Mbps, RTT 2 ms | doc_kv | 19 | 0.997 (0.995-1.000) | 1.000 (1.000-1.000) | 100% |
 | L4 | Qwen3-1.7B | 4000 Mbps, RTT 2 ms | doc_text | 19 | 0.989 (0.985-0.993) | 1.016 (1.005-1.027) | 100% |
+| L40S | Qwen3-1.7B | 8000 Mbps, RTT 2 ms | doc_kv | 19 | 0.997 (0.994-1.014) | 0.990 (0.982-1.017) | 100% |
+| L40S | Qwen3-1.7B | 8000 Mbps, RTT 2 ms | doc_text | 19 | 0.998 (0.990-1.006) | 1.005 (0.996-1.021) | 100% |
 | T4 | Qwen3-1.7B | 4000 Mbps, RTT 2 ms | doc_kv | 19 | 1.002 (1.001-1.006) | 1.000 (1.000-1.000) | 100% |
 | T4 | Qwen3-1.7B | 4000 Mbps, RTT 2 ms | doc_text | 19 | 1.000 (0.997-1.002) | 1.007 (0.993-1.018) | 100% |
 
@@ -1526,11 +2101,11 @@ The receiver answers greedily, so the same state must give the same answer: pair
 
 | comparison | expected | pairs | identical answers | same F1 | mean F1 change |
 |---|---|---|---|---|---|
-| cache vs re-read: doc_kv vs doc_text | identical | 3164 | 3164 (100%) | 100% | 0.000 |
-| each shaped link vs unshaped | identical | 4245 | 4245 (100%) | 100% | 0.000 |
-| receiver under GPU load vs alone | identical | 1385 | 1385 (100%) | 100% | 0.000 |
-| controller live vs the fixed run | identical | 592 | 592 (100%) | 100% | 0.000 |
-| L4 / L40S vs T4 | close (other GPU kernels round differently) | 1603 | 1582 (99%) | 99% | 0.002 |
+| cache vs re-read: doc_kv vs doc_text | identical | 4644 | 4644 (100%) | 100% | 0.000 |
+| each shaped link vs unshaped | identical | 6465 | 6465 (100%) | 100% | 0.000 |
+| receiver under GPU load vs alone | identical | 2125 | 2125 (100%) | 100% | 0.000 |
+| controller live vs the fixed run | identical | 888 | 888 (100%) | 100% | 0.000 |
+| L4 / L40S vs T4 | close (other GPU kernels round differently) | 2534 | 2507 (99%) | 99% | 0.002 |
 
 Answers at the token cap (the receiver's answer limit; such an answer may be cut short):
 
@@ -1540,7 +2115,9 @@ Answers at the token cap (the receiver's answer limit; such an answer may be cut
 | Qwen3-0.6B | MultiFieldQA, single document | doc_text | 148 | 7.4% |
 | Qwen3-1.7B | HotpotQA, multi-passage | doc_kv | 250 | 8.0% |
 | Qwen3-1.7B | HotpotQA, multi-passage | doc_text | 250 | 8.0% |
-| Qwen3-1.7B | MultiFieldQA, single document | doc_kv | 296 | 16.9% |
-| Qwen3-1.7B | MultiFieldQA, single document | doc_text | 296 | 16.9% |
+| Qwen3-1.7B | MultiFieldQA, single document | doc_kv | 444 | 16.9% |
+| Qwen3-1.7B | MultiFieldQA, single document | doc_text | 444 | 16.9% |
 | Qwen3-4B | MultiFieldQA, single document | doc_kv | 148 | 20.3% |
 | Qwen3-4B | MultiFieldQA, single document | doc_text | 148 | 20.3% |
+| Qwen3-8B | MultiFieldQA, single document | doc_kv | 148 | 10.8% |
+| Qwen3-8B | MultiFieldQA, single document | doc_text | 148 | 10.8% |

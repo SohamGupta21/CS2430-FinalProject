@@ -1,5 +1,5 @@
 """Self-check for kvnet.agent's plumbing that needs no model or GPU (~5 s of imports): --schedule, a receiver that runs
-out of GPU memory, and kvnet.longqa's prompts per LongBench-E set and answer confidence.
+out of GPU memory, kvnet.longqa's prompts per LongBench-E set and answer confidence, and the lossy document formats.
 Run: uv run python -m kvnet.tests.test_schedule"""
 
 import json
@@ -184,6 +184,47 @@ def test_longqa_prompts():
     assert "Read the passages below and write concise notes" in tok.texts[0] and tok.texts[0].endswith("Passages:\n")
     assert longqa.MULTI_SOLVER in longqa.solver_turn("Who?", subset="2wikimqa_e")
     assert [longqa.SUBSETS[k]["answer_tokens"] for k in ("multifieldqa_en_e", "hotpotqa_e", "2wikimqa_e")] == [64, 32, 32]
+
+
+def test_doc_lossy_formats():
+    """--task longqa takes GSM8K's lossy methods on the document's cache: the sender reads the document for them, and
+    under --transport fast the Wire ships each as the receiver's fastkv path reads it back to what the codec gives."""
+    from kvnet import fastkv
+
+    fmts = ["doc_kv_int8", "doc_kv_int4", "doc_kv_topk"]
+    args = agent.parse_args(["--role", "sender", "--task", "longqa", "--fmt", *fmts])
+    assert args.fmt == fmts and {agent.sender_mode(f) for f in fmts} == {"doc"}
+    assert agent.DOC_QUANT == {"doc_kv_int8": (8, None), "doc_kv_int4": (4, 32)} and agent.ON_DEVICE == ("doc_kv_topk",)
+    g = torch.Generator().manual_seed(0)
+    cache = tuple((torch.randn(1, 4, 120, 64, generator=g).half(), torch.randn(1, 4, 120, 64, generator=g).half()) for _ in range(3))
+    srv = transport.listen(0, "127.0.0.1")
+    got = []
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in fmts:
+                header, payload = fastkv.recv_frame(conn, pool, stripes, "cpu")
+                got.append((header, fastkv.unpack(header, payload, "cpu")[0].to_legacy_cache()))
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ns = Namespace(transport="fast", host="127.0.0.1", port=srv.getsockname()[1], stripes=2, latent_steps=10, keep_ratio=0.25,
+                   pipeline="auto", device="cpu")  # fmt: skip
+    wire = agent.Wire(transport.connect("127.0.0.1", ns.port), ns)
+    wire.rope_theta = 1e6
+    sent = [wire.send(cache, f, {"task": "longqa"}) for f in fmts]
+    th.join()
+    wire.sock.close()
+    wire.close()
+    srv.close()
+    for f, (header, nbytes, *_, path), (h_recv, layers) in zip(fmts, sent, got):
+        want = codec.decode(*codec.encode(cache, f, keep_ratio=0.25, rope_theta=1e6)[:2])[0].to_legacy_cache()
+        assert h_recv["wire_fmt"] == f and path == ("fast", 2, False), (f, path)
+        assert nbytes == len(codec.encode(cache, f, keep_ratio=0.25, rope_theta=1e6)[1]), f  # the codec's payload size
+        assert all(torch.equal(x, y) for a, b in zip(layers, want) for x, y in zip(a, b)), f
 
 
 def test_confidence():

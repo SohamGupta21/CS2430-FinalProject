@@ -15,6 +15,11 @@ Formats (kvnet.agent --task longqa; codec.DOC):
   doc_text        ship the sender's prompt tokens (instruction + document + question); the receiver re-prefills them
   doc_kv          ship the sender's cache of those tokens (reading the document = prefilling it), best with --transport fast
   doc_kv_noinstr  doc_kv without the sender's instruction span (its first N_SINK positions kept), keys re-rotated
+  doc_kv_int8     doc_kv quantized as GSM8K's kv_int8 (int8, one fp16 scale per head vector: ~0.51x the fp16 bytes)
+  doc_kv_int4     doc_kv quantized as GSM8K's kv_int4 (int4, one fp16 scale per 32 values: ~0.28x)
+  doc_kv_topk     doc_kv's top --keep_ratio positions as GSM8K's kv_topk (sinks + last window + most attended), re-rotated
+There is no document counterpart of GSM8K's latent-only method: the sender reads, it does not reason; notes are the
+documents' compressed-text method.
 Prompts are plain Qwen ChatML role prompts written here (LatentMAS is not involved); thinking is off and decoding is
 greedy, answers capped at LongBench's setting per subset (SUBSETS: 64 tokens for single-document QA, 32 multi-passage).
 """

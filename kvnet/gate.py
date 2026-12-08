@@ -83,8 +83,8 @@ def check_docs(path, problems, warnings):
     if len(fs) >= MIN_N and (f1 := st.mean(fs)) < F1_FLOOR:
         problems.append(f"{path}: {f}'s mean F1 is {f1:.2f} (floor {F1_FLOOR}): a broken model, prompt or scorer?")
     for bw in sorted({r["bw_mbps"] for r in done if r.get("bw_mbps")}):  # shaped links (dynamic runs: one per segment)
-        got = [r["payload_bytes"] * 8 / r["t_xfer"] / 1e6 for r in done
-               if r["bw_mbps"] == bw and r["fmt"].startswith("doc_kv") and r.get("t_xfer", 0) > 0]
+        got = [r["payload_bytes"] * 8 / r["t_xfer"] / 1e6 for r in done  # the whole cache: the lossy formats' smaller
+               if r["bw_mbps"] == bw and r["fmt"] in ("doc_kv", "doc_kv_noinstr") and r.get("t_xfer", 0) > 0]  # payloads read lower
         if not got:
             continue
         share = st.median(got) / bw

@@ -13,7 +13,7 @@ import numpy as np
 
 from kvnet import dynsim
 from kvnet.analyze.common import INK, INK2, N_BOOT, STYLE, boot_idx, cut_off, gpu_short, link_name, pct95, section, short, style_axes
-from kvnet.constants import LONGQA_BUCKETS
+from kvnet.constants import DOC_LOSSY, LONGQA_BUCKETS
 from kvnet.controller import (
     PARTS,
     LinkModel,
@@ -41,7 +41,10 @@ def subset_of(r):  # rows from before --lq_subset are MultiFieldQA
 
 
 LQ_STYLE = {"notes": (STYLE["text"][0], "o"), "doc_text": (STYLE["kv_int4"][0], "v"), "doc_kv": (STYLE["kv_full"][0], "s"),
-            "doc_kv_noinstr": (STYLE["cost"][0], "*")}  # fmt: skip
+            "doc_kv_noinstr": (STYLE["cost"][0], "*"),
+            # GSM8K's lossy methods on the document's cache: their GSM8K slots, int4 on latent-only's (no document twin)
+            "doc_kv_int8": (STYLE["kv_int8"][0], "^"), "doc_kv_int4": (STYLE["kv_latent_only"][0], "P"),
+            "doc_kv_topk": (STYLE["kv_topk"][0], "D")}  # fmt: skip
 
 
 def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
@@ -71,7 +74,7 @@ def tradeoff_ci(md, recs, fmts, links, base="doc_text"):
                           f"{t[f].mean() / t[base].mean():.2f}x [{rl:.2f}, {rh:.2f}]")  # fmt: skip
             md.append(f"| {link_name(bw, rtt)} | {len(ids)} | {f} | {t[f].mean():.2f} s [{tl:.2f}, {th:.2f}] | "
                       f"{f1[f].mean():.3f} [{fl:.3f}, {fh:.3f}] | {paired} |")  # fmt: skip
-    kv = [f for f in ("doc_kv", "doc_kv_noinstr") if f in fmts]
+    kv = [f for f in ("doc_kv", "doc_kv_noinstr", *DOC_LOSSY) if f in fmts]
     if base not in fmts or not kv:
         return
     md.append(f"\nPer document length: KV time / {base} time on the same documents (below 1: sending the cache wins), with 95% "
@@ -117,7 +120,10 @@ def longqa_section(md, out, recs, f1_tol, label=None):
               f"{short(recs[0]['model'])})\n\n"
               f"The sender reads a LongBench-E {reads} plus the question; the receiver gets only the question and "
               "the hand-off. notes = the sender's written notes; doc_text = its prompt tokens, re-prefilled; doc_kv = their cache; "
-              "doc_kv_noinstr = without the sender's instruction span. Mean per bucket, on the documents every format measured "
+              "doc_kv_noinstr = without the sender's instruction span. "
+              + ("doc_kv_int8 / doc_kv_int4 / doc_kv_topk = the cache quantized / 25% of its positions (GSM8K's lossy methods). "
+                 if set(DOC_LOSSY) & set(fmts) else "")
+              + "Mean per bucket, on the documents every format measured "
               "on that link finished (n); F1 / EM as LongBench scores them.\n\n"
               f"| link | doc tokens | n | {' | '.join(f'{f}: e2e, F1' for f in fmts)} | fastest | best F1 |\n"
               f"|---|---|---|{'---|' * (len(fmts) + 2)}")  # fmt: skip

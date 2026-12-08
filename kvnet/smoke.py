@@ -48,7 +48,7 @@ def file_line(path):
     if all(r.get("task") == "longqa" for r in done):
         parts.append("F1 " + ", ".join(f"{f} {st.mean(r['f1'] for r in rs):.2f}" for f, rs in by.items()))
         for bw in sorted({r["bw_mbps"] for r in done if r.get("bw_mbps")}):
-            got = [r["payload_bytes"] * 8 / r["t_xfer"] / 1e6 for r in done if r["bw_mbps"] == bw and r["fmt"].startswith("doc_kv") and r["t_xfer"] > 0]
+            got = [r["payload_bytes"] * 8 / r["t_xfer"] / 1e6 for r in done if r["bw_mbps"] == bw and r["fmt"] in ("doc_kv", "doc_kv_noinstr") and r["t_xfer"] > 0]
             if got:
                 parts.append(f"{bw:g} Mbps delivered {st.median(got) / bw:.0%}")
     else:

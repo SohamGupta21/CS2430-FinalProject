@@ -354,6 +354,118 @@ def test_upload_order():
         assert torch.equal(got.view(torch.uint8).flatten(), final), trial
 
 
+def doc_cache(L=4, H=8, T=600, D=128, dtype=torch.float16, seed=0):
+    """A document-shaped cache (one layer per tuple entry, keys (1, H, T, D)); V carries each position in its first
+    entry, so a compacted cache says which positions it kept."""
+    g = torch.Generator().manual_seed(seed)
+    layers = []
+    for _ in range(L):
+        v = torch.randn(1, H, T, D, generator=g)
+        v[..., 0] = torch.arange(T, dtype=torch.float32)
+        layers.append((torch.randn(1, H, T, D, generator=g).to(dtype), v.to(dtype)))
+    return tuple(layers)
+
+
+def test_doc_lossy():
+    # GSM8K's lossy methods on a document's cache: the payload each ships, and top-k's positions and re-rotated keys
+    L, H, T, D, theta = 4, 8, 600, 128, 1e6
+    n = L * 2 * H * T * D
+    layers = doc_cache(L, H, T, D, torch.float32)  # float32: positions in V are exact, re-rotation compared exactly
+    sizes = {"doc_kv": n * 4, "doc_kv_int8": n + n // D * 2, "doc_kv_int4": n // 2 + n // 32 * 2}
+    for fmt, want in sizes.items():
+        header, payload, _ = codec.encode(layers, fmt, rope_theta=theta)
+        assert len(payload) == want and header["shape"] == [L, 2, 1, H, T, D], (fmt, len(payload), want)
+    header, payload, _ = codec.encode(layers, "doc_kv_topk", keep_ratio=0.25, rope_theta=theta)
+    kept = 150  # ceil(0.25 x 600)
+    assert header["shape"] == [L, 2, 1, H, kept, D] and len(payload) == L * 2 * H * kept * D * 4
+    got = codec.decode(header, payload)[0].to_legacy_cache()
+    for (k, v), (gk, gv) in zip(layers, got):
+        pos = gv[0, 0, :, 0].long()  # the positions kept (the same for every head of a layer)
+        assert pos.tolist() == sorted(set(pos.tolist())) and len(pos) == kept
+        assert pos[:4].tolist() == [0, 1, 2, 3] and pos[-8:].tolist() == list(range(T - 8, T))  # sinks, last window
+        assert torch.equal(gv, v[..., pos, :])
+        assert torch.allclose(gk, codec.rope_rotate(k[..., pos, :], torch.arange(kept) - pos, theta), atol=1e-5)
+    # built on the cache's own device (device=None) or the host: the same tensor
+    for fmt in ("doc_kv_topk", "doc_kv_noinstr"):
+        lens = [9] if fmt == "doc_kv_noinstr" else None
+        a = codec.select(layers, fmt, keep_ratio=0.25, rope_theta=theta, prompt_lens=lens)
+        assert torch.equal(a, codec.select(layers, fmt, keep_ratio=0.25, rope_theta=theta, prompt_lens=lens, device=None))
+
+
+def test_fastkv_quantized():
+    # pack_quantized: byte for byte the codec's kv_int8 / kv_int4 payload; over 1 stream and 3 stripes, unpacked to what
+    # codec.decode gives; malformed quantized headers refused
+    from kvnet import fastkv
+
+    for dtype in (torch.float16, torch.bfloat16, torch.float32):
+        layers = doc_cache(3, 4, 96, 64, dtype, seed=1)
+        for fmt, (bits, group) in (("doc_kv_int8", (8, None)), ("doc_kv_int4", (4, 32))):
+            header, buf, _ = fastkv.pack_quantized(layers, fastkv.HostPool(), bits, group)
+            h_codec, payload, _ = codec.encode(layers, fmt)
+            assert bytes(buf.numpy()) == payload, (fmt, dtype)
+            assert header["shape"] == h_codec["shape"] and header["dtype"] == h_codec["dtype"] and header["pipeline"] is False
+    layers = doc_cache(3, 4, 96, 64, torch.float16, seed=2)
+    srv = transport.listen(0, "127.0.0.1")
+    port = srv.getsockname()[1]
+    got = []
+
+    def serve():
+        conn, _ = srv.accept()
+        pool, stripes = fastkv.HostPool(), fastkv.Stripes(srv)
+        with conn:
+            for _ in range(4):
+                header, payload = fastkv.recv_frame(conn, pool, stripes, "cpu")  # a device: quantized frames still not uploaded
+                assert not isinstance(payload, fastkv.Upload)
+                got.append(fastkv.unpack(header, payload, "cpu")[0])
+                conn.sendall(b"\x01")
+        stripes.close()
+
+    th = threading.Thread(target=serve)
+    th.start()
+    ctrl, data, pool = transport.connect("127.0.0.1", port), fastkv.connect_stripes("127.0.0.1", port, 3), fastkv.HostPool()
+    want = []
+    for socks in ([], data):
+        for fmt, q in (("doc_kv_int8", (8, None)), ("doc_kv_int4", (4, 32))):
+            header, buf, _ = fastkv.pack_quantized(layers, pool, *q)
+            fastkv.send(ctrl, socks, header, buf)
+            assert ctrl.recv(1) == b"\x01"
+            want.append(codec.decode(*codec.encode(layers, fmt)[:2])[0])
+    th.join()
+    for s in [ctrl, *data]:
+        s.close()
+    srv.close()
+    for a, b in zip(got, want):
+        assert all(torch.equal(x, y) for la, lb in zip(a.to_legacy_cache(), b.to_legacy_cache()) for x, y in zip(la, lb))
+    good = {"fmt": "kv_fast", "shape": [3, 2, 1, 4, 96, 64], "dtype": "float16", "quant": [4, 32]}
+    n = sum(fastkv.quant_layout(good["shape"], 4, 32)) * 3
+    fastkv._check(good, n)
+    for bad, nbytes in ((good | {"quant": [2, 32]}, n), (good | {"quant": [4, 48]}, n), (good, n + 2), (good | {"quant": [8]}, n)):
+        try:
+            fastkv._check(bad, nbytes)
+            raise AssertionError(f"accepted {bad} with {nbytes} bytes")
+        except ValueError:
+            pass
+
+
+def test_doc_lossy_cuda():
+    # on a GPU host (skipped without CUDA): the lossy document formats built on the GPU, as kvnet.agent's fast transport
+    # builds them, against the host path: quantized bytes identical, top-k's positions identical and values within fp16
+    from kvnet import fastkv
+
+    if not torch.cuda.is_available():
+        print("  skipped: no CUDA")
+        return
+    host = doc_cache(28, 8, 4096, 128, torch.float16, seed=3)  # a Qwen3-1.7B-shaped cache of 4k tokens (470 MB)
+    dev = tuple((k.cuda(), v.cuda()) for k, v in host)
+    for fmt, q in (("doc_kv_int8", (8, None)), ("doc_kv_int4", (4, 32))):
+        assert bytes(fastkv.pack_quantized(dev, fastkv.HostPool(), *q)[1].numpy()) == codec.encode(host, fmt)[1], fmt
+    a = codec.select(host, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6)
+    b = codec.select(dev, "doc_kv_topk", keep_ratio=0.25, rope_theta=1e6, device=None)
+    assert b.is_cuda and torch.equal(a[:, 1, ..., 0], b[:, 1, ..., 0].cpu())  # V's positions: the same kept positions
+    assert torch.allclose(a.float(), b.cpu().float(), atol=2e-2), (a.float() - b.cpu().float()).abs().max()
+    print("  CUDA: quantized bytes identical to the host codec's; top-k positions identical")
+
+
 def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
     # greedy continuation from a shipped cache must equal continuation from the original
     tok = AutoTokenizer.from_pretrained(model_name)
@@ -371,6 +483,6 @@ def test_real_cache(model_name="Qwen/Qwen3-0.6B"):
 
 if __name__ == "__main__":
     for t in (test_codec, test_drop_spans, test_rope_rotate, test_transport, test_fastkv, test_fastkv_pipelined, test_upload_oom_falls_back,
-              test_fastkv_cuda, test_upload_order, test_real_cache):
+              test_fastkv_cuda, test_upload_order, test_doc_lossy, test_fastkv_quantized, test_doc_lossy_cuda, test_real_cache):
         t()
         print(f"ok {t.__name__}")

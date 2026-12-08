@@ -151,8 +151,10 @@ EOF
 # fixed links from 10 Mbps to the pair's maximum (unshaped, bw 0), idle and busy receiver (kvnet.gpu_load), one changing
 # schedule. Each step writes new file names (ext*), and the first step stops the session unless both hosts' results/
 # are empty (scripts/aws.sh fresh): nothing here resumes from, skips because of or appends to an older session's files.
-# T4: its own profiles. L4 and L40S: the T4's, self-calibrated at the session's first controller run (one CALIB_OUT per
-# task, reused by the later runs) and, for the calibration comparison, as they are. The GSM8K profile is the final T4
+# GSM8K's replay baseline (every format on the controller's 100 held-out questions, odd items 101-299): on the T4 the
+# final run's pass (101-199) and extgsm (201-299), on the L4 and L40S extgsm (101-299). T4: its own profiles. L4 and
+# L40S: the T4's, self-calibrated at the session's first controller run (one CALIB_OUT per task, reused by the later
+# runs) and, for the calibration comparison, as they are. The GSM8K profile is the final T4
 # run's (committed, time parts); the document one is fit by ext_t4 (fit_docs) and handed on (PROFILE_TAG=ext
 # scripts/aws.sh profiles; run_pairs.sh EXT=1 does it). Steps run by priority: 8B last on the L4, where it may not fit
 # (16.4 GB of weights on a 24 GB GPU and a 16 GiB host): there a failure, exit 3 included, is logged and skipped, so the
@@ -182,6 +184,7 @@ docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TO
 gsm_drift|PARITY=odd FIRST=101 scripts/compute_pass.sh results/extgsmdrift_a.jsonl 121 ${GSM_BUSY// /,} && gate a gsm8k results/extgsmdrift_a.jsonl
 gsm_controller|ext_gsm_ctl extgsm 100 "$GSM_LINKS"
 gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && ext_gsm_ctl extgsm 40 0 prefill-loop
+gsm8k|STEPS=gsm8k GSM8K_TAG=extgsm ITEMS="201 301" PARITY=odd KV_FMTS=$GSM_KV POLL=120 scripts/measure.sh
 hotpot|TAG=exthotpot SUBSET=hotpotqa_e N=251 ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
 EOF
 }

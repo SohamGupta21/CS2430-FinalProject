@@ -99,6 +99,22 @@ def test_by_length_choice():
     assert ctl.choose_cost(blind, GBPS5, 16000, 5000, 2, 1.0) == "doc_text"
 
 
+def test_deg_and_load_pairs():
+    """deg 0: one mean per time part (GSM8K, the length-blind ablation), the payload still by length; a given load may
+    be a (re-prefill, answer) pair, as a GPU's slowdowns were measured."""
+    recs = longqa_records()
+    blind = ctl.Profile(recs, by_length=True, deg=0)
+    for f, p in blind.fmts.items():
+        rs = [r for r in recs if r["fmt"] == f]
+        assert all(len(p.parts[k]) == 1 and abs(p.parts[k][0] - st.mean(ctl.part_times(r)[k] for r in rs)) < 1e-9 for k in ctl.PARTS)
+        assert len(p.parts["bytes"]) == 2 and p.compute(1000) == p.compute(16000)
+    assert ctl.Profile(recs).fmts["doc_kv"].parts == ctl.Profile(recs, deg=2).fmts["doc_kv"].parts  # the default unchanged
+    prof = ctl.Profile(recs)
+    both = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=(2.0, 2.0))
+    assert both.load_factor() == (2.0, 2.0) and both.choose(2000)[0] == ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=2.0).choose(2000)[0]
+    assert ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=(1.0, 3.0)).choose(2000)[0] == "doc_text"  # only answers slower
+
+
 def test_online_load():
     prof = ctl.Profile(longqa_records(answer_tokens=20))
     c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())

@@ -1,5 +1,5 @@
 """Changing link and receiver load, simulated: the controller's estimators replayed against a schedule, on measured
-long-document hand-offs. No GPU, no network.
+hand-offs (long documents or GSM8K). No GPU, no network.
 
 Why: on a fixed link a per-message choice can at best match the best fixed format (headroom ~1% in the long-document
 pilot), but which fixed format is best flips with the link's goodput and the receiver's load. An adaptive controller
@@ -32,6 +32,17 @@ Policies (choice: doc_text, the receiver re-prefills the document, or doc_kv, it
 
   uv run python -m kvnet.dynsim --longqa results/aws/a/longqa_bw0.jsonl results/aws/a/longqa_bw1000.jsonl
   uv run python -m kvnet.dynsim --longqa ... --sweep --n_random 20   # jump / re-probe / EWMA settings, random schedules
+
+Every method, both tasks (evaluate; kvnet.simgrid runs it over every measured setup): the same world on any set of
+methods (choices) and on GSM8K records too, where a message's context length is the latent cache's (what the
+controller is told) and its quality is whether the Judger was right (F1 for documents). Lossy methods change answers,
+so each policy picks within a quality budget, the controller's acc_tol: the methods within that many points of the best
+profiled quality, then the fastest predicted. evaluate runs every method fixed and, per budget, the controller in full
+(FULL: online link + jump + re-probe + online load, by length) and with one piece off at a time (ABLATIONS), static,
+told and oracle (the fastest realized within the budget). The baseline a budget is judged against is the best fixed
+method meeting it, picked afterwards on the held-out items' own quality (best_fixed). A load may be a (re-prefill,
+answer) pair, each GPU's measured slowdowns. Defaults are unchanged: compare(), robustness() and sweep() run the two
+document formats as before.
 """
 
 import argparse
@@ -51,6 +62,11 @@ CHOICE = ("doc_text", "doc_kv")  # the same state two ways (identical answers): 
 DEFAULT_SCHEDULE = "30:10:1,30:2:1,30:3:1.9,30:3:1,30:10:1"
 DEFAULT_JUMP, DEFAULT_REPROBE_S = 2.0, 30.0  # kvnet.agent's flags in scripts/longqa_controller.sh
 EXPLORE = 20  # kvnet.agent --explore's default: try a re-prefill after this many messages without one
+# per task: the goodputs (Gbps) a random schedule draws from, spanning where the best method changes (documents: the
+# cache against re-reading, 1-20 Gbps; GSM8K: latent-only below ~25 Mbps, quantized and top-k caches in between, the
+# full cache near 1 Gbps), and a first schedule of the same shape as DEFAULT_SCHEDULE
+LADDER = {"longqa": (1, 2, 3, 5, 10, 20), "gsm8k": (0.01, 0.025, 0.05, 0.1, 0.25, 1)}
+SCHEDULE = {"longqa": DEFAULT_SCHEDULE, "gsm8k": "30:1:1,30:0.025:1,30:0.1:1.9,30:0.1:1,30:1:1"}
 
 
 def parse_schedule(s):
@@ -66,25 +82,32 @@ def parse_schedule(s):
 
 
 def schedule_str(segs):
-    return ",".join(f"{n}:{g:g}:{load:g}" for n, g, load in segs)
+    return ",".join(f"{n}:{g:g}:{load_str(load)}" for n, g, load in segs)
+
+
+def load_str(load):  # one factor, or (re-prefill, answer) slowdowns
+    return f"{load[0]:g}/{load[1]:g}" if isinstance(load, tuple) else f"{load:g}"
 
 
 def random_schedule(rng, n_segs=5, seg_len=(15, 40), gbps=(1, 2, 3, 5, 10, 20), loads=(1.0, 1.9)):
-    """Segments of random length whose (goodput, load) differs from the previous segment's."""
+    """Segments of random length whose (goodput, load) differs from the previous segment's. A load: one factor or a
+    (re-prefill, answer) pair."""
     conds = list(itertools.product(gbps, loads))
     segs, prev = [], None
     for _ in range(n_segs):
         g, load = conds[rng.choice([j for j, c in enumerate(conds) if c != prev])]
-        segs.append((int(rng.integers(seg_len[0], seg_len[1] + 1)), float(g), float(load)))
+        segs.append((int(rng.integers(seg_len[0], seg_len[1] + 1)), float(g), load if isinstance(load, tuple) else float(load)))
         prev = (g, load)
     return segs
 
 
 def split(recs, fmts=CHOICE, world_fold=1):
-    """(training records for the profile: fold 0; the documents a World runs: fold world_fold (1, the held-out half;
-    sweep tunes on 0, the fitted half), item_id -> {"n": doc tokens, fmt: mean PARTS, "bytes" and "answer_tokens" (None
-    when the records lack n_answer_tokens)}). Only items every format measured; item 0, each run's warmup, in neither.
-    The folds are the agent's when ctl.register_docs has seen every document of the run (main does it)."""
+    """(training records for the profile: fold 0; the items a World runs: fold world_fold (1, the held-out half; sweep
+    tunes on 0, the fitted half), item_id -> {"n": context tokens, "task", fmt: mean PARTS, "bytes", "answer_tokens" (None
+    when the records lack n_answer_tokens) and "q" (quality)}). Only items every format measured; item 0, each run's
+    warmup, in neither. GSM8K items as well as documents: n is then the latent cache's length (the controller is told
+    it, not the written text's). The folds are the agent's when ctl.register_docs has seen every document of the run
+    (main does it)."""
     by = {}
     for r in recs:
         if r["fmt"] in fmts and r["item_id"] > 0:
@@ -92,14 +115,23 @@ def split(recs, fmts=CHOICE, world_fold=1):
     ids = sorted({i for _, i in by if all((f, i) in by for f in fmts)})
     fold = ctl.record_folds([r for rs in by.values() for r in rs])
     train = [r for f in fmts for i in ids if fold[i] == 0 for r in by[(f, i)]]
+    ref = next((f for f in fmts if f != "text"), fmts[0])
     test = {
-        i: {"n": ctl.ctx_tokens(by[(fmts[0], i)][0])}
+        i: {"n": ctl.ctx_tokens(by[(ref, i)][0]), "task": by[(ref, i)][0].get("task", "gsm8k")}
         | {f: {k: st.mean(ctl.part_times(r)[k] for r in by[(f, i)]) for k in ctl.PARTS}
-           | {"bytes": st.mean(r["payload_bytes"] for r in by[(f, i)]), "answer_tokens": answer_tokens(by[(f, i)])}
+           | {"bytes": st.mean(r["payload_bytes"] for r in by[(f, i)]), "answer_tokens": answer_tokens(by[(f, i)]),
+              "q": quality(by[(f, i)])}
            for f in fmts}
         for i in ids if fold[i] == world_fold
     }  # fmt: skip
     return train, test
+
+
+def quality(rs):
+    """Mean quality of one (format, item)'s runs: F1 (long-document QA) or correct (GSM8K; several draws: the share
+    right); None when a run recorded neither."""
+    xs = [r["f1"] if "f1" in r else r.get("correct") for r in rs]
+    return None if None in xs else st.mean(float(x) for x in xs)
 
 
 def answer_tokens(rs):
@@ -142,13 +174,17 @@ class World:
 
     def cost(self, fmt, j):
         """Message j in fmt: (t_e2e without probes, t_xfer, t_recv_gen, payload bytes, answer tokens or None,
-        t_recv_prefill). The world's load slows both receiver parts alike."""
+        t_recv_prefill). The world's load slows both receiver parts alike, or each by its own factor: a (re-prefill,
+        answer) pair, as a GPU's slowdowns were measured (analyze.longqa.measured_slowdown)."""
         _, g, load = self.msgs[j]
         m = self.test[self.items[j]][fmt]
-        recv = load * (m["recv_prefill"] + m["recv_answer"])
+        if isinstance(load, tuple):
+            pre = load[0] * m["recv_prefill"]
+            recv = pre + load[1] * m["recv_answer"]
+        else:
+            pre, recv = load * m["recv_prefill"], load * (m["recv_prefill"] + m["recv_answer"])
         xfer = self.wire(m["bytes"], g, self.draws[j])
-        return (m["sender_gen"] + m["encode"] + m["decode"] + recv + xfer, xfer, recv, m["bytes"], m["answer_tokens"],
-                load * m["recv_prefill"])
+        return m["sender_gen"] + m["encode"] + m["decode"] + recv + xfer, xfer, recv, m["bytes"], m["answer_tokens"], pre
 
 
 class SimWire:
@@ -169,47 +205,54 @@ def given_link(gbps, rtt_s):
     return ctl.LinkModel.ideal(gbps, rtt_s)
 
 
-def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_load=0.3, load_est=True):
+def run(world, profile, policy, jump=None, reprobe_s=0.0, alpha_link=0.3, alpha_load=0.3, load_est=True, link_est=True,
+        choices=CHOICE, acc_tol=1.0):  # fmt: skip
     """One policy through the whole schedule: (rows, seconds probing at connect). policy: 'fixed:<fmt>', 'static',
-    'online' (jump, reprobe_s, alphas and load_est say which estimators), 'told' or 'oracle'. A row per message: its
-    format, t_e2e (re-probes included, as kvnet.agent counts them in t_decide), probe time, and (online) the estimates
-    the choice used."""
+    'online' (jump, reprobe_s, alphas, load_est and link_est say which estimators; link_est False: the starting link,
+    never updated), 'told' or 'oracle' (the faster realized format per message among those acc_tol allows). choices:
+    the formats a policy may pick, before the quality tolerance acc_tol. A row per message: its format, t_e2e (re-probes
+    included, as kvnet.agent counts them in t_decide), probe time, quality q, and (online) the estimates the choice
+    used."""
     now = [0.0]
     wire = SimWire(world, now)
     t_connect, c = 0.0, None
+    _, g0, load0 = world.msgs[0]
     if policy == "online":
-        link = ctl.OnlineLink(alpha=alpha_link, jump=jump, clock=lambda: now[0])
+        link = ctl.OnlineLink(alpha=alpha_link, jump=jump, clock=lambda: now[0]) if link_est else given_link(g0, world.rtt_s)
         load = ctl.OnlineLoad(alpha=alpha_load) if load_est else None
-        c = ctl.Controller(profile, link, 1.0, load=load, choices=CHOICE, explore=EXPLORE if load_est else 0)
-        ctl.probe_link(wire, link)
+        c = ctl.Controller(profile, link, acc_tol, None if link_est else g0, None if link_est else 0, load=load, choices=choices,
+                           explore=EXPLORE if load_est else 0)  # fmt: skip
+        if link_est:
+            ctl.probe_link(wire, link)
         t_connect = now[0]
     elif policy == "static":
-        _, g0, load0 = world.msgs[0]
-        c = ctl.Controller(profile, given_link(g0, world.rtt_s), 1.0, g0, 0, load=load0, choices=CHOICE)
+        c = ctl.Controller(profile, given_link(g0, world.rtt_s), acc_tol, g0, 0, load=load0, choices=choices)
+    pool = [f for f in choices if f in profile.allowed(acc_tol, choices)] if policy == "oracle" else None
     rows = []
     for j, (seg, g, load) in enumerate(world.msgs):
-        n = world.test[world.items[j]]["n"]
+        item = world.test[world.items[j]]
+        n = item["n"]
         wire.j, wire.k = j, 0
         t0, est = now[0], {}
         if policy.startswith("fixed:"):
             fmt = policy.removeprefix("fixed:")
         elif policy == "oracle":
-            fmt = min(CHOICE, key=lambda f: world.cost(f, j)[0])
+            fmt = min(pool, key=lambda f: world.cost(f, j)[0])
         elif policy == "told":
-            fmt = ctl.Controller(profile, given_link(g, world.rtt_s), 1.0, g, 0, load=load, choices=CHOICE).choose(n)[0]
+            fmt = ctl.Controller(profile, given_link(g, world.rtt_s), acc_tol, g, 0, load=load, choices=choices).choose(n)[0]
         else:
             if policy == "online":
                 c.reprobe(wire, reprobe_s)
-                est = {"g_est": c.link.goodput * 8 / 1e9, "load_est": c.load.factor if c.load is not None else 1.0}
+                est = {"g_est": c.link.goodput * 8 / 1e9 if link_est else g0, "load_est": c.load.factor if c.load is not None else 1.0}
             fmt = c.choose(n)[0]
         t_probe = now[0] - t0
         e2e, xfer, recv, nbytes, ans, pre = world.cost(fmt, j)
         now[0] += e2e
-        if policy == "online":
-            c.observe(nbytes, xfer, {"fmt": fmt, "task": "longqa", "doc_tokens": n, "t_recv_gen": recv, "t_recv_prefill": pre,
-                                     "n_answer_tokens": ans})  # fmt: skip
+        if policy == "online":  # ctx_tokens reads n back: doc_tokens (long documents) or n_ctx_tokens (GSM8K)
+            c.observe(nbytes, xfer, {"fmt": fmt, "task": item["task"], "doc_tokens": n, "n_ctx_tokens": n, "t_recv_gen": recv,
+                                     "t_recv_prefill": pre, "n_answer_tokens": ans})  # fmt: skip
         rows.append({"j": j, "seg": seg, "item": world.items[j], "n": n, "gbps": g, "load": load, "fmt": fmt,
-                     "t_e2e": e2e + t_probe, "t_probe": t_probe, **est})  # fmt: skip
+                     "t_e2e": e2e + t_probe, "t_probe": t_probe, "q": item[fmt]["q"], **est})  # fmt: skip
     return rows, t_connect
 
 
@@ -227,12 +270,14 @@ def policies(jump=DEFAULT_JUMP, reprobe_s=DEFAULT_REPROBE_S):
     }
 
 
-def summarize(world, rows, t_connect, told=None, oracle=None):
-    """Totals for one policy's rows; per segment, mean t_e2e and how many picks differ from the told policy's."""
+def summarize(world, rows, t_connect, told=None, oracle=None, choices=CHOICE):
+    """Totals for one policy's rows; per segment, mean t_e2e and how many picks differ from the told policy's; mean
+    quality (None when a record lacked it)."""
     segs = range(len(world.schedule))
     total = sum(r["t_e2e"] for r in rows) + t_connect
+    qs = [r["q"] for r in rows]
     out = {"total": total, "seg_mean": [st.mean(r["t_e2e"] for r in rows if r["seg"] == s) for s in segs],
-           "picks": {f: sum(r["fmt"] == f for r in rows) for f in CHOICE},
+           "quality": None if None in qs else st.mean(qs), "picks": {f: sum(r["fmt"] == f for r in rows) for f in choices},
            "switches": sum(a["fmt"] != b["fmt"] for a, b in zip(rows, rows[1:])),
            "probes_s": t_connect + sum(r["t_probe"] for r in rows), "n_reprobes": sum(r["t_probe"] > 0 for r in rows)}  # fmt: skip
     if told is not None:
@@ -266,10 +311,59 @@ def table(world, summ):
     return lines
 
 
-def schedules(first, n_random, seed=0):
-    """first, then n_random random schedules (random_schedule), seeded."""
+def schedules(first, n_random, seed=0, **kw):
+    """first, then n_random random schedules (random_schedule, kw its settings), seeded."""
     rng = np.random.default_rng(seed)
-    return [first] + [random_schedule(rng) for _ in range(n_random)]
+    return [first] + [random_schedule(rng, **kw) for _ in range(n_random)]
+
+
+BUDGETS = (0.0, 0.02, 0.05, 0.10)  # quality budgets: accuracy (GSM8K) or F1 (documents) below the best, 0-10 points
+FULL = {"policy": "online", "jump": DEFAULT_JUMP, "reprobe_s": DEFAULT_REPROBE_S}  # the live controller's settings
+ABLATIONS = {  # the full controller, then one piece off at a time
+    "full": {},
+    "no online link": {"link_est": False},  # the starting link, never updated (the load estimate stays)
+    "no jump reset": {"jump": None},
+    "no re-probing": {"reprobe_s": 0.0},
+    "no load estimate": {"load_est": False},
+    "length-blind": {"profile": "blind"},  # one mean time per part (Profile deg 0); GSM8K's profile is one already
+}
+
+
+def held_quality(test, fmts):
+    """Each format's mean quality over the held-out items, each once."""
+    return {f: st.mean(d[f]["q"] for d in test.values()) for f in fmts}
+
+
+def best_fixed(fixed, budget, quality=None):
+    """The fixed format a quality budget allows, chosen afterwards (a baseline that knows the held-out quality and the
+    schedule): the fastest through this world among those whose quality is within budget of the best format's.
+    fixed: format -> summary; quality: format -> quality (held_quality: the same in every world; default: the world's
+    messages', noisy when a short schedule samples few items)."""
+    q = quality or {f: s["quality"] for f, s in fixed.items()}
+    top = max(q[f] for f in fixed)
+    return min((f for f in fixed if q[f] >= top - budget - 1e-9), key=lambda f: fixed[f]["total"])
+
+
+def evaluate(world, profiles, choices, budgets=BUDGETS, ablations=ABLATIONS, quality=None):
+    """Every method fixed, then per profile and quality budget (the controller's acc_tol): the controller (FULL and
+    each ablation), static, told and oracle, all through one world. profiles: name -> {"by_length": Profile, "blind":
+    Profile fit with deg 0}; quality: best_fixed's. Returns {"fixed": {format: summary}, "best_fixed": {budget:
+    format}, "runs": {(profile name, budget): {policy: summary}}, "best_allowed": {(profile name, budget): format}},
+    summaries as summarize() gives them. best_allowed: the fastest fixed method among those the profile allows at that
+    budget (the best the controller could do without choosing per message, given its own quality estimates)."""
+    fixed = {f: summarize(world, *run(world, None, f"fixed:{f}"), choices=choices) for f in choices}
+    out = {"fixed": fixed, "best_fixed": {b: best_fixed(fixed, b, quality) for b in budgets}, "runs": {}, "best_allowed": {}}
+    for name, prof in profiles.items():
+        for b in budgets:
+            kw = {"choices": choices, "acc_tol": b}
+            out["best_allowed"][(name, b)] = min(prof["by_length"].allowed(b, choices), key=lambda f: fixed[f]["total"])
+            res = {k: run(world, prof["by_length"], k, **kw) for k in ("told", "oracle", "static")}
+            for a, over in ablations.items():
+                over = dict(over)
+                res[a] = run(world, prof[over.pop("profile", "by_length")], **{**FULL, **over, **kw})
+            told, oracle = res["told"][0], res["oracle"][0]
+            out["runs"][(name, b)] = {k: summarize(world, rows, tc, told, oracle, choices) for k, (rows, tc) in res.items()}
+    return out
 
 
 def robustness(recs, scheds, rtt_s=0.002, noise=0.1, seed=0, jump=DEFAULT_JUMP, reprobe_s=DEFAULT_REPROBE_S):

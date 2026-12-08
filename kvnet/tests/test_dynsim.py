@@ -1,4 +1,4 @@
-"""Self-check for kvnet.dynsim on synthetic records with known costs (numpy only, ~1 s).
+"""Self-check for kvnet.dynsim (and kvnet.simgrid's pipeline) on synthetic records with known costs (numpy only, ~2 s).
 Run: uv run python -m kvnet.tests.test_dynsim"""
 
 from kvnet import dynsim as ds
@@ -66,6 +66,112 @@ def test_load_changes():
     prof = ds.ctl.Profile(train, by_length=True)
     blind, _ = ds.run(world, prof, "online", 2.0, 10.0, load_est=False)
     assert "doc_text" in picks(blind, 1)[-10:]
+
+
+def gsm8k_records(n_items=80):
+    """Three GSM8K methods with known costs and quality, the same in both folds (correctness by (item - 1) // 2, so
+    items 2k+1 and 2k+2 agree): text writes for 50 s, ships 8 KB, 90% right; kv_full ships 120 KB per latent token
+    (~60 MB), 82.5%; kv_latent_only 1.6 MB, a 30 s answer, 87.5%. kv_full beats kv_latent_only above ~47 Mbps; text
+    never wins on time."""
+    spec = {"text": (50.0, 0.0, 10.0, lambda n: 8e3, 300, lambda k: k % 40 not in (0, 10, 20, 30)),
+            "kv_full": (1.0, 0.15, 20.0, lambda n: 120e3 * n, 500, lambda k: k % 40 not in (0, 5, 10, 15, 20, 25, 30)),
+            "kv_latent_only": (1.0, 0.05, 30.0, lambda n: 1.6e6, 900, lambda k: k % 40 not in (0, 1, 2, 3, 4))}  # fmt: skip
+    recs = []
+    for i in range(n_items + 1):
+        n = 500 + i
+        for f, (gen, enc, recv, nbytes, ans, ok) in spec.items():
+            recs.append({"item_id": i, "task": "gsm8k", "fmt": f, "n_ctx_tokens": 2000 if f == "text" else n, "payload_bytes": nbytes(n),
+                         "t_sender_gen": gen, "t_encode": enc / 2, "t_decode": enc / 2, "t_recv_prefill": 0.0, "t_recv_gen": recv,
+                         "n_answer_tokens": ans, "correct": ok((i - 1) // 2), "model": "Qwen/Qwen3-1.7B"})  # fmt: skip
+    return recs
+
+
+GSM = ("text", "kv_full", "kv_latent_only")
+
+
+def test_split_gsm8k():
+    """GSM8K items: n is the latent cache's length (the controller is told it), not the written text's; quality per item."""
+    train, test = ds.split(gsm8k_records(), GSM)
+    assert all(d["n"] == 500 + i and d["task"] == "gsm8k" for i, d in test.items()) and set(test) == set(range(1, 81, 2))
+    assert all(d["text"]["q"] == float((i - 1) // 2 % 40 not in (0, 10, 20, 30)) for i, d in test.items())
+    assert ds.held_quality(test, GSM) == {"text": 0.9, "kv_full": 0.825, "kv_latent_only": 0.875}
+    assert {r["item_id"] for r in train} == set(range(2, 81, 2))
+
+
+def test_budgets():
+    """The controller keeps the methods within acc_tol of the best profiled quality and picks the fastest; the baseline
+    for a budget is the fastest fixed method within it on the held-out quality; the oracle picks within the same set."""
+    train, test = ds.split(gsm8k_records(), GSM)
+    prof = ds.ctl.Profile(train, by_length=True, deg=0)
+    assert prof.allowed(0.0, GSM) == ["text"] and prof.allowed(0.05, GSM) == ["text", "kv_latent_only"]
+    assert prof.allowed(0.1, GSM) == list(GSM) and prof.fmts["kv_full"].acc == 0.825
+    q = ds.held_quality(test, GSM)
+    profs = {"own": {"by_length": prof, "blind": prof}}
+    slow, fast = ds.World(test, [(30, 0.01, 1.0)], noise=0.0), ds.World(test, [(30, 1.0, 1.0)], noise=0.0)
+    res = ds.evaluate(slow, profs, GSM, budgets=(0.0, 0.05, 0.1), quality=q)
+    assert res["best_fixed"] == {0.0: "text", 0.05: "kv_latent_only", 0.1: "kv_latent_only"}
+    assert res["runs"][("own", 0.0)]["full"]["picks"] == {"text": 30, "kv_full": 0, "kv_latent_only": 0}
+    assert res["runs"][("own", 0.1)]["full"]["picks"]["kv_latent_only"] == 30
+    assert res["runs"][("own", 0.0)]["oracle"]["picks"]["text"] == 30  # the oracle may not leave the budget either
+    res = ds.evaluate(fast, profs, GSM, budgets=(0.05, 0.1), quality=q)
+    assert res["best_fixed"] == {0.05: "kv_latent_only", 0.1: "kv_full"}
+    full, told = res["runs"][("own", 0.1)]["full"], res["runs"][("own", 0.1)]["told"]
+    assert told["picks"]["kv_full"] == 30 and full["picks"]["kv_full"] == 30
+    assert full["quality"] == res["fixed"]["kv_full"]["quality"] < res["fixed"]["text"]["quality"]
+    assert ds.best_fixed(res["fixed"], 0.1) in GSM  # default: the world's own messages' quality
+
+
+def test_load_pairs():
+    """A (re-prefill, answer) load scales each receiver part by its own factor; equal factors are the scalar load."""
+    _, test = ds.split(RECS)
+    a, b = ds.World(test, [(10, 5.0, 2.0)], noise=0.0), ds.World(test, [(10, 5.0, (2.0, 2.0))], noise=0.0)
+    for f in ds.CHOICE:
+        for j in range(10):
+            assert all(abs(x - y) < 1e-9 for x, y in zip(a.cost(f, j)[:4], b.cost(f, j)[:4]) if x is not None)
+    c = ds.World(test, [(10, 5.0, (1.0, 3.0))], noise=0.0)
+    m = test[c.items[0]]["doc_text"]
+    assert abs(c.cost("doc_text", 0)[2] - (m["recv_prefill"] + 3 * m["recv_answer"])) < 1e-9 and c.cost("doc_text", 0)[5] == m["recv_prefill"]
+    assert ds.schedule_str([(5, 2.0, (1.84, 2.03)), (5, 1.0, 1.0)]) == "5:2:1.84/2.03,5:1:1"
+
+
+def test_no_online_link():
+    """The ablation without the online link estimate: no probes, the starting link throughout (it misses the drop),
+    the load estimate still on."""
+    world, _, _ = ds.compare(RECS, ds.parse_schedule("20:20:1,20:2:1"), noise=0.0)
+    train, _ = ds.split(RECS)
+    prof = ds.ctl.Profile(train, by_length=True)
+    rows, t_connect = ds.run(world, prof, "online", 2.0, 10.0, link_est=False)
+    assert t_connect == 0 and all(r["t_probe"] == 0 and r["g_est"] == 20 for r in rows)
+    assert picks(rows, 1).count("doc_kv") >= 18  # still sends the cache at 2 Gbps (the load estimate explores a re-read)
+    online = ds.run(world, prof, "online", 2.0, 10.0)[0]
+    assert set(picks(online, 1)[-5:]) == {"doc_text"}
+
+
+def test_simgrid_pipeline():
+    """kvnet.simgrid end to end on synthetic GSM8K records: every section, the summary renders."""
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from kvnet import simgrid
+
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "gsm8k.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in gsm8k_records()))
+        saved = simgrid.SETUPS, simgrid.slowdown, simgrid.FIG1A
+        simgrid.SETUPS = {"synthetic": ("gsm8k", "T4", (str(path),), None)}
+        simgrid.slowdown, simgrid.FIG1A = (lambda gpu: (1.5, 2.0)), GSM
+        try:
+            rows, info = simgrid.run_setup("synthetic", n_random=1, n_sens=1)
+        finally:
+            simgrid.SETUPS, simgrid.slowdown, simgrid.FIG1A = saved
+    assert {r["section"] for r in rows} == {"fixed links", "changing", "sensitivity"}
+    assert {r["variant"] for r in rows if r["section"] == "sensitivity"} == set(simgrid.SENSITIVITY)
+    assert info["held_out"] == 40 and info["allowed"]["own"][0.0] == ["text"]
+    fixed = [r for r in rows if r["section"] == "fixed links" and r["policy"] == "full" and r["budget"] == 0.1]
+    assert len(fixed) == 12 and all(r["vs_best_fixed"] < 0.05 for r in fixed)  # 6 links x idle / busy
+    md = simgrid.summary(rows, [info], type("A", (), {"n_random": 1, "n_sens": 1})())
+    assert any(line.startswith("| synthetic | own |") for line in md) and "## Sensitivity" in "\n".join(md)
 
 
 def test_common_draws():

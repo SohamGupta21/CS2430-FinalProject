@@ -160,8 +160,10 @@ class FmtProfile:
 
 
 class Profile:
-    def __init__(self, records, by_length=None):
-        """by_length: None = on for --task longqa records (see the module doc). Quality is mean F1 by length."""
+    def __init__(self, records, by_length=None, deg=2):
+        """by_length: None = on for --task longqa records (see the module doc). Quality is mean F1 by length.
+        deg: the by-length time fits' degree in k; 0 = one mean per part (kvnet.dynsim: GSM8K, whose hand-offs all have
+        about the same length, and the length-blind ablation), the payload still a + b k."""
         by = {}
         for r in records:
             by.setdefault(r["fmt"], []).append(r)
@@ -174,15 +176,15 @@ class Profile:
                 acc=sum(q(r) for r in rs) / len(rs),
                 t_compute=st.mean(r["t_sender_gen"] + r["t_encode"] + r["t_decode"] + r["t_recv_gen"] for r in rs),
                 bytes_per_ctx_token=st.median(r["payload_bytes"] / ctx_tokens(r) for r in rs),
-                **(self._by_length(rs) if by_length else {}),
+                **(self._by_length(rs, deg) if by_length else {}),
             )
             for f, rs in by.items()
         }
 
     @staticmethod
-    def _by_length(rs):
+    def _by_length(rs, deg=2):
         xs = [ctx_tokens(r) for r in rs]
-        parts = {k: fit_nonneg(xs, [part_times(r)[k] for r in rs]) for k in PARTS}
+        parts = {k: fit_nonneg(xs, [part_times(r)[k] for r in rs], deg) for k in PARTS}
         parts["bytes"] = fit_nonneg(xs, [r["payload_bytes"] for r in rs], deg=1)
         answer = [r.get("n_answer_tokens") for r in rs]
         return {"parts": parts, "answer_tokens": st.mean(answer) if all(a is not None for a in answer) else None}
@@ -383,8 +385,12 @@ class Controller:
         self.explore, self.explore_gap = explore, explore_gap  # OnlineLoad only: see its doc
 
     def load_factor(self):
-        """None: 1; a given number; OnlineLoad: its (re-prefill, answer) pair."""
-        return 1.0 if self.load is None else self.load.factors if isinstance(self.load, OnlineLoad) else float(self.load)
+        """None: 1; OnlineLoad: its (re-prefill, answer) pair; given: a number, or a (re-prefill, answer) pair."""
+        if self.load is None:
+            return 1.0
+        if isinstance(self.load, OnlineLoad):
+            return self.load.factors
+        return self.load if isinstance(self.load, tuple) else float(self.load)
 
     def choose(self, n_ctx):
         t0 = time.perf_counter()

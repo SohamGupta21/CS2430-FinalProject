@@ -3,8 +3,10 @@ should have produced is there, every row parses, no row is duplicated, every for
 is negative or missing, and the session recorded every step as done.
 
   uv run python -m kvnet.verify results/final_raw [results/final_raw_l4 results/final_raw_l40s]
+  uv run python -m kvnet.verify results/ext_raw [results/ext_raw_l4 results/ext_raw_l40s]      # the ext run
 
-The directory names the pair: results/final_raw -> t4, results/final_raw_<pair> -> <pair> (scripts/session.sh plans).
+The directory names the pair: results/final_raw -> t4, results/final_raw_<pair> -> <pair>, results/ext_raw -> ext_t4,
+results/ext_raw_<pair> -> ext_<pair> (scripts/session.sh plans).
 Exit 1 if a file is missing, a file's last row is cut off (a run that died and was not resumed), a row repeats, or a
 session step is not done; a cut-off row inside a file (a killed run that resumed after it), formats that finished fewer
 items and rows the receiver could not fit (oom) are warnings. Files a failed try left (<file>.partial-<time>) are
@@ -53,17 +55,40 @@ EXPECT = {
               "gsm8k8b_s44_b.jsonl", "gsm8k_s43_b.jsonl", "gsm8k_s44_b.jsonl"],
     },
 }
+EXT_DOCS = ["extlink*_P*.json", "extbw.jsonl", "extlq_bw0.jsonl", "extlq_bw[1-9]*[0-9].jsonl", "extlq_bw*_prefill-loop.jsonl",
+            "extlqdyn_fixed.jsonl", "extlqdyn_cost.jsonl", "extgsm_a.jsonl"]  # every ext pair (session.sh ext_*)
+EXT_CAL = [f"{t}_bw{b}" for t in ("extlqcal", "extlqt4") for b in ("0_none.jsonl", "[1-9]*_none.jsonl", "*_prefill-loop.jsonl")] + [
+    "extlqcal_calib.jsonl", "extgsmcal_calib.jsonl", "controller_extgsmt4_bw1000.jsonl", "controller_extgsmfixed_bw0_prefill-loop.jsonl",
+    "controller_extgsmcal_bw0_prefill-loop.jsonl", *(f"controller_extgsmcal_bw{b}.jsonl" for b in (0, 10, 100, 1000))]  # L4, L40S
+EXPECT |= {  # the ext run: 8B on the L4 may not fit (session.sh skips it), so only the L40S expects 8B files
+    "ext_t4": {
+        "a": ["session_ext_t4.log", "session_ext_t4_manifest.jsonl", *EXT_DOCS, "qwen3-1.7b_t4_longqa_ext.json", "extlqctl_bw0_none.jsonl",
+              "extlqctl_bw[1-9]*_none.jsonl", "extlqctl_bw*_prefill-loop.jsonl", "extgsmdrift_a.jsonl",
+              *(f"controller_extgsm_bw{b}.jsonl" for b in (0, 10, 100, 1000)), "controller_extgsm_bw0_prefill-loop.jsonl",
+              "controller_extgsmfixed_bw0_prefill-loop.jsonl", "exthotpot_bw0.jsonl"],
+        "b": ["extgsm_b.jsonl", "extlq_stress.jsonl", "extlqctl_stress.jsonl"],
+    },
+    "ext_l4": {"a": ["session_ext_l4.log", "session_ext_l4_manifest.jsonl", *EXT_DOCS, *EXT_CAL], "b": ["extgsm_b.jsonl", "extlq_stress.jsonl"]},
+    "ext_l40s": {
+        "a": ["session_ext_l40s.log", "session_ext_l40s_manifest.jsonl", *EXT_DOCS, *EXT_CAL, "extlq8b_bw0.jsonl", "extlq8b_bw[1-9]*.jsonl",
+              "qwen3-8b_l40s_longqa_ext.json", "extlq8bpipe_bw0.jsonl", "extlq8bctl_bw0_none.jsonl", "extlq8bctl_bw[1-9]*_none.jsonl"],
+        "b": ["extgsm_b.jsonl", "extlq_stress.jsonl"],
+    },
+}
 TIMES = ("t_sender_gen", "t_encode", "t_xfer", "t_decode", "t_recv_gen", "t_e2e")  # every completed agent row has these
 # items each fixed-format run should finish (item 0, the warmup, not counted): fewer is a warning (oom rows, or a run cut
 # short whose formats all stopped at the same item, which the per-format check cannot see). First match wins.
-PLANNED = [("gsm8k8b*_[ab].jsonl", 50), ("gsm8k*_[ab].jsonl", 100), ("chain_[ab].jsonl", 50), ("hotpot_bw*.jsonl", 250),
+PLANNED = [("extgsm_[ab].jsonl", 25), ("extlq8bpipe_bw*.jsonl", 74), ("extlq*_bw0.jsonl", 148), ("extlq*_bw*.jsonl", 74),
+           ("exthotpot_bw*.jsonl", 250), ("gsm8k8b*_[ab].jsonl", 50), ("gsm8k*_[ab].jsonl", 100), ("chain_[ab].jsonl", 50), ("hotpot_bw*.jsonl", 250),
            ("lqdrift_bw*.jsonl", 19), ("lqfull*_bw*.jsonl", 148)]
-MODEL_OF = [("gsm8k8b", "Qwen/Qwen3-8B"), ("lqfull8b", "Qwen/Qwen3-8B"), ("lqfull4b", "Qwen/Qwen3-4B"),
+MODEL_OF = [("extlq8b", "Qwen/Qwen3-8B"), ("gsm8k8b", "Qwen/Qwen3-8B"), ("lqfull8b", "Qwen/Qwen3-8B"), ("lqfull4b", "Qwen/Qwen3-4B"),
             ("lqfull06b", "Qwen/Qwen3-0.6B")]  # file name prefix -> model (everything else: Qwen/Qwen3-1.7B)
 
 
 def plan_of(d):
     name = Path(d).name
+    if name.startswith("ext_raw"):
+        return "ext_t4" if name == "ext_raw" else "ext_" + name.removeprefix("ext_raw_")
     return "t4" if name == "final_raw" else name.removeprefix("final_raw_")
 
 
@@ -112,7 +137,7 @@ def check_jsonl(p, errors, warnings):
         if p.name.startswith(("gsm8k", "chain")) and (bad := {r.get("seed", 42) for r in agent} - {seed}):
             errors.append(f"{p}: rows with seed {sorted(bad)}, but the file name says {seed}")
         model = next((mdl for pre, mdl in MODEL_OF if p.name.startswith(pre)), "Qwen/Qwen3-1.7B")
-        if p.name.startswith(("gsm8k", "chain", "lq", "hotpot", "spot", "controller")) and (bad := {r["model"] for r in agent} - {model}):
+        if p.name.startswith(("gsm8k", "chain", "lq", "hotpot", "spot", "controller", "ext")) and (bad := {r["model"] for r in agent} - {model}):
             errors.append(f"{p}: rows from {sorted(bad)}, but the file name says {model}")
     return note
 
@@ -120,7 +145,7 @@ def check_jsonl(p, errors, warnings):
 def check_dir(d, errors, warnings):
     plan = plan_of(d)
     if plan not in EXPECT:
-        errors.append(f"{d}: unknown pair '{plan}' (want final_raw or final_raw_<l4|l40s>)")
+        errors.append(f"{d}: unknown pair '{plan}' (want final_raw[_<l4|l40s>] or ext_raw[_<l4|l40s>])")
         return
     print(f"\n== {d} (pair {plan})")
     for host, globs in EXPECT[plan].items():

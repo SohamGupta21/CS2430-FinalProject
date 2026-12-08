@@ -491,6 +491,21 @@ scripts/analyze_ext.sh                                   # the analysis (results
 `EXT=1` keeps its own state and log (`results/run_pairs_ext.state`, `results/run_pairs_ext.log`; the smoke:
 `run_pairs_ext_smoke.*`) and hands the L4 and L40S the T4's ext profile (`PROFILE_TAG=ext scripts/aws.sh profiles`).
 
+**The analysis.** `scripts/analyze_ext.sh` reads the pulled pairs (the missing ones are listed and left out) and writes
+`results/ext/`:
+- `verify.txt` (`kvnet.verify`: every planned file there, complete, the right model);
+- `sim_ext/` (`kvnet.simgrid --ext`: the simulation grid over the ext document setups, every method);
+- `live/` (`kvnet.analyze.ext`):
+  - the live controller against the best single method within its budget, per pair, task and condition;
+  - live against simulated;
+  - the T4's profile as is against self-calibrated;
+  - Qwen3-8B: per GPU, striped against pipelined, the cache against re-reading by document length;
+  - the GSM8K drift check;
+  - the changing schedule.
+
+`uv run python final_results/ext/make_figures.py` then draws fig12 onward into `final_results/ext/` (its README).
+Smoke run: `PAIRS=T4=results/ext_smoke_raw OUT=$TMPDIR/ext_smoke RESTORE=0 scripts/analyze_ext.sh`.
+
 **What keeps the final runs' results safe:**
 - **Before `fresh`:** `run_pairs.sh` lists both hosts' `results/` and stops unless every file there is already pulled
   (by name, in `results/final_raw*`, `smoke_raw*`, `ext_smoke_raw*`, `ext_raw*` or, for the T4, `aws`).

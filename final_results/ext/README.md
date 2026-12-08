@@ -1,0 +1,95 @@
+# final_results/ext/: the ext run, the controller over every method
+
+This folder holds what the ext run adds to the final run's results (`final_results/`, read only). The ext run answers
+the professor's feedback: test the controller on every Figure 1a method, on both tasks, not only on text against the
+full cache. It covers figures fig12 onward, the data behind each one, and (once the run is analyzed) the digest
+`RESULTS_EXT.md`. The plan and how to run it are in `docs/experiments.md`, section 8.
+
+**Status (2026-12-08):**
+- The ext AWS run (T4, then L4, then L40S) is under way.
+- The offline simulation grid over the final run's data (`results/ext/sim/`) is done. fig13-fig15 and the simulated
+  panel of fig17 are drawn from it.
+- Everything live (fig12, fig16, fig18, fig19, the live panel of fig17) and the ext document setups in the grid
+  (every method, the lossy caches included) come once the run is pulled and analyzed. `RESULTS_EXT.md` is written then.
+
+## Files
+
+| path | what it is |
+|---|---|
+| `figures/fig12..fig19_*.png` | figures (one claim each; title = the takeaway, computed from the data) |
+| `data/fig12..fig19_*.csv` | the numbers plotted in each figure |
+| `make_figures.py` | regenerates `figures/` and `data/` from `results/ext/` (`uv run python final_results/ext/make_figures.py`); a figure whose input is missing is skipped |
+| `RESULTS_EXT.md` | the digest (after the run): what is new, each figure's numbers, caveats |
+| `analysis/` | (after the run) copies of `results/ext/live/summary.md`, `results/ext/sim_ext/summary.md` and `results/ext/verify.txt` |
+
+## Figures
+
+| figure | what it shows | source |
+|---|---|---|
+| fig12 | live, per task: the controller's time against the best single method within its budget (5 points), every GPU pair and condition, with 95% intervals | `results/ext/live/live.csv` |
+| fig13 | simulated, every setup and budget (0, 2, 5, 10 points): against the best single method in hindsight, and against the best one the controller's own estimates allow | `results/ext/sim*/rows.csv` |
+| fig14 | the ablation table: each piece of the controller off in turn, against the controller told the true link and load | `results/ext/sim*/rows.csv` |
+| fig15 | the sensitivity curves: link noise, how often conditions change, RTT 50 ms, the receiver's load | `results/ext/sim*/rows.csv` |
+| fig16 | live against simulated on each GPU: time per message and the share of identical picks | `results/ext/live/sim_agreement.csv` |
+| fig17 | calibration: the T4's profile as is against self-calibrated, on the L4 and L40S (live and simulated) | `results/ext/live/calibration.csv`, `results/ext/sim*/rows.csv` |
+| fig18 | Qwen3-8B: every method per GPU, the striped transport's goodput, the cache against re-reading by document length, striped against pipelined | `results/ext/live/eightb.csv` |
+| fig19 | the changing schedule, live: the controller per segment against every method on the same documents | `results/ext/live/dynamic.csv` |
+
+## What is new against the final run
+
+- **Every method on documents.** The lossy caches (`doc_kv_int8`, `doc_kv_int4`, `doc_kv_topk`) are measured next to
+  `doc_text`, `doc_kv` and `notes` (the compressed-text method for documents: they have no latent steps). The
+  controller trades time against F1 under the same budget mechanism as GSM8K.
+- **The controller live at scale on GSM8K:** 100 held-out questions per link (the final run had 10), over every
+  format. It also runs with a busy receiver, against the formats within the budget run live as fixed baselines.
+- **Live document runs choose among every method.** The final run's live controller chose between `doc_text` and
+  `doc_kv` only. The baseline is now the best single method within the budget, chosen afterwards on the same items,
+  link and load.
+- **A simulator over every method and both tasks** (`kvnet/dynsim.py`, `kvnet/simgrid.py`): every measured setup, four
+  budgets, ablations, sensitivity sweeps. Its predictions are checked against every live run (fig16).
+- **Self-calibration at connect** (`--calibrate`): the L4 and L40S run the T4's profile both calibrated and as is.
+- **Striped 8-stream document hand-offs** (`PIPELINE=off`) for Qwen3-8B on the L40S. The final run's 8B hand-offs
+  reached 9-11.5 Gbps on a link that sustains 18.8 Gbps with 8 streams.
+- **New data:** every method on each GPU pair (T4, L4, L40S), Qwen3-8B on the L4 (where it fits in 24 GB), HotpotQA with
+  every method on the T4, and a held-out GSM8K pass on items 201-299 (the T4; all of 101-299 on the L4 and L40S).
+
+## Where the raw data is
+
+- `results/ext_raw/{a,b}/`: T4 pair (host a = sender, b = receiver)
+- `results/ext_raw_l4/{a,b}/`: L4 pair
+- `results/ext_raw_l40s/{a,b}/`: L40S pair
+- `results/ext_smoke_raw/`: the smoke run (`ext_smoke_t4`), a check of every path, not results
+- `results/run_pairs_ext.log`, `results/run_pairs_ext.state`: the coordinator's log of the run
+- `profiles/qwen3-1.7b_t4_longqa_ext.json`, `profiles/qwen3-8b_l40s_longqa_ext.json`: the document profiles the run fit
+  (restored from the pulls by `scripts/analyze_ext.sh`); GSM8K uses the final run's `profiles/qwen3-1.7b_t4_gsm8k_parts.json`
+- Read only, for comparison: `results/final_raw/` (the T4's GSM8K pass on items 101-200, the drift check's reference).
+
+`results/` is git-ignored, so the pulls and `results/ext/` are force-added (`git add -f`), as for the final run.
+
+## Regenerating
+
+```bash
+scripts/analyze_ext.sh                                   # results/ext/{verify.txt,sim_ext,live} from the pulls
+uv run python -m kvnet.simgrid                           # results/ext/sim (the final run's setups; ~10 min, done)
+mkdir -p final_results/ext/analysis
+cp results/ext/live/summary.md final_results/ext/analysis/live_summary.md
+cp results/ext/sim_ext/summary.md final_results/ext/analysis/sim_ext_summary.md
+cp results/ext/verify.txt final_results/ext/analysis/
+uv run python final_results/ext/make_figures.py
+```
+
+## Rules for anyone (person or agent) using this folder
+
+- `results/ext/*/summary.md` and their CSVs are the source of truth; `RESULTS_EXT.md` quotes them. Every figure's
+  numbers are in `data/`. Do not invent numbers that are not there.
+- Keep the caveats with any claim you lift:
+  - The baseline is chosen afterwards, with the true quality of each method on the held-out items. The controller only
+    has its fit-half estimates, so at small budgets the two can disagree on which methods qualify. fig13's right panel
+    separates that from the choice itself.
+  - GSM8K idle compares the controller's picks replayed on the compute pass (like for like), not its live seconds.
+  - Documents: `notes` is measured only unshaped and idle. It is ~1 KB, so its unshaped run stands in at every idle
+    link, and it is left out of the busy baselines.
+  - The simulator charges the calibration's own seconds, about a minute, over each changing schedule. Live, a session
+    calibrates once and reuses it.
+- The final run's results (`final_results/`, `results/final_raw*`) are never changed by anything here.
+- Never commit the report itself (`report/overleaf/` is excluded on purpose).

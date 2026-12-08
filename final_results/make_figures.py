@@ -107,7 +107,8 @@ def note(fig, text, y=-0.02):
     fig.text(0.01, y, text, ha="left", va="top", fontsize=8.5, color=INK2, wrap=True)
 
 
-TOK = {"256": 256, "512": 512, "1k": 1024, "2k": 2048, "4k": 4096, "8k": 8192, "16k": 16384}
+TOK = {"256": 256, "512": 512, "1k": 1024, "2k": 2048, "4k": 4096, "8k": 8192, "16k": 16384, "32k": 32768}
+NEVER_Y = 900  # where a "never" break-even (recompute beats even a local copy) is drawn, above the plotted range
 
 
 def tok_label(n):
@@ -184,42 +185,53 @@ def fig02_breakeven():
     t = table_with(section("Send state vs recompute across GPUs and models"), "break-even (low-copy)")
     ceil = link_ceilings()
     gpus = [g for g in ("T4", "L4", "L40S") if any(r["GPU"] == g for r in t)]
-    models = [("Qwen3-0.6B", AQUA), ("Qwen3-1.7B", BLUE), ("Qwen3-4B", ORANGE)]
-    fig, axes = plt.subplots(1, len(gpus), figsize=(5.6 * len(gpus), 4.3), sharey=True, gridspec_kw={"wspace": 0.3})
+    models = [("Qwen3-0.6B", AQUA, "o"), ("Qwen3-1.7B", BLUE, "o"), ("Qwen3-4B", ORANGE, "o"), ("Qwen3-8B", INK2, "s")]
+    models = [mm for mm in models if any(r["model"] == mm[0] for r in t)]
+    fig, axes = plt.subplots(1, len(gpus), figsize=(5.6 * len(gpus), 4.6), sharey=True, gridspec_kw={"wspace": 0.3})
     axes = [axes] if len(gpus) == 1 else axes
     rows = []
     for ax, g in zip(axes, gpus):
-        for m, c in models:
-            pts = sorted((TOK[r["tokens"]], num(r["break-even (low-copy)"])) for r in t if r["GPU"] == g and r["model"] == m)
+        if any(r["GPU"] == g and r["break-even (low-copy)"].startswith("never") for r in t):
+            ax.axhspan(500, 2000, color=GRID, lw=0, zorder=0)
+            ax.text(220, NEVER_Y, "never: recomputing beats\neven a local copy", fontsize=8, color=INK2, va="center")
+        for m, c, mk in models:
+            pts = sorted((TOK[r["tokens"]], None if r["break-even (low-copy)"].startswith("never") else num(r["break-even (low-copy)"]))
+                         for r in t if r["GPU"] == g and r["model"] == m)
             if not pts:
                 continue
-            xs, ys = zip(*pts)
-            ax.plot(xs, ys, color=c, lw=2, marker="o", ms=6, label=m.replace("Qwen3-", ""))
-            ax.annotate(m.replace("Qwen3-", ""), (xs[-1], ys[-1]), xytext=(7, -9 if (g, m) == ("L4", "Qwen3-1.7B") else 0),
+            xs = [x for x, _ in pts]
+            ys = [float("nan") if y is None else y for _, y in pts]
+            ax.plot(xs, ys, color=c, lw=2, marker=mk, ms=6, label=m.replace("Qwen3-", ""))
+            nv = [x for x, y in pts if y is None]
+            if nv:
+                ax.plot(nv, [NEVER_Y] * len(nv), ls="none", marker=mk, ms=7, mfc="white", mec=c, mew=2)
+            lx, ly = next((x, y) for x, y in reversed(pts) if y is not None)
+            ax.annotate(m.replace("Qwen3-", ""), (lx, ly), xytext=(7, -9 if (g, m) == ("L4", "Qwen3-1.7B") else 0),
                         textcoords="offset points", va="center", fontsize=9.5, color=INK,
                         bbox={"boxstyle": "square,pad=0.1", "fc": "white", "ec": "none"})
-            rows += [[g, m, x, y] for x, y in pts]
+            rows += [[g, m, x, "never" if y is None else y] for x, y in pts]
         if g in ceil:
             ax.axhline(ceil[g], color=INK, lw=1.2, ls="--")
             ax.text(1.0, ceil[g], f" {ceil[g]:.1f} Gbps:\n {g}'s link\n (8 streams,\n sustained)", transform=ax.get_yaxis_transform(),
                     fontsize=8.5, color=INK, va="center", ha="left")
         ax.set_xscale("log", base=2)
         ax.set_yscale("log")
-        ax.set_xticks([256, 512, 1024, 2048, 4096, 8192, 16384], ["256", "512", "1k", "2k", "4k", "8k", "16k"])
-        ax.set_xlim(200, 30000)
+        ax.set_xticks([256, 1024, 4096, 16384, 32768], ["256", "1k", "4k", "16k", "32k"])
+        ax.set_xlim(200, 60000)
+        ax.set_ylim(1.8, 1300)
         ax.set_title(f"{g} pair")
         ax.set_xlabel("context handed off (tokens)")
-        ax.set_yticks([2, 5, 10, 20, 50], ["2", "5", "10", "20", "50"])
+        ax.set_yticks([2, 5, 10, 20, 50, 100, 200], ["2", "5", "10", "20", "50", "100", "200"])
         ax.minorticks_off()
     axes[0].set_ylabel("break-even link speed (Gbps)\nsending the cache wins above it")
-    axes[0].legend([Line2D([], [], color=c, lw=2, marker="o") for _, c in models] + [Line2D([], [], color=INK, lw=1.2, ls="--")],
-                   [m.replace("Qwen3-", "Qwen3 ") for m, _ in models] + ["the pair's own link"], loc="upper left",
-                   bbox_to_anchor=(0.0, -0.18), ncol=4, fontsize=9.5)
+    axes[0].legend([Line2D([], [], color=c, lw=2, marker=mk) for _, c, mk in models] + [Line2D([], [], color=INK, lw=1.2, ls="--")],
+                   [m.replace("Qwen3-", "Qwen3 ") for m, _, _ in models] + ["the pair's own link"], loc="upper left",
+                   bbox_to_anchor=(0.0, -0.18), ncol=5, fontsize=9.5)
     fig.suptitle("A faster GPU recomputes faster, so sending the cache needs a faster network to win",
                  x=0.01, ha="left", fontsize=13, fontweight="bold", y=1.03)
     note(fig, "Break-even = 8(B - 4n)/(re-prefill - low-copy floor), from each pair's own local timings (medians). "
               "Below the dashed line the pair's own link is fast enough. The formula agreed with the measured "
-              "cross-machine hand-off on 8 of 8 points.", y=-0.1)
+              "cross-machine hand-off on 12 of 12 points.", y=-0.1)
     save(fig, "fig02_breakeven_across_gpus", rows, ["gpu", "model", "tokens", "breakeven_gbps_lowcopy"])
 
 
@@ -251,7 +263,7 @@ def fig03_speedup():
     ax.grid(axis="x", visible=False)
     hs, ls_ = ax.get_legend_handles_labels()
     ax.legend(hs + [Line2D([], [], color=INK, lw=1.2)], ls_ + ["recompute (1x)"], loc="upper left")
-    ax.set_title("Measured across machines: sending the cache is 1.5-3.9x faster on T4, mostly slower on L4", pad=12)
+    ax.set_title("Measured across machines: sending the cache is 1.5-3.9x faster on T4,\nbut slower on L4 and L40S beyond 256 tokens", pad=12)
     note(fig, "Qwen3-1.7B, unshaped link, low-copy transport striped over 8 TCP streams, medians. "
               "Speedup = re-prefill hand-off time / KV hand-off time; above 1 sending the cache wins.")
     save(fig, "fig03_measured_handoff_speedup", rows, ["gpu", "tokens", "speedup_reprefill_over_kv", "achieved_goodput"])
@@ -265,6 +277,7 @@ DOCSETS = {  # key -> (section title exact, label)
     "t4_06b_mfqa": ("Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, T4, 148 items, Qwen3-0.6B)", "0.6B"),
     "t4_4b_mfqa": ("Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, T4, 148 items, Qwen3-4B)", "4B"),
     "l4_17b_mfqa": ("Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, L4, 148 items, Qwen3-1.7B)", "L4"),
+    "l40s_17b_mfqa": ("Long-document QA: which hand-off wins per document length (MultiFieldQA, single document, L40S, 148 items, Qwen3-1.7B)", "L40S"),
     "t4_17b_hotpot": ("Long-document QA: which hand-off wins per document length (HotpotQA, multi-passage, T4, 250 items, Qwen3-1.7B)", "HotpotQA"),
 }
 
@@ -287,7 +300,7 @@ def fig04_docs():
     for ax, series, title in (
         (a1, [("t4_06b_mfqa", AQUA, "0.6B"), ("t4_17b_mfqa", BLUE, "1.7B"), ("t4_4b_mfqa", ORANGE, "4B")],
          "T4 pair, MultiFieldQA: by model size"),
-        (a2, [("t4_17b_mfqa", BLUE, "T4"), ("l4_17b_mfqa", ORANGE, "L4")], "Qwen3-1.7B, MultiFieldQA: by GPU"),
+        (a2, [("t4_17b_mfqa", BLUE, "T4"), ("l4_17b_mfqa", ORANGE, "L4"), ("l40s_17b_mfqa", AQUA, "L40S")], "Qwen3-1.7B, MultiFieldQA: by GPU"),
     ):
         for key, c, label in series:
             pts = docset_curve(key)
@@ -311,7 +324,7 @@ def fig04_docs():
                  x=0.01, ha="left", fontsize=13, fontweight="bold", y=1.03)
     note(fig, "Mean end-to-end time per document (148 MultiFieldQA documents of 1k-16k tokens), paired against re-reading on "
               "the same documents; band = 95% bootstrap interval. The rightmost point of each line is the unshaped link. "
-              "Cache and re-read gave identical answers on 3,164 of 3,164 paired documents.", y=-0.03)
+              "Cache and re-read gave identical answers on 4,644 of 4,644 paired documents (all GPUs and models).", y=-0.03)
     save(fig, "fig04_long_docs_cache_vs_reread", rows,
          ["docset", "label", "link", "goodput_gbps", "kv_over_text_time", "ci_lo", "ci_hi"])
 
@@ -384,7 +397,7 @@ def fig06_live_docs():
         d = r["live - best fixed (95% CI)"]
         v, lo, hi = num(d), num(d, 1), num(d, 2)
         best = num(r["best fixed: e2e"])
-        c = BLUE if gpu == "T4" else ORANGE
+        c = {"T4": BLUE, "L4": ORANGE, "L40S": AQUA}[gpu]
         ax.errorbar(v, y, xerr=[[v - lo], [hi - v]], fmt="o", color=c, ms=7, elinewidth=1.5, capsize=3)
         ax.text(max(hi, 0) + 0.05, y, f"{v:+.2f} s  ({100 * v / best:+.0f}%)", va="center", fontsize=9)
         rows.append([gpu, linkname, load, r["picks"], v, lo, hi, best])
@@ -394,9 +407,9 @@ def fig06_live_docs():
     ax.set_xlabel("live controller minus best fixed format, mean time per document (s, 95% CI)")
     ax.grid(axis="y", visible=False)
     ax.set_xlim(-1.7, 0.9)
-    ax.set_title("Controller live on held-out documents: ties the best fixed choice, wins big when the receiver is busy", pad=10)
-    ax.legend([Line2D([], [], color=BLUE, marker="o", ls=""), Line2D([], [], color=ORANGE, marker="o", ls="")],
-              ["T4 (profile fit here)", "L4 (T4's profile carried over)"], loc="lower left")
+    ax.set_title("Controller live on held-out documents: ties or beats the best fixed choice on T4 and L4;\non the L40S, the T4's profile sends the cache when re-reading is faster (+9-12%)", pad=10)
+    ax.legend([Line2D([], [], color=c, marker="o", ls="") for c in (BLUE, ORANGE, AQUA)],
+              ["T4 (profile fit here)", "L4 (T4's profile carried over)", "L40S (T4's profile carried over)"], loc="upper left")
     note(fig, "Qwen3-1.7B, 74 held-out MultiFieldQA documents per condition. Best fixed = the faster of always re-read / "
               "always send cache, picked afterwards on the same documents (an optimistic baseline). Left of 0: the "
               "controller was faster.")
@@ -580,9 +593,54 @@ def fig10_jev():
          ["kind", "format_or_q", "value_or_bw_mbps", "error_rate_or_jev_acc", "random_acc", "random_p5", "random_p95", "p"])
 
 
+# ---------------------------------------------------------------- fig11: GSM8K over three draws, 1.7B vs 8B
+
+
+def subsection(lines, prefix):
+    out, on = [], False
+    for line in lines:
+        if line.startswith("### "):
+            on = line[4:].startswith(prefix)
+        elif on:
+            out.append(line)
+    return out
+
+
+def fig11_seeds_models():
+    lines = section("GSM8K accuracy over several draws")
+    fmts = ["text", "kv_full", "kv_int8", "kv_int4", "kv_topk", "kv_latent_only", "kv_drop_critic", "kv_drop_prompts",
+            "kv_drop_planner", "kv_drop_randspan", "kv_drop_random"]
+    models = [("Qwen3-1.7B", BLUE, "o", -0.14), ("Qwen3-8B", INK2, "s", 0.14)]
+    fig, ax = plt.subplots(figsize=(9.5, 5.2))
+    ys = {f: len(fmts) - 1 - i for i, f in enumerate(fmts)}
+    rows = []
+    for m, c, mk, dy in models:
+        t = {r["format"]: r for r in table_with(subsection(lines, m + ":"), "per draw")}
+        for f in fmts:
+            a = t[f]["accuracy (95% CI)"]
+            v, lo, hi = num(a) * 100, num(a, 1) * 100, num(a, 2) * 100
+            ax.errorbar(v, ys[f] + dy, xerr=[[v - lo], [hi - v]], fmt=mk, color=c, ms=6.5, elinewidth=1.4, capsize=2.5)
+            rows.append([m, f, v, lo, hi, t[f]["per draw"], t[f]["Critic template"]])
+        tx = num(t["text"]["accuracy (95% CI)"]) * 100
+        ax.axvline(tx, color=c, lw=1, ls=":")
+    ax.axhspan(ys["text"] - 0.5, ys["text"] + 0.5, color=GRID, lw=0, zorder=0)
+    ax.set_yticks([ys[f] for f in fmts], [f.replace("kv_", "") for f in fmts])
+    ax.set_ylim(-0.6, len(fmts) - 0.4)
+    ax.set_xlabel("GSM8K accuracy over 3 draws (%, 95% CI); dotted line = that model's text hand-off")
+    ax.grid(axis="y", visible=False)
+    ax.legend([Line2D([], [], color=c, marker=mk, ls="") for _, c, mk, _ in models],
+              ["Qwen3-1.7B (200 questions)", "Qwen3-8B (100 questions)"], loc="upper left", fontsize=9.5)
+    ax.set_title("The full cache costs Qwen3-1.7B 7 points against text; at Qwen3-8B every format matches text", pad=10)
+    note(fig, "Seeds 42, 43, 44 (1.7B: seed 42 on T4, 43 and 44 on L40S; 8B: all on L40S). Accuracy = per question, the share "
+              "of draws answered correctly, averaged. Between-draw noise: up to 4.5 points for one format (1.7B), 3.0 (8B). "
+              "With the full cache, 94% of Qwen3-1.7B's answers copy the Critic's template; 1% of Qwen3-8B's.")
+    save(fig, "fig11_gsm8k_three_draws_by_model", rows,
+         ["model", "format", "accuracy_pct", "ci_lo", "ci_hi", "per_draw", "critic_template_share"])
+
+
 if __name__ == "__main__":
     FIG.mkdir(exist_ok=True)
     DATA.mkdir(exist_ok=True)
     for f in (fig01_causal, fig02_breakeven, fig03_speedup, fig04_docs, fig05_dynamic, fig06_live_docs, fig07_gsm8k,
-              fig08_replay, fig09_load, fig10_jev):
+              fig08_replay, fig09_load, fig10_jev, fig11_seeds_models):
         f()

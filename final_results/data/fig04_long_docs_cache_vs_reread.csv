@@ -17,3 +17,7 @@ l4_17b_mfqa,L4,"2000 Mbps, RTT 2 ms",1.98,2.05,2.01,2.1
 l4_17b_mfqa,L4,"4000 Mbps, RTT 2 ms",3.96,1.37,1.35,1.39
 l4_17b_mfqa,L4,"8000 Mbps, RTT 2 ms",7.65,1.05,1.04,1.06
 l4_17b_mfqa,L4,"unshaped, RTT 2 ms",8.6,1.02,1.01,1.04
+l40s_17b_mfqa,L40S,"4000 Mbps, RTT 2 ms",3.96,2.19,2.1,2.29
+l40s_17b_mfqa,L40S,"8000 Mbps, RTT 2 ms",7.57,1.55,1.51,1.6
+l40s_17b_mfqa,L40S,"unshaped, RTT 2 ms",9.14,1.45,1.41,1.49
+l40s_17b_mfqa,L40S,"16000 Mbps, RTT 2 ms",11.48,1.33,1.3,1.37

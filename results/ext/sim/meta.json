@@ -1,5 +1,5 @@
 {
- "commit": "0bfd94e6a6610f280ecf24ef9271a5909a692187",
+ "commit": "c0d4e6f06338333804f43225736865e036b71517",
  "args": {
   "setups": [
    "T4 1.7B MultiFieldQA",
@@ -25,7 +25,8 @@
  "full": {
   "policy": "online",
   "jump": 2.0,
-  "reprobe_s": 30.0
+  "reprobe_s": 30.0,
+  "sender_est": true
  },
  "ablations": {
   "full": {},
@@ -40,6 +41,9 @@
   },
   "no load estimate": {
    "load_est": false
+  },
+  "no sender estimate": {
+   "sender_est": false
   },
   "length-blind": {
    "profile": "blind"
@@ -388,6 +392,26 @@
       "doc_kv",
       "doc_kv_noinstr"
      ]
+    },
+    "T4's, calibrated": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_noinstr"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_noinstr"
+     ]
     }
    },
    "profile_quality": {
@@ -398,6 +422,12 @@
      "doc_kv_noinstr": 0.4679431661907177
     },
     "T4's": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.46898932860643916,
+     "doc_kv": 0.46898932860643916,
+     "doc_kv_noinstr": 0.46844366669121823
+    },
+    "T4's, calibrated": {
      "notes": 0.4966356102282917,
      "doc_text": 0.46898932860643916,
      "doc_kv": 0.46898932860643916,
@@ -477,6 +507,26 @@
       "doc_kv",
       "doc_kv_noinstr"
      ]
+    },
+    "T4's, calibrated": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_noinstr"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_noinstr"
+     ]
     }
    },
    "profile_quality": {
@@ -487,6 +537,12 @@
      "doc_kv_noinstr": 0.4679431661907177
     },
     "T4's": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.46898932860643916,
+     "doc_kv": 0.46898932860643916,
+     "doc_kv_noinstr": 0.46844366669121823
+    },
+    "T4's, calibrated": {
      "notes": 0.4966356102282917,
      "doc_text": 0.46898932860643916,
      "doc_kv": 0.46898932860643916,

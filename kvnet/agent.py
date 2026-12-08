@@ -470,7 +470,7 @@ def run_sender(model, args, sock, items, done=frozenset(), controller=None, cond
 
 
 def calibrate(model, args, wire, controller, data, fold):
-    """--calibrate K: hand off K fit-half items (kvnet.controller.calibration_items, from items 1..--max_samples) in
+    """--calibrate K: hand off K fit-half items (kvnet.controller.calibration_items, items --first..--max_samples) in
     every format the controller may pick, item 0 first in each as a warmup, through the ordinary fixed path; rescale the
     controller's profile by them (kvnet.controller.calibrated). Returns the record every decision then carries (None
     when the controller may pick only one format: nothing to choose between): the factors, and its cost two ways,
@@ -483,7 +483,9 @@ def calibrate(model, args, wire, controller, data, fold):
         return None
     longqa_task = args.task == "longqa"
     n = min(args.max_samples, len(data)) if longqa_task else args.max_samples
-    fit = [(i, data[i]["doc_tokens"] if longqa_task else None) for i in range(1, n) if fold(i) == 0]
+    # from --first (GSM8K's held-out runs: 101; the T4 profile measured 101-200, and kvnet.simgrid replays its first fit
+    # items, 102 and 104), never item 0 (the warmup)
+    fit = [(i, data[i]["doc_tokens"] if longqa_task else None) for i in range(max(1, args.first), n) if fold(i) == 0]
     ids = ctl.calibration_items(fit, args.calibrate)
     src = data if longqa_task else list(islice(load_gsm8k(split="test"), max(ids) + 1))
     out = args.calib_out or str(Path(args.out).with_suffix(".calib.jsonl"))

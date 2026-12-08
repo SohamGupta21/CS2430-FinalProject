@@ -55,15 +55,20 @@ for load in $LOADS; do
     out=controller_${TAG}_bw$bw.jsonl LABEL=""
     if [[ $load != none ]]; then out=controller_${TAG}_bw${bw}_$load.jsonl LABEL="--load_label $load"; fi
     # items [0, 2N): item 0 (warmup) + N odd items; resumable like every pass (finished items are skipped)
+    rc=0
     $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5555 $POLICY --transport $TRANSPORT --stripes $STRIPES --parity odd $RANGE --bw_mbps $bw --rtt_ms $RTT $LABEL --out results/$out 2>&1 | tee -a results/controller_${TAG}.log | { grep --line-buffered -E '^(probe|calibrated|item)' || true; }" \
-      || { echo "controller run failed at load=$load bw=$bw; see kvnet/results/controller_${TAG}.log on a, controller_${TAG}_receiver.log on b"; exit 1; }
-    gone=0
+      || rc=$?
+    gone=0  # the stressor checked first, a failed run included: its rows must not claim a load they ran without
     if [[ $load != none ]]; then $BB "pgrep -f '[k]vnet.gpu_load' >/dev/null" || gone=$?; fi  # 1: no stressor (255: ssh)
     if [[ $gone == 1 ]]; then  # rows that claim a load they ran without
       stamp=$(date -u +%Y%m%dT%H%M%SZ)
-      $A "mv kvnet/results/$out kvnet/results/$out.partial-$stamp"
+      $A "if [ -e kvnet/results/$out ]; then mv kvnet/results/$out kvnet/results/$out.partial-$stamp; fi"
       echo "the stressor died during load=$load bw=$bw (see kvnet/results/controller_${TAG}_stress.log on b): results/$out"
       echo "moved aside to $out.partial-$stamp; rerun to measure it again"
+      exit 1
+    fi
+    if [[ $rc != 0 ]]; then
+      echo "controller run failed at load=$load bw=$bw; see kvnet/results/controller_${TAG}.log on a, controller_${TAG}_receiver.log on b"
       exit 1
     fi
   done

@@ -189,6 +189,8 @@ def run_setup(name, n_random, n_sens, sens=True):
     recs = records(paths)
     fmts = methods(task, recs)
     train, test = dynsim.split(recs, fmts)
+    if not train or not test:  # too few items for both halves (a smoke run's handful): nothing to fit or to run
+        return [], None
     profs = {"own": profiles(train, task)}
     if carry:  # the T4's profile as is, and rescaled by a self-calibration on this setup's fit half (kvnet.controller)
         c_task, _, c_paths, _ = SETUPS[carry]
@@ -401,6 +403,9 @@ def main():
     for name in args.setups:
         t0 = time.perf_counter()
         r, info = run_setup(name, args.n_random, args.n_sens, sens=args.n_sens > 0)
+        if info is None:
+            print(f"{name}: skipped, too few items for a fitted and a held-out half", flush=True)
+            continue
         rows += r
         infos.append(info)
         print(f"{name}: {len(r)} rows, {time.perf_counter() - t0:.0f} s", flush=True)

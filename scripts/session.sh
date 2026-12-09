@@ -164,6 +164,8 @@ EXT_GSM_PROFILE=profiles/qwen3-1.7b_t4_gsm8k_parts.json EXT_DOC_PROFILE=profiles
 EXT_8B_PROFILE=profiles/qwen3-8b_l40s_longqa_ext.json
 DOC_METHODS="doc_text doc_kv doc_kv_int8 doc_kv_int4 doc_kv_topk notes"  # what the document controller may pick
 DOC_CACHES="doc_text doc_kv doc_kv_int8 doc_kv_int4 doc_kv_topk"  # measured at shaped links (notes: ~1 KB, as at bw 0)
+# the changing schedule's fixed pass runs every method, notes too (~5 s more per message): the controller may pick it,
+# and its F1 is part of the budget the best single method is held to
 GSM_KV=kv_full,kv_int8,kv_int4,kv_topk,kv_latent_only,kv_drop_critic,kv_drop_planner,kv_drop_prompts  # GSM_CHOICES' KV
 # the loaded GSM8K baselines: the formats within 5 points of the profile's best but text (~62 s of writing: 3x slower)
 GSM_BUSY="kv_full kv_topk kv_latent_only kv_drop_critic kv_drop_prompts"
@@ -180,7 +182,7 @@ docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
 fit_docs|fit_docs results/extlq_bw0.jsonl $EXT_DOC_PROFILE
 docs_links|ext_doc_links extlq "$links" 4000 "$busy"
 docs_controller|ext_doc_ctl extlqctl $EXT_DOC_PROFILE "$links" "$busy"
-docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 scripts/longqa_dynamic.sh "$dyn"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_METHODS" ONLINE_SENDER=1 scripts/longqa_dynamic.sh "$dyn"
 gsm_drift|PARITY=odd FIRST=101 scripts/compute_pass.sh results/extgsmdrift_a.jsonl 121 ${GSM_BUSY// /,} && gate a gsm8k results/extgsmdrift_a.jsonl
 gsm_controller|ext_gsm_ctl extgsm 100 "$GSM_LINKS"
 gsm_busy|FIXED="$GSM_BUSY" ext_gsm_ctl extgsmfixed 40 0 prefill-loop && ext_gsm_ctl extgsm 40 0 prefill-loop
@@ -200,7 +202,7 @@ docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
 docs_links|ext_doc_links extlq "$links" 4000 "$busy"
 docs_controller|wait_profile $EXT_DOC_PROFILE && CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl ext_doc_ctl extlqcal $EXT_DOC_PROFILE "$links" "$busy"
 docs_controller_t4|ext_doc_ctl extlqt4 $EXT_DOC_PROFILE "$links" "$busy"
-docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_METHODS" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
 gsm8k|STEPS=gsm8k GSM8K_TAG=extgsm PARITY=odd KV_FMTS=$GSM_KV POLL=120 scripts/measure.sh
 gsm_controller|CALIBRATE=2 CALIB_OUT=results/extgsmcal_calib.jsonl ext_gsm_ctl extgsmcal 100 "$GSM_LINKS"
 gsm_controller_t4|ext_gsm_ctl extgsmt4 100 1000
@@ -222,7 +224,7 @@ docs|TAG=extlq ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
 docs_links|ext_doc_links extlq "$links" 8000 "$busy"
 docs_controller|wait_profile $EXT_DOC_PROFILE && CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl ext_doc_ctl extlqcal $EXT_DOC_PROFILE "$links" "$busy"
 docs_controller_t4|ext_doc_ctl extlqt4 $EXT_DOC_PROFILE "$links" "$busy"
-docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_CACHES" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
+docs_dynamic|TAG=extlqdyn PROFILE=$EXT_DOC_PROFILE CHOICES="$DOC_METHODS" ACC_TOL=$EXT_TOL FIXED="$DOC_METHODS" ONLINE_SENDER=1 CALIBRATE=2 CALIB_OUT=results/extlqcal_calib.jsonl scripts/longqa_dynamic.sh "$dyn"
 docs_8b|TAG=extlq8b MODEL=Qwen/Qwen3-8B PIPELINE=off ALL_FMTS="$DOC_METHODS" STEPS=all scripts/longqa_full.sh
 fit_8b|fit_docs results/extlq8b_bw0.jsonl $EXT_8B_PROFILE
 docs_8b_links|MODEL=Qwen/Qwen3-8B PIPELINE=off ext_doc_links extlq8b "16000 8000 4000 2000" "" ""

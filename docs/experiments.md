@@ -436,7 +436,9 @@ they are (section 7, `final_results/`).
   - every cache next to `kvnet.gpu_load` at two links (the busy receiver's fixed baselines);
   - the controller live over the six methods at a 5-point F1 budget (`EXT_TOL`): idle at 10 Mbps to unshaped, busy at
     the two loaded links;
-  - one changing schedule (`longqa_dynamic.sh`, 72 messages, 0.5-4 Gbps on the T4, idle and busy).
+  - one changing schedule (`longqa_dynamic.sh`, 72 messages, 0.5-4 Gbps on the T4, idle and busy): the controller,
+    and every method fixed over the same documents and schedule, notes included (it may pick notes, and notes' F1
+    sets the budget there).
 - **GSM8K (Qwen3-1.7B):**
   - the controller live on 100 held-out questions (odd items in 101-300) at 10, 100 and 1000 Mbps and unshaped, over
     `GSM_CHOICES` at a 5-point accuracy budget;

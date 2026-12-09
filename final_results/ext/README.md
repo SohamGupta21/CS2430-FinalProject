@@ -77,7 +77,12 @@ Found while analyzing the ext smoke run.
     The fixed and live passes ran the same schedule, so they saw the same link, but the labels are wrong, and so is
     anything told "unshaped" there.
   - **The T4 bandwidth pass's bw-0 fit** is 2.02 Gbps, the 2500 Mbps cap before it. GSM8K's unshaped replay used it.
-    Its payloads are a few MB, so the effect is small.
+    Its payloads are 1.6-62 MB (median per format, `results/final_raw/a/gsm8k_a.jsonl`). At 2 Gbps instead of ~10, that
+    adds at most ~0.2 s to a 25-77 s message, under 1%.
+  - **Not affected:** the analyses that use measured compute and a modeled link. These are the document replay, the
+    receiver slowdowns, fig09's load breakeven (a local bench) and the simulation grid. Also unaffected: the cache
+    against re-reading at each link (idle runs) and the changing schedules' told policy, which was given each segment's
+    measured goodput, not its label.
 - **What the ext run does about it.** It runs with the fix and re-measures these conditions:
   - the busy unshaped baselines and the controller next to them, on every pair;
   - its own changing schedule.

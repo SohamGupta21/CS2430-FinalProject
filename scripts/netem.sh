@@ -21,5 +21,9 @@ if [[ $BW != 0 ]]; then
 else
   sudo ethtool -K "$IF" tso on gso on gro on 2>/dev/null || true
 fi
+# From no qdisc: `replace` over a netem one keeps the options this call leaves out, so bw 0 right after a rate cap kept
+# that cap (ext smoke: "unshaped" after 10 Mbps ran at 9.9 Mbps; the final run's busy unshaped document runs at the cap
+# of the shaped run before them). Clearing first makes every call set exactly the link it names, as after `off`.
+sudo tc qdisc del dev "$IF" root 2>/dev/null || true
 sudo tc qdisc replace dev "$IF" root netem "${RATE[@]}" delay "$(awk "BEGIN{print $RTT/2}")ms" limit 100000
 tc qdisc show dev "$IF"

@@ -6,7 +6,9 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
 `RESULTS_EXT.md`. The plan and how to run it are in `docs/experiments.md`, section 8.
 
 **Status (2026-12-08):**
-- The ext AWS run (T4, then L4, then L40S) is under way.
+- The ext smoke run (T4, a few items through every path) is done and pulled (`results/ext_smoke_raw/`).
+  `scripts/analyze_ext.sh` runs end to end on it. It found the netem bug below, fixed in PR #72 before the full run.
+- The full ext run (T4, then L4, then L40S) comes next.
 - The offline simulation grid over the final run's data (`results/ext/sim/`) is done. fig13-fig15 and the simulated
   panel of fig17 are drawn from it.
 - Everything live (fig12, fig16, fig18, fig19, the live panel of fig17) and the ext document setups in the grid
@@ -52,6 +54,35 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
   reached 9-11.5 Gbps on a link that sustains 18.8 Gbps with 8 streams.
 - **New data:** every method on each GPU pair (T4, L4, L40S), Qwen3-8B on the L4 (where it fits in 24 GB), HotpotQA with
   every method on the T4, and a held-out GSM8K pass on items 201-299 (the T4; all of 101-299 on the L4 and L40S).
+
+## A correction to the final run: its busy "unshaped" document runs were capped
+
+Found while analyzing the ext smoke run.
+- **Cause.** Before PR #72, `scripts/netem.sh` set to bw 0 ("unshaped", delay only) right after a rate cap kept the cap.
+  `tc qdisc replace` keeps the netem options it is not given. Every run labeled unshaped that followed a shaped one in
+  the same script ran at that cap.
+- **Idle runs were fine.** The final run's idle unshaped runs came first and are unaffected: 9-11 Gbps.
+- **Affected final-run data** (read only, left as is). Numbers are in `results/ext/live/final_links.csv` and
+  `final_busy.csv`, from `kvnet.analyze.ext`:
+  - **The busy-receiver baselines** (`lqfull_bw0_prefill-loop`) delivered 1.98 Gbps on the T4 and L4 and 3.97 on the
+    L40S. Their pairs' idle unshaped runs delivered 11.0, 9.0 and 10.0.
+  - **The live controller with a busy receiver** (`lqctl_bw0_prefill-loop`) delivered 3.96, 3.97 and 7.69 Gbps. So the
+    controller and its baselines ran on different links.
+  - **The headline it affects.** `final_results/RESULTS.md` item 5 says the controller is "1.27 s (18%) faster with a
+    busy T4 receiver". There, the controller sent the cache for 67 of 74 documents. Those transfers took 1.74 s on the
+    same documents where the fixed `doc_kv` took 3.47 s: 1.57 s per message over the run, more than the whole 1.27 s.
+    That result is the link difference, not the controller. The L4 and L40S busy unshaped rows carry 0.41 s and 0.15 s
+    per message of the same bias.
+  - **The changing schedules** (`lqdyn*`): segments labeled unshaped after a shaped one ran at its cap (1.98-2.97 Gbps).
+    The fixed and live passes ran the same schedule, so they saw the same link, but the labels are wrong, and so is
+    anything told "unshaped" there.
+  - **The T4 bandwidth pass's bw-0 fit** is 2.02 Gbps, the 2500 Mbps cap before it. GSM8K's unshaped replay used it.
+    Its payloads are a few MB, so the effect is small.
+- **What the ext run does about it.** It runs with the fix and re-measures these conditions:
+  - the busy unshaped baselines and the controller next to them, on every pair;
+  - its own changing schedule.
+- **A new check.** The live table's "delivered Gbps: controller / baseline" column shows whether both sides got the same
+  link.
 
 ## Where the raw data is
 

@@ -8,7 +8,8 @@ Torch-free, from the pulled JSONL alone.
       --final results/final_raw --out results/ext/live
 
 Writes summary.md and one CSV per section (live.csv, sim_agreement.csv, calibration.csv, eightb.csv, drift.csv,
-dynamic.csv): every number in summary.md is in one of them.
+dynamic.csv; final_links.csv and final_busy.csv: what the final run's unshaped document links delivered, and how much
+of its busy unshaped live gap that explains): every number in summary.md is in one of them.
 
 The baseline (as kvnet.simgrid's): the fastest fixed method among those whose held-out quality (mean F1 or accuracy
 over every held-out item the fixed runs measured, each method on the same items) is within the controller's budget
@@ -199,6 +200,8 @@ def live_docs(pair):
         meta = {"pair": pair.name, "task": "documents", "model": short(model), "dataset": SUBSET.get(subset, subset), "variant": variant,
                 "tag": tag, "bw_mbps": bw, "rtt_ms": rtt, "load": load, "budget": c["acc_tol"], "oom": sum(bool(r.get("oom")) for r in rows),
                 "calibration_reused": (calib_of(rows) or {}).get("reused")}  # fmt: skip
+        fixed = [r for r in pair.doc_fixed if (r["model"], r.get("lq_subset"), r["bw_mbps"], r["rtt_ms"], load_of(r)) == (model, subset, bw, rtt, load)]
+        meta |= {"ctl_gbps": goodput_gbps(live, rtt / 1e3), "fixed_gbps": goodput_gbps(fixed, rtt / 1e3)}
         out.append(compare(meta, live, seconds, ok, lambda r: r["t_e2e"], q, fixed_q))
     return out
 
@@ -219,6 +222,7 @@ def live_gsm(pair):
         meta = {"pair": pair.name, "task": "GSM8K", "model": short(live[0]["model"]), "dataset": "GSM8K", "variant": variant, "tag": tag,
                 "bw_mbps": bw, "rtt_ms": rtt, "load": load, "budget": c["acc_tol"], "oom": sum(bool(r.get("oom")) for r in rows),
                 "calibration_reused": (calib_of(rows) or {}).get("reused")}  # fmt: skip
+        meta["ctl_gbps"] = goodput_gbps(live, rtt / 1e3)
         if load == "none":
             if pair.link is None or (bw, rtt) not in pair.link.fit:
                 out.append(meta | {"n": len(live), "note": "no bandwidth-pass fit at this link: no replay"})
@@ -229,11 +233,14 @@ def live_gsm(pair):
                 return None if r is None else compute_s(r) + pair.link.t(r["payload_bytes"], bw, rtt)
 
             mine = [r for r in live if (r["fmt"], r["item_id"]) in comp]
+            meta["fixed_gbps"] = pair.link.goodput_mbps(bw, rtt) / 1e3  # the replay's link: the bandwidth pass's fit
             row = compare(meta, mine, replay, ok, lambda r: replay(r["fmt"], r["item_id"]), q,
                           lambda f, i: float(comp[(f, i)]["correct"]))  # fmt: skip
             row["n"], row["live_e2e"] = len(live), st.mean(r["t_e2e"] for r in live)  # every live row, replayed or not
             out.append(row | {"ctl_seconds": "replayed picks"})
         else:
+            meta["fixed_gbps"] = goodput_gbps([r for r in busy.values() if (r["bw_mbps"], load_of(r)) == (bw, load)], rtt / 1e3)
+
             def measured(f, i, bw=bw, load=load):
                 r = busy.get((f, i, bw, load))
                 return None if r is None else r["t_e2e"]
@@ -354,6 +361,68 @@ def calibration_rows(pairs, live_rows):
 
 
 LEN_BINS = (0, 2000, 4000, 8000, 10**9)  # document tokens: the break-even's bins (B: the cache should win from ~4k)
+
+
+FINAL_LINKS = {"T4": "results/final_raw", "L4": "results/final_raw_l4", "L40S": "results/final_raw_l40s"}
+FINAL_DOC = re.compile(r"^(lqfull\w*|hotpot|lqctl|lqdyn\d*)_(bw0\S*|fixed|cost)\.jsonl$")
+
+
+def final_link_rows(roots):
+    """final_links.csv: what the final run's unshaped (bw 0) document runs delivered: per file, controller or fixed,
+    receiver load and segment (lqdyn), the median goodput of transfers of MIN_BYTES and up, and that over the pair's first
+    idle unshaped run's (lqfull_bw0); and the bandwidth pass's fit at bw 0. Before PR #72 scripts/netem.sh, set to bw 0
+    right after a rate cap, kept the cap: runs labeled unshaped that followed a shaped one ran at its rate."""
+    out = []
+    for name, root in roots.items():
+        a = Path(root) / "a"
+        if not a.is_dir():
+            continue
+        rows = []
+        for p in sorted(a.glob("*.jsonl")):
+            if not FINAL_DOC.match(p.name):
+                continue
+            groups = {}
+            for r in rows_of(p):
+                if r.get("bw_mbps") == 0 and r.get("item_id", 0) > 0 and not r.get("oom") and r.get("t_xfer"):
+                    groups.setdefault(("controller" if r.get("controller") else "fixed", load_of(r), r.get("segment", "")), []).append(r)
+            for (who, load, seg), rs in sorted(groups.items(), key=str):
+                big = [r for r in rs if r.get("payload_bytes", 0) >= MIN_BYTES]
+                if g := goodput_gbps(rs, rs[0]["rtt_ms"] / 1e3):
+                    rows.append({"pair": name, "file": p.name, "who": who, "load": load, "segment": seg, "n": len(big), "delivered_gbps": g})
+        ref = next((r["delivered_gbps"] for r in rows if (r["file"], r["who"], r["load"]) == ("lqfull_bw0.jsonl", "fixed", "none")), None)
+        bw = a / "bw.jsonl"
+        if bw.exists():
+            probes = rows_of(bw)
+            m = ctl.LinkModel(probes)
+            for b, rtt in sorted(k for k in m.fit if k[0] == 0):
+                n = sum(1 for r in probes if (r["bw_mbps"], r["rtt_ms"]) == (b, rtt))
+                rows.append({"pair": name, "file": "bw.jsonl", "who": f"bandwidth pass fit, RTT {rtt:g} ms", "load": "none", "segment": "",
+                             "n": n, "delivered_gbps": m.goodput_mbps(b, rtt) / 1e3})  # fmt: skip
+        out += [r | {"of_idle_unshaped": r["delivered_gbps"] / ref if ref else None} for r in rows]
+    return out
+
+
+def final_busy_rows(roots):
+    """final_busy.csv: the final run's live documents with a busy receiver, unshaped (RESULTS.md 'Documents, live'):
+    the controller (lqctl_bw0_prefill-loop) and its fixed baselines (lqfull_bw0_prefill-loop) ran at different caps
+    (final_link_rows). Per pair: the controller's cache picks' transfer seconds against the fixed doc_kv's on the same
+    documents, and that difference spread over every message of the run (how much of the live gap the links explain)."""
+    out = []
+    for name, root in roots.items():
+        a = Path(root) / "a"
+        fx_p, lc_p = a / "lqfull_bw0_prefill-loop.jsonl", a / "lqctl_bw0_prefill-loop.jsonl"
+        if not (fx_p.exists() and lc_p.exists()):
+            continue
+        fx = {r["item_id"]: r for r in rows_of(fx_p) if r["fmt"] == "doc_kv" and r["item_id"] > 0 and not r.get("oom")}
+        lc = controller_rows(rows_of(lc_p))
+        kv = [r for r in lc if r["fmt"] == "doc_kv" and r["item_id"] in fx]
+        if not kv:
+            continue
+        c, f = st.mean(r["t_xfer"] for r in kv), st.mean(fx[r["item_id"]]["t_xfer"] for r in kv)
+        out.append({"pair": name, "messages": len(lc), "cache_picks": len(kv), "ctl_xfer_s": c, "fixed_doc_kv_xfer_s": f,
+                    "xfer_diff_per_message_s": (f - c) * len(kv) / len(lc), "ctl_gbps": goodput_gbps(lc, 0.002),
+                    "fixed_gbps": goodput_gbps(list(fx.values()), 0.002)})  # fmt: skip
+    return out
 
 
 def len_bin(n):
@@ -482,14 +551,16 @@ def live_section(md, rows):
            "within the budget of the best's, on the same items (n paired). vs best fixed = total time over that method's - 1 "
            "(below 0: the controller is faster); gap = mean seconds per message with its 95% bootstrap interval; quality = "
            "the controller's mean F1 or accuracy and the best fixed method's on those items. 'not measured' lists allowed "
-           "methods without a fixed run at that condition (left out of the baseline).\n",
+           "methods without a fixed run at that condition (left out of the baseline). delivered = what the link gave the "
+           "controller's transfers and the baseline's (median Gbps, transfers of 1 MB and up; GSM8K idle: the baseline's is "
+           "the bandwidth pass's fit, the replay's link): the two should match.\n",
            "| pair | task | model | profile | link | receiver | n / paired | picks | controller s | best fixed (s) | vs best fixed | "
-           "gap s (95% CI) | quality: controller / best | oracle s | not measured |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+           "gap s (95% CI) | quality: controller / best | oracle s | delivered Gbps: controller / baseline | not measured |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
     for r in rows:
         name = link_name(r["bw_mbps"], r["rtt_ms"])
         if r.get("note"):
-            md.append(f"| {r['pair']} | {r['task']} | {r['model']} | {r['variant']} | {name} | {r['load']} | {r.get('n')} | | | | | | | | {r['note']} |")
+            md.append(f"| {r['pair']} | {r['task']} | {r['model']} | {r['variant']} | {name} | {r['load']} | {r.get('n')} | | | | | | | | | {r['note']} |")
             continue
         best = f"{r['best_fixed']} {r['best_e2e']:.2f}" if r.get("best_fixed") else "-"
         gap = f"{r['gap_s']:+.2f} ({r['gap_lo']:+.2f} to {r['gap_hi']:+.2f})" if r.get("best_fixed") else "-"
@@ -497,7 +568,8 @@ def live_section(md, rows):
         ctl_s = f"{num(r.get('ctl_e2e'))}" + (f" (live {r['live_e2e']:.2f})" if r.get("ctl_seconds") == "replayed picks" else "")
         md.append(f"| {r['pair']} | {r['task']} | {r['model']}{'' if r['dataset'] in ('GSM8K', 'MultiFieldQA') else ' ' + r['dataset']} | "
                   f"{r['variant']} | {name} | {r['load']} | {r['n']} / {r['n_paired']} | {r['picks']} | {ctl_s} | {best} | "
-                  f"{pct(r.get('vs_best_fixed'))} | {gap} | {qual} | {num(r.get('oracle_e2e'))} | {r.get('not_measured_here') or '-'} |")  # fmt: skip
+                  f"{pct(r.get('vs_best_fixed'))} | {gap} | {qual} | {num(r.get('oracle_e2e'))} | "
+                  f"{num(r.get('ctl_gbps'))} / {num(r.get('fixed_gbps'))} | {r.get('not_measured_here') or '-'} |")  # fmt: skip
 
 
 @section
@@ -605,10 +677,38 @@ def dynamic_section(md, rows):
                   f"{times} | {r['live_quality']:.3f} | {quals} |")  # fmt: skip
 
 
+@section
+def final_links_section(md, rows, busy=()):
+    if not rows:
+        return
+    md += ["\n## The final run's unshaped links: what they delivered\n",
+           "Read only, from the final run's pulls: every document run at bw 0 ('unshaped'), per file, controller or fixed, "
+           "receiver and segment, the median goodput of its transfers of 1 MB and up, and that over the pair's first idle "
+           "unshaped run's (lqfull_bw0); the bandwidth pass's fit at bw 0 below. Before PR #72, scripts/netem.sh set to bw 0 "
+           "right after a rate cap kept the cap, so an unshaped run that followed a shaped one ran at that rate (a cap's "
+           "delivered rate is ~99% of it: 1.98 Gbps = 2000 Mbps).\n",
+           "| pair | file | who | receiver | segment | n | delivered Gbps | of the idle unshaped run |", "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    for r in rows:
+        md.append(f"| {r['pair']} | {r['file']} | {r['who']} | {r['load']} | {r['segment'] if r['segment'] != '' else '-'} | {r['n']} | "
+                  f"{r['delivered_gbps']:.2f} | {num(r.get('of_idle_unshaped'))} |")  # fmt: skip
+    if busy:
+        md += ["\nThe final run's live documents with a busy receiver, unshaped (its RESULTS.md, 'Documents, live'): the "
+               "controller and its fixed baselines ran at different caps. The controller's cache picks' mean transfer "
+               "seconds against the fixed doc_kv's on the same documents, and that difference spread over every message of "
+               "the run: the part of the live gap the links alone explain (final_busy.csv).\n",
+               "| pair | cache picks / messages | delivered Gbps: controller / fixed | transfer s: controller / fixed doc_kv | "
+               "difference per message (s) |", "|---|---|---|---|---|"]  # fmt: skip
+        for r in busy:
+            md.append(f"| {r['pair']} | {r['cache_picks']} / {r['messages']} | {num(r['ctl_gbps'])} / {num(r['fixed_gbps'])} | "
+                      f"{r['ctl_xfer_s']:.2f} / {r['fixed_doc_kv_xfer_s']:.2f} | {r['xfer_diff_per_message_s']:.2f} |")  # fmt: skip
+
+
 def main():
     p = argparse.ArgumentParser(description="the ext runs' analysis (docs/experiments.md section 8)")
     p.add_argument("--pair", nargs="+", required=True, help="NAME=DIR per pulled pair (T4=results/ext_raw ...)")
     p.add_argument("--final", default="results/final_raw", help="the final run's T4 pull (GSM8K items 101-200, the drift check)")
+    p.add_argument("--final_links", nargs="*", default=[f"{k}={v}" for k, v in FINAL_LINKS.items()],
+                   help="NAME=DIR per final-run pull whose unshaped document links to report (read only)")
     p.add_argument("--out", default="results/ext/live")
     args = p.parse_args()
     out = Path(args.out)
@@ -628,7 +728,10 @@ def main():
     t4 = next((x for x in pairs if x.name == "T4"), None)
     drift = drift_rows(t4, args.final) if t4 else []
     dyn = [r for x in pairs for r in dynamic_rows(x)]
-    for name, rows in (("live", live), ("sim_agreement", sims), ("calibration", cal), ("eightb", eight), ("drift", drift), ("dynamic", dyn)):
+    fl = final_link_rows(dict(s.split("=", 1) for s in args.final_links))
+    fb = final_busy_rows(dict(s.split("=", 1) for s in args.final_links))
+    for name, rows in (("live", live), ("sim_agreement", sims), ("calibration", cal), ("eightb", eight), ("drift", drift), ("dynamic", dyn),
+                       ("final_links", fl), ("final_busy", fb)):  # fmt: skip
         if rows:
             write_csv(out / f"{name}.csv", rows)
     md = ["# The ext runs: every method, both tasks, per GPU pair\n",
@@ -640,8 +743,9 @@ def main():
     eightb_section(md, eight)
     drift_section(md, drift)
     dynamic_section(md, dyn)
+    final_links_section(md, fl, fb)
     (out / "summary.md").write_text("\n".join(md) + "\n")
-    print(f"wrote {out}/summary.md and {len([1 for r in (live, sims, cal, eight, drift, dyn) if r])} CSVs")
+    print(f"wrote {out}/summary.md and {len([1 for r in (live, sims, cal, eight, drift, dyn, fl, fb) if r])} CSVs")
 
 
 if __name__ == "__main__":

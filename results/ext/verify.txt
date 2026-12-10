@@ -1,0 +1,100 @@
+
+== results/ext_raw (pair ext_t4)
+   a/controller_extgsm_bw0.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsm_bw0_prefill-loop.jsonl: 41 rows; 1 formats x up to 40 items
+   a/controller_extgsm_bw10.jsonl: 101 rows; 2 formats x up to 76 items
+   a/controller_extgsm_bw100.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsm_bw1000.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmfixed_bw0_prefill-loop.jsonl: 205 rows; 5 formats x up to 40 items
+   a/extbw.jsonl: 84 rows
+   a/extgsm_a.jsonl: 234 rows; 9 formats x up to 25 items
+   a/extgsmdrift_a.jsonl: 55 rows; 5 formats x up to 10 items
+   a/exthotpot_bw0.jsonl: 1506 rows; 6 formats x up to 250 items
+   a/extlq_bw0.jsonl: 894 rows; 6 formats x up to 148 items
+   a/extlq_bw0_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw10.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw100.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw1000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw2000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw4000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw4000_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlqctl_bw0_none.jsonl: 75 rows; 3 formats x up to 59 items
+   a/extlqctl_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 52 items
+   a/extlqctl_bw1000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqctl_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqctl_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqctl_bw2000_none.jsonl: 75 rows; 2 formats x up to 57 items
+   a/extlqctl_bw4000_none.jsonl: 75 rows; 2 formats x up to 71 items
+   a/extlqctl_bw4000_prefill-loop.jsonl: 75 rows; 2 formats x up to 72 items
+   a/extlqdyn_cost.jsonl: 73 rows; 4 formats x up to 30 items
+   a/extlqdyn_fixed.jsonl: 438 rows; 6 formats x up to 72 items
+   a/session_ext_t4_manifest.jsonl: 2 rows
+   b/controller_extgsm_stress.jsonl: 97 rows
+   b/controller_extgsmfixed_stress.jsonl: 657 rows
+   b/extgsm_b.jsonl: 234 rows; 9 formats x up to 25 items
+   b/extlq_stress.jsonl: 202 rows
+   b/extlqctl_stress.jsonl: 64 rows
+   b/extlqdyn_stress.jsonl: 90 rows
+
+== results/ext_raw_l4 (pair ext_l4)
+   a/bench_ext8b_a.jsonl: 31 rows
+   a/bench_link_ext8b.jsonl: 24 rows
+   a/controller_extgsmcal_bw0.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw0_prefill-loop.jsonl: 41 rows; 1 formats x up to 40 items
+   a/controller_extgsmcal_bw10.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw100.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw1000.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmfixed_bw0_prefill-loop.jsonl: 205 rows; 5 formats x up to 40 items
+   a/controller_extgsmt4_bw1000.jsonl: 101 rows; 1 formats x up to 100 items
+   a/extbw.jsonl: 84 rows
+   a/extgsm_a.jsonl: 459 rows; 9 formats x up to 50 items
+   a/extgsmcal_calib.jsonl: 18 rows; 6 formats x up to 2 items
+   a/extlq8b_bw0.jsonl: 894 rows; 6 formats x up to 148 items
+   a/extlq8b_bw10.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8b_bw100.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8b_bw1000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8b_bw2000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8b_bw4000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw0.jsonl: 894 rows; 6 formats x up to 148 items
+   a/extlq_bw0_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw10.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw100.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw1000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw2000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw4000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw4000_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw8000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlqcal_bw0_none.jsonl: 75 rows; 2 formats x up to 71 items
+   a/extlqcal_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 71 items
+   a/extlqcal_bw1000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw2000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw4000_none.jsonl: 75 rows; 2 formats x up to 65 items
+   a/extlqcal_bw4000_prefill-loop.jsonl: 75 rows; 2 formats x up to 56 items
+   a/extlqcal_bw8000_none.jsonl: 75 rows; 2 formats x up to 48 items
+   a/extlqcal_calib.jsonl: 12 rows; 4 formats x up to 2 items
+   a/extlqdyn_cost.jsonl: 73 rows; 2 formats x up to 50 items
+   a/extlqdyn_fixed.jsonl: 438 rows; 6 formats x up to 72 items
+   a/extlqt4_bw0_none.jsonl: 75 rows; 3 formats x up to 56 items
+   a/extlqt4_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 70 items
+   a/extlqt4_bw1000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw2000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw4000_none.jsonl: 75 rows; 2 formats x up to 52 items
+   a/extlqt4_bw4000_prefill-loop.jsonl: 75 rows; 2 formats x up to 60 items
+   a/extlqt4_bw8000_none.jsonl: 75 rows; 2 formats x up to 52 items
+   a/session_ext_l4_manifest.jsonl: 2 rows
+   b/bench_ext8b_b.jsonl: 31 rows
+   b/controller_extgsmcal_stress.jsonl: 116 rows
+   b/controller_extgsmfixed_stress.jsonl: 689 rows
+   b/extgsm_b.jsonl: 459 rows; 9 formats x up to 50 items
+   b/extlq_stress.jsonl: 168 rows
+   b/extlqcal_stress.jsonl: 47 rows
+   b/extlqdyn_stress.jsonl: 65 rows
+   b/extlqt4_stress.jsonl: 46 rows
+warning: results/ext_raw/a/session_ext_t4_manifest.jsonl: a start ran with uncommitted changes to tracked files
+warning: results/ext_raw_l4/a/session_ext_l4_manifest.jsonl: a start ran with uncommitted changes to tracked files
+
+0 problem(s), 2 warning(s)

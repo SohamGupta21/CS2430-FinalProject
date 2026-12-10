@@ -8,7 +8,9 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
 **Status (2026-12-08):**
 - The ext smoke run (T4, a few items through every path) is done and pulled (`results/ext_smoke_raw/`).
   `scripts/analyze_ext.sh` runs end to end on it. It found the netem bug below, fixed in PR #72 before the full run.
-- The full ext run (T4, then L4, then L40S) comes next.
+- The full ext run: the T4 and L4 are done, pulled (`results/ext_raw/`, `results/ext_raw_l4/`) and analyzed
+  (2026-12-10). `RESULTS_EXT.md` is an interim digest over the two, and `analysis/` holds copies of the analysis and a
+  cross-check. The L40S waits for AWS capacity.
 - The offline simulation grid over the final run's data (`results/ext/sim/`) is done. fig13-fig15 and the simulated
   panel of fig17 are drawn from it.
 - Everything live (fig12, fig16, fig18, fig19, the live panel of fig17) and the ext document setups in the grid

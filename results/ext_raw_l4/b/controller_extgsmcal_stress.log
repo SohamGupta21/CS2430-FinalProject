@@ -1,0 +1,128 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 73.25it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.24 req/s, 522 tokens/s
+stress 0.25 req/s, 553 tokens/s
+stress 0.18 req/s, 387 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.18 req/s, 393 tokens/s
+stress 0.17 req/s, 374 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.18 req/s, 402 tokens/s
+stress 0.18 req/s, 391 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.17 req/s, 367 tokens/s
+stress 0.17 req/s, 363 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.17 req/s, 378 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.18 req/s, 389 tokens/s
+stress 0.17 req/s, 379 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.17 req/s, 367 tokens/s
+stress 0.17 req/s, 365 tokens/s
+stress 0.17 req/s, 361 tokens/s
+stress 0.17 req/s, 361 tokens/s
+stress 0.17 req/s, 365 tokens/s
+stress 0.18 req/s, 387 tokens/s
+stress 0.18 req/s, 400 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.17 req/s, 368 tokens/s
+stress 0.17 req/s, 364 tokens/s
+stress 0.17 req/s, 361 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.17 req/s, 360 tokens/s
+stress 0.17 req/s, 360 tokens/s
+stress 0.16 req/s, 359 tokens/s
+stress 0.16 req/s, 357 tokens/s
+stress 0.16 req/s, 354 tokens/s
+stress 0.16 req/s, 349 tokens/s
+stress 0.16 req/s, 347 tokens/s
+stress 0.16 req/s, 346 tokens/s
+stress 0.16 req/s, 343 tokens/s
+stress 0.18 req/s, 385 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.19 req/s, 406 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.18 req/s, 399 tokens/s
+stress 0.17 req/s, 376 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.18 req/s, 393 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.18 req/s, 395 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.18 req/s, 400 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.18 req/s, 386 tokens/s
+stress 0.18 req/s, 398 tokens/s
+stress 0.18 req/s, 387 tokens/s
+stress 0.17 req/s, 373 tokens/s
+stress 0.17 req/s, 371 tokens/s
+stress 0.17 req/s, 367 tokens/s
+stress 0.17 req/s, 363 tokens/s
+stress 0.17 req/s, 363 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.17 req/s, 378 tokens/s
+stress 0.18 req/s, 397 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 370 tokens/s
+stress 0.17 req/s, 366 tokens/s
+stress 0.17 req/s, 364 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.17 req/s, 373 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.17 req/s, 373 tokens/s
+stress 0.17 req/s, 370 tokens/s
+stress 0.17 req/s, 367 tokens/s
+stress 0.17 req/s, 363 tokens/s
+stress 0.17 req/s, 360 tokens/s
+stress 0.18 req/s, 391 tokens/s
+stress 0.18 req/s, 391 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.18 req/s, 397 tokens/s
+stress 0.17 req/s, 377 tokens/s
+stress 0.17 req/s, 373 tokens/s
+stress 0.17 req/s, 369 tokens/s
+stress 0.17 req/s, 366 tokens/s
+stress 0.17 req/s, 362 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.16 req/s, 358 tokens/s
+stress 0.16 req/s, 356 tokens/s
+stress 0.18 req/s, 390 tokens/s
+stress 0.17 req/s, 374 tokens/s
+stress 0.17 req/s, 372 tokens/s
+stress 0.17 req/s, 370 tokens/s
+stress 0.17 req/s, 369 tokens/s
+stress 0.18 req/s, 397 tokens/s
+stress 0.18 req/s, 397 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.18 req/s, 395 tokens/s
+stress 0.18 req/s, 391 tokens/s
+stress 0.17 req/s, 374 tokens/s
+stress 0.18 req/s, 395 tokens/s
+stress 0.17 req/s, 375 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.18 req/s, 397 tokens/s
+Exception ignored in: <module 'threading' from '/usr/local/lib/python3.12/threading.py'>
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/threading.py", line 1575, in _shutdown
+    def _shutdown():
+    
+  File "/home/ubuntu/kvnet/kvnet/gpu_load.py", line 35, in <lambda>
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # pkill: leave through the `with`, file closed
+                                             ^^^^^^^^^^^
+SystemExit: 0

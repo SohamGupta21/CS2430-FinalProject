@@ -1,0 +1,11 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  40%|████      | 2/5 [00:00<00:00, 10.63it/s]Loading checkpoint shards:  80%|████████  | 4/5 [00:00<00:00, 12.94it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 15.55it/s]
+[W1210 08:20:59.782850923 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1866465280 bytes (free: 1269956608, total: 23659151360).
+[W1210 08:33:44.610918655 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2199912448 bytes (free: 638713856, total: 23659151360).
+[W1210 09:07:19.546510968 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 385875968 bytes (free: 275906560, total: 23659151360).
+[W1210 09:07:24.290400369 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2306867200 bytes (free: 2301755392, total: 23659151360).
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  40%|████      | 2/5 [00:00<00:00,  8.89it/s]Loading checkpoint shards:  60%|██████    | 3/5 [00:00<00:00,  8.32it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 13.67it/s]
+[W1210 09:37:41.308233786 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2199912448 bytes (free: 242352128, total: 23659151360).
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  40%|████      | 2/5 [00:00<00:00,  9.65it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 20.40it/s]

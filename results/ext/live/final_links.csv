@@ -1,0 +1,24 @@
+pair,file,who,load,segment,n,delivered_gbps,of_idle_unshaped
+T4,hotpot_bw0.jsonl,fixed,none,,500,12.649786479420722,1.146712022475544
+T4,lqctl_bw0_none.jsonl,controller,none,,72,15.15168584835012,1.3735109562000518
+T4,lqctl_bw0_prefill-loop.jsonl,controller,prefill-loop,,67,3.9612104862093944,0.3590865107076905
+T4,lqdyn2_cost.jsonl,controller,prefill-loop,3,10,2.972686986735769,0.26947616169586175
+T4,lqdyn2_fixed.jsonl,fixed,none,1,14,1.9831327130016696,0.17977237227388324
+T4,lqdyn2_fixed.jsonl,fixed,prefill-loop,3,14,2.9728245470268573,0.2694886316327941
+T4,lqdyn_fixed.jsonl,fixed,none,0,14,12.74224380322318,1.1550933437684112
+T4,lqdyn_fixed.jsonl,fixed,none,4,14,2.972531728362708,0.26946208741537736
+T4,lqfull06b_bw0.jsonl,fixed,none,,296,18.16059673438392,1.6462708397906327
+T4,lqfull4b_bw0.jsonl,fixed,none,,296,10.605562703439,0.961401702466416
+T4,lqfull_bw0.jsonl,fixed,none,,296,11.031354194850177,1.0
+T4,lqfull_bw0_prefill-loop.jsonl,fixed,prefill-loop,,148,1.982997932514039,0.1797601543280853
+T4,bw.jsonl,"bandwidth pass fit, RTT 2 ms",none,,21,2.017561427183249,0.18289335937786472
+T4,bw.jsonl,"bandwidth pass fit, RTT 50 ms",none,,21,2.040936144335712,0.18501229389302834
+L4,lqctl_bw0_none.jsonl,controller,none,,40,8.670506015297383,0.9602657355201837
+L4,lqctl_bw0_prefill-loop.jsonl,controller,prefill-loop,,11,3.966144996832061,0.4392538492959005
+L4,lqfull_bw0.jsonl,fixed,none,,296,9.029277724462906,1.0
+L4,lqfull_bw0_prefill-loop.jsonl,fixed,prefill-loop,,148,1.9842371210395595,0.21975590756984817
+L40S,lqctl_bw0_none.jsonl,controller,none,,20,9.989444895821148,0.9990966923424878
+L40S,lqctl_bw0_prefill-loop.jsonl,controller,prefill-loop,,20,7.694697270711723,0.7695869662348146
+L40S,lqfull8b_bw0.jsonl,fixed,none,,296,10.978704351659895,1.0980377106377568
+L40S,lqfull_bw0.jsonl,fixed,none,,296,9.998476596294037,1.0
+L40S,lqfull_bw0_prefill-loop.jsonl,fixed,prefill-loop,,148,3.966292097192285,0.39668964156623643

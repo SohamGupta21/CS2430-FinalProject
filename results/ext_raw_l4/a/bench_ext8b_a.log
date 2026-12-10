@@ -1,0 +1,9 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  40%|████      | 2/5 [00:00<00:00,  8.56it/s]Loading checkpoint shards:  60%|██████    | 3/5 [00:00<00:00,  7.90it/s]Loading checkpoint shards:  80%|████████  | 4/5 [00:00<00:00,  8.24it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 10.22it/s]
+n=   256      37.7 MB  prefill      97 ms  codec     71 ms  fast     6 ms  int8     62 ms (err 0.0183)
+n=   512      75.5 MB  prefill     167 ms  codec    141 ms  fast    12 ms  int8    122 ms (err 0.0184)
+n=  1024     151.0 MB  prefill     298 ms  codec    280 ms  fast    25 ms  int8    237 ms (err 0.0186)
+n=  2048     302.0 MB  prefill     634 ms  codec    556 ms  fast    49 ms  int8    493 ms (err 0.0187)
+n=  4096     604.0 MB  prefill    1385 ms  codec   1128 ms  fast    97 ms  int8   1041 ms (err 0.0188)
+n=  8192    1208.0 MB  prefill    2972 ms  codec   3074 ms  fast   192 ms  int8   3115 ms (err 0.0188)
+n=16384: host memory: needs ~10.9 GB, 4.9 GB available; stopping (larger sizes would too)

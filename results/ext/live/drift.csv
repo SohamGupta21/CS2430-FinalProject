@@ -1,0 +1,6 @@
+pair,fmt,n,compute_ratio_median,same_correct,acc_now,acc_final
+T4,kv_drop_critic,10,0.9490315223526349,1,0.9,0.9
+T4,kv_drop_prompts,10,0.9586321266956512,1,0.8,0.8
+T4,kv_full,10,0.9622590201633414,1,0.7,0.7
+T4,kv_latent_only,10,0.958007724838568,1,0.8,0.8
+T4,kv_topk,10,0.9613638954857464,1,0.7,0.7

@@ -1,0 +1,59 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 72.90it/s]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+stress 0.24 req/s, 526 tokens/s
+stress 0.26 req/s, 557 tokens/s
+stress 0.19 req/s, 422 tokens/s
+stress 0.20 req/s, 432 tokens/s
+stress 0.18 req/s, 398 tokens/s
+stress 0.19 req/s, 409 tokens/s
+stress 0.20 req/s, 426 tokens/s
+stress 0.18 req/s, 394 tokens/s
+stress 0.20 req/s, 434 tokens/s
+stress 0.18 req/s, 398 tokens/s
+stress 0.19 req/s, 410 tokens/s
+stress 0.18 req/s, 400 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.19 req/s, 407 tokens/s
+stress 0.18 req/s, 392 tokens/s
+stress 0.19 req/s, 417 tokens/s
+stress 0.18 req/s, 393 tokens/s
+stress 0.19 req/s, 403 tokens/s
+stress 0.19 req/s, 403 tokens/s
+stress 0.18 req/s, 398 tokens/s
+stress 0.18 req/s, 400 tokens/s
+stress 0.20 req/s, 432 tokens/s
+stress 0.19 req/s, 411 tokens/s
+stress 0.24 req/s, 519 tokens/s
+stress 0.20 req/s, 432 tokens/s
+stress 0.19 req/s, 403 tokens/s
+stress 0.18 req/s, 401 tokens/s
+stress 0.19 req/s, 412 tokens/s
+stress 0.19 req/s, 408 tokens/s
+stress 0.19 req/s, 421 tokens/s
+stress 0.20 req/s, 441 tokens/s
+stress 0.19 req/s, 418 tokens/s
+stress 0.18 req/s, 396 tokens/s
+stress 0.20 req/s, 426 tokens/s
+stress 0.18 req/s, 395 tokens/s
+stress 0.19 req/s, 406 tokens/s
+stress 0.18 req/s, 402 tokens/s
+stress 0.19 req/s, 410 tokens/s
+stress 0.18 req/s, 402 tokens/s
+stress 0.20 req/s, 435 tokens/s
+stress 0.19 req/s, 417 tokens/s
+stress 0.19 req/s, 410 tokens/s
+stress 0.20 req/s, 431 tokens/s
+stress 0.20 req/s, 442 tokens/s
+stress 0.20 req/s, 428 tokens/s
+stress 0.20 req/s, 444 tokens/s
+stress 0.18 req/s, 386 tokens/s
+Exception ignored in: <module 'threading' from '/usr/local/lib/python3.12/threading.py'>
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/threading.py", line 1575, in _shutdown
+    def _shutdown():
+    
+  File "/home/ubuntu/kvnet/kvnet/gpu_load.py", line 35, in <lambda>
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # pkill: leave through the `with`, file closed
+                                             ^^^^^^^^^^^
+SystemExit: 0

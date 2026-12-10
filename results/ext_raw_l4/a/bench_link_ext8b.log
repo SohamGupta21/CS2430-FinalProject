@@ -1,0 +1,12 @@
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  2.50it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  4.97it/s]
+n=   256 bw=0.0  text      34 ms  kv      81 ms  fast      54 ms  striped x8      31 ms  pipelined x8      28 ms  (xfer 63 ms)
+n=  1024 bw=0.0  text      75 ms  kv     474 ms  fast     210 ms  striped x8     115 ms  pipelined x8     105 ms  (xfer 256 ms)
+n=  4096 bw=0.0  text     363 ms  kv    1866 ms  fast     834 ms  striped x8     465 ms  pipelined x8     424 ms  (xfer 1018 ms)
+n= 16384 bw=0.0  text    2032 ms  kv    7567 ms  fast    3329 ms  striped x8    1840 ms  pipelined x8    1833 ms  (xfer 4120 ms)
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 72.09it/s]
+n=   256 bw=1000.0  text      36 ms  kv     298 ms  fast     244 ms  striped x8     244 ms  pipelined x8     242 ms  (xfer 254 ms)
+n=  1024 bw=1000.0  text      75 ms  kv    1233 ms  fast     968 ms  striped x8     968 ms  pipelined x8     952 ms  (xfer 1014 ms)
+n=  4096 bw=1000.0  text     363 ms  kv    4900 ms  fast    3864 ms  striped x8    3864 ms  pipelined x8    3796 ms  (xfer 4049 ms)
+n= 16384 bw=1000.0  text    2033 ms  kv   19635 ms  fast   15446 ms  striped x8   15446 ms  pipelined x8   15174 ms  (xfer 16230 ms)

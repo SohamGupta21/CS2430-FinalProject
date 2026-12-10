@@ -1,0 +1,455 @@
+{
+ "commit": "9d2ed0732ced00072a2031ab801ec721ac36da29",
+ "args": {
+  "setups": [
+   "T4 1.7B MultiFieldQA, every method",
+   "T4 1.7B HotpotQA, every method",
+   "L4 1.7B MultiFieldQA, every method",
+   "L4 8B MultiFieldQA, every method"
+  ],
+  "ext": true,
+  "pair": [
+   "T4=results/ext_raw",
+   "L4=results/ext_raw_l4"
+  ],
+  "n_random": 20,
+  "n_sens": 10,
+  "out": "results/ext/sim_ext",
+  "split": false
+ },
+ "budgets": [
+  0.0,
+  0.02,
+  0.05,
+  0.1
+ ],
+ "full": {
+  "policy": "online",
+  "jump": 2.0,
+  "reprobe_s": 30.0,
+  "sender_est": true
+ },
+ "ablations": {
+  "full": {},
+  "no online link": {
+   "link_est": false
+  },
+  "no jump reset": {
+   "jump": null
+  },
+  "no re-probing": {
+   "reprobe_s": 0.0
+  },
+  "no load estimate": {
+   "load_est": false
+  },
+  "no sender estimate": {
+   "sender_est": false
+  },
+  "length-blind": {
+   "profile": "blind"
+  }
+ },
+ "sensitivity": {
+  "base": {},
+  "RTT 50 ms": {
+   "rtt_s": 0.05
+  },
+  "segments 5-10": {
+   "seg_len": [
+    5,
+    10
+   ]
+  },
+  "segments 50-100": {
+   "seg_len": [
+    50,
+    100
+   ]
+  },
+  "noise 0": {
+   "noise": 0.0
+  },
+  "noise 0.3": {
+   "noise": 0.3
+  },
+  "noise 0.5": {
+   "noise": 0.5
+  },
+  "load: T4's 1.9x": {
+   "load": 1.9
+  },
+  "no load changes": {
+   "load": null
+  }
+ },
+ "setups": [
+  {
+   "setup": "T4 1.7B MultiFieldQA, every method",
+   "task": "longqa",
+   "gpu": "T4",
+   "files": [
+    "results/ext_raw/a/extlq_bw0.jsonl",
+    "results/ext_raw/a/extlq_bw10.jsonl",
+    "results/ext_raw/a/extlq_bw100.jsonl",
+    "results/ext_raw/a/extlq_bw1000.jsonl",
+    "results/ext_raw/a/extlq_bw2000.jsonl",
+    "results/ext_raw/a/extlq_bw4000.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 74,
+   "fit": 74,
+   "slowdown": [
+    1.84,
+    2.03
+   ],
+   "carried_from": null,
+   "held_out_quality": {
+    "notes": 0.4533934274081769,
+    "doc_text": 0.4426540996249987,
+    "doc_kv": 0.4426540996249987,
+    "doc_kv_int8": 0.4493346755220784,
+    "doc_kv_int4": 0.41349162132573836,
+    "doc_kv_topk": 0.36250349127768905
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.4689893286064388,
+     "doc_kv": 0.4689893286064388,
+     "doc_kv_int8": 0.4772821340729659,
+     "doc_kv_int4": 0.4312330866178329,
+     "doc_kv_topk": 0.3448612469278752
+    }
+   }
+  },
+  {
+   "setup": "T4 1.7B HotpotQA, every method",
+   "task": "longqa",
+   "gpu": "T4",
+   "files": [
+    "results/ext_raw/a/exthotpot_bw0.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 124,
+   "fit": 126,
+   "slowdown": [
+    1.84,
+    2.03
+   ],
+   "carried_from": null,
+   "held_out_quality": {
+    "notes": 0.5143538800898769,
+    "doc_text": 0.4751841727743056,
+    "doc_kv": 0.4751841727743056,
+    "doc_kv_int8": 0.4842934616511467,
+    "doc_kv_int4": 0.35549840881979566,
+    "doc_kv_topk": 0.36660277175916534
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes"
+     ],
+     "0.05": [
+      "notes"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_topk"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.49426953117429295,
+     "doc_text": 0.43742944189304656,
+     "doc_kv": 0.43742944189304656,
+     "doc_kv_int8": 0.4330706613437898,
+     "doc_kv_int4": 0.38101186969453377,
+     "doc_kv_topk": 0.43203593878197055
+    }
+   }
+  },
+  {
+   "setup": "L4 1.7B MultiFieldQA, every method",
+   "task": "longqa",
+   "gpu": "L4",
+   "files": [
+    "results/ext_raw_l4/a/extlq_bw0.jsonl",
+    "results/ext_raw_l4/a/extlq_bw10.jsonl",
+    "results/ext_raw_l4/a/extlq_bw100.jsonl",
+    "results/ext_raw_l4/a/extlq_bw1000.jsonl",
+    "results/ext_raw_l4/a/extlq_bw2000.jsonl",
+    "results/ext_raw_l4/a/extlq_bw4000.jsonl",
+    "results/ext_raw_l4/a/extlq_bw8000.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 74,
+   "fit": 74,
+   "slowdown": [
+    1.88,
+    1.84
+   ],
+   "carried_from": "T4 1.7B MultiFieldQA, every method",
+   "held_out_quality": {
+    "notes": 0.4601001387928161,
+    "doc_text": 0.44346781656774786,
+    "doc_kv": 0.44346781656774786,
+    "doc_kv_int8": 0.45100748945980634,
+    "doc_kv_int4": 0.4177945966108791,
+    "doc_kv_topk": 0.361047350808135
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    },
+    "T4's": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    },
+    "T4's, calibrated": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.47726744181377373,
+     "doc_text": 0.4720394006220281,
+     "doc_kv": 0.4720394006220281,
+     "doc_kv_int8": 0.4635831156600255,
+     "doc_kv_int4": 0.4359739949968822,
+     "doc_kv_topk": 0.34247017650405687
+    },
+    "T4's": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.4689893286064388,
+     "doc_kv": 0.4689893286064388,
+     "doc_kv_int8": 0.4772821340729659,
+     "doc_kv_int4": 0.4312330866178329,
+     "doc_kv_topk": 0.3448612469278752
+    },
+    "T4's, calibrated": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.4689893286064388,
+     "doc_kv": 0.4689893286064388,
+     "doc_kv_int8": 0.4772821340729659,
+     "doc_kv_int4": 0.4312330866178329,
+     "doc_kv_topk": 0.3448612469278752
+    }
+   }
+  },
+  {
+   "setup": "L4 8B MultiFieldQA, every method",
+   "task": "longqa",
+   "gpu": "L4",
+   "files": [
+    "results/ext_raw_l4/a/extlq8b_bw0.jsonl",
+    "results/ext_raw_l4/a/extlq8b_bw10.jsonl",
+    "results/ext_raw_l4/a/extlq8b_bw100.jsonl",
+    "results/ext_raw_l4/a/extlq8b_bw1000.jsonl",
+    "results/ext_raw_l4/a/extlq8b_bw2000.jsonl",
+    "results/ext_raw_l4/a/extlq8b_bw4000.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 74,
+   "fit": 74,
+   "slowdown": [
+    1.88,
+    1.84
+   ],
+   "carried_from": null,
+   "held_out_quality": {
+    "notes": 0.5186364438004416,
+    "doc_text": 0.4871620075092702,
+    "doc_kv": 0.4871620075092702,
+    "doc_kv_int8": 0.4972075350482854,
+    "doc_kv_int4": 0.4953277338638711,
+    "doc_kv_topk": 0.40633260041276076
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "doc_text",
+      "doc_kv"
+     ],
+     "0.02": [
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.5203747592859642,
+     "doc_text": 0.5704910808340707,
+     "doc_kv": 0.5704910808340707,
+     "doc_kv_int8": 0.5641660441667584,
+     "doc_kv_int4": 0.5443848189319919,
+     "doc_kv_topk": 0.4636350085325832
+    }
+   }
+  }
+ ],
+ "inputs": {
+  "results/ext_raw/a/exthotpot_bw0.jsonl": "6f89ebe843a23f99173d8974822f8575e25b6c6788cb30c8eec8d616b96f9534",
+  "results/ext_raw/a/extlq_bw0.jsonl": "edb6fc3225dfeabb32c414d239f43370122f0ffeb21da0761a4eacb3fb509dfc",
+  "results/ext_raw/a/extlq_bw10.jsonl": "d3ea04d32903effbf8bd82d16984a18fa78b721f4dd260e1e4cc5c993ecad7f0",
+  "results/ext_raw/a/extlq_bw100.jsonl": "0fdd41c8b91654b9be635aedd61ce208a749504024cad3c8ab9a3f8821302a73",
+  "results/ext_raw/a/extlq_bw1000.jsonl": "43adccc39aabe838fa1218fb0637a9a58dd0a065d68174460464606ce4fd179c",
+  "results/ext_raw/a/extlq_bw2000.jsonl": "46fab586de117a77386b1e145418da770114086dd0f08e48c08d8e70ad0ca61e",
+  "results/ext_raw/a/extlq_bw4000.jsonl": "0759f196b72519a18b0c3e01221c48a5bd546fdce0ce57b1405bafc47257101b",
+  "results/ext_raw_l4/a/extlq8b_bw0.jsonl": "96b57a6e0711e6afdb33ced809b766201f0c75c502fa5e0a888b61735d74cd50",
+  "results/ext_raw_l4/a/extlq8b_bw10.jsonl": "a27c795f83ca717448538d59d12bf045dee496435f459e912ef3ee4a65ae5189",
+  "results/ext_raw_l4/a/extlq8b_bw100.jsonl": "caa8d9c3eaaf4ab2e60c9e672e1a33296bbf486d168f7abb1292014eb9f0e41a",
+  "results/ext_raw_l4/a/extlq8b_bw1000.jsonl": "8b2ef4c9a9444bd00851629a51780bd505b854c6b6f4883ed5ea93f5cf9640ab",
+  "results/ext_raw_l4/a/extlq8b_bw2000.jsonl": "61fe4fd3be93d823a52b9a0bdc0467d30add902991b384d6c0dc7e1d13286261",
+  "results/ext_raw_l4/a/extlq8b_bw4000.jsonl": "5c9905be0bba76cad2f59068b8642dc9fdb17b74f543d066a2dfb149fe50fca0",
+  "results/ext_raw_l4/a/extlq_bw0.jsonl": "baf7f99dc324db0882dd426817e09a7ac2e5ad3f963222b5ca956c2f80512b7f",
+  "results/ext_raw_l4/a/extlq_bw10.jsonl": "93442dda033a9a10d824b0f263579dbddb89aa39f55d2c5809245301f5f11095",
+  "results/ext_raw_l4/a/extlq_bw100.jsonl": "7abeb848b5fcd116a60beda7cfc7e20625fa0898643f2542883326908bd4c987",
+  "results/ext_raw_l4/a/extlq_bw1000.jsonl": "0a5bf133eab72e5bd99abddf30f3a229094334867fc83be0b7d97d3cbcbeb1fc",
+  "results/ext_raw_l4/a/extlq_bw2000.jsonl": "0bb9a81364ed4064ca2cf07e2c7d80b21407cdb68dc38aaeeb938c86156710ee",
+  "results/ext_raw_l4/a/extlq_bw4000.jsonl": "6d2d4c36cac4c914fb61d98e656a1f1675e1598847f748c711b69b11e8b5333e",
+  "results/ext_raw_l4/a/extlq_bw8000.jsonl": "bf0a305fa9c504e44a6f2317c70bd3b9b8a851d920e0cd2b6d75a49452c916ac",
+  "results/final_raw/a/lqfull_bw0.jsonl": "7cd7ea138f96e3bbc4173e6470b4d8b0d143157c31cab4b1c728e5ef7d471eec",
+  "results/final_raw/a/lqfull_bw0_prefill-loop.jsonl": "8aa27ce2fb350fecd1a500ee0f1a3b7df16df1fafca6960c5201946f690021ee",
+  "results/final_raw/a/lqfull_bw4000.jsonl": "1023973b9bbac5b20b97c03ebb8828211eeeb1cbb9e2a4ead0e8b9f107da2b06",
+  "results/final_raw/a/lqfull_bw4000_prefill-loop.jsonl": "6b400dd5cf1eea8d7dc1e7fd44d36428551c9a367adfb3cc750ba5daa23ad561",
+  "results/final_raw_l4/a/lqfull_bw0.jsonl": "e3771a8f7e9d04978b312b0d841af8ced448eca9f93a959c1ff80f33761ff3c1",
+  "results/final_raw_l4/a/lqfull_bw0_prefill-loop.jsonl": "49afa21fafef05c15c5dd7d0340134abf5c20928c5c1972956de0daf40aa8a91",
+  "results/final_raw_l4/a/lqfull_bw4000.jsonl": "4d49ac7da003b7616bb7c1aa6c7f6f339b81d9e64afab1a849d9472a5612ad53",
+  "results/final_raw_l4/a/lqfull_bw4000_prefill-loop.jsonl": "a725a363221bfca5016b09a5fee5cfaa6cd6d76efef0db09fa1e0e24155acada"
+ }
+}

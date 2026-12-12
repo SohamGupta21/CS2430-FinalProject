@@ -5,12 +5,15 @@
    "T4 1.7B MultiFieldQA, every method",
    "T4 1.7B HotpotQA, every method",
    "L4 1.7B MultiFieldQA, every method",
-   "L4 8B MultiFieldQA, every method"
+   "L4 8B MultiFieldQA, every method",
+   "L40S 1.7B MultiFieldQA, every method",
+   "L40S 8B MultiFieldQA, every method"
   ],
   "ext": true,
   "pair": [
    "T4=results/ext_raw",
-   "L4=results/ext_raw_l4"
+   "L4=results/ext_raw_l4",
+   "L40S=results/ext_raw_l40s"
   ],
   "n_random": 20,
   "n_sens": 10,
@@ -420,6 +423,215 @@
      "doc_kv_topk": 0.4636350085325832
     }
    }
+  },
+  {
+   "setup": "L40S 1.7B MultiFieldQA, every method",
+   "task": "longqa",
+   "gpu": "L40S",
+   "files": [
+    "results/ext_raw_l40s/a/extlq_bw0.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw10.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw100.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw1000.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw2000.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw4000.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw8000.jsonl",
+    "results/ext_raw_l40s/a/extlq_bw16000.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 74,
+   "fit": 74,
+   "slowdown": [
+    1.59,
+    1.06
+   ],
+   "carried_from": "T4 1.7B MultiFieldQA, every method",
+   "held_out_quality": {
+    "notes": 0.45927066481756207,
+    "doc_text": 0.4426540996249987,
+    "doc_kv": 0.4426540996249987,
+    "doc_kv_int8": 0.44870404965636657,
+    "doc_kv_int4": 0.4165379839777881,
+    "doc_kv_topk": 0.3611553326967807
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    },
+    "T4's": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    },
+    "T4's, calibrated": {
+     "0.0": [
+      "notes"
+     ],
+     "0.02": [
+      "notes",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.47356000060633247,
+     "doc_text": 0.4720394006220281,
+     "doc_kv": 0.4720394006220281,
+     "doc_kv_int8": 0.4635831156600255,
+     "doc_kv_int4": 0.4359739949968822,
+     "doc_kv_topk": 0.34289440692828727
+    },
+    "T4's": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.4689893286064388,
+     "doc_kv": 0.4689893286064388,
+     "doc_kv_int8": 0.4772821340729659,
+     "doc_kv_int4": 0.4312330866178329,
+     "doc_kv_topk": 0.3448612469278752
+    },
+    "T4's, calibrated": {
+     "notes": 0.4966356102282917,
+     "doc_text": 0.4689893286064388,
+     "doc_kv": 0.4689893286064388,
+     "doc_kv_int8": 0.4772821340729659,
+     "doc_kv_int4": 0.4312330866178329,
+     "doc_kv_topk": 0.3448612469278752
+    }
+   }
+  },
+  {
+   "setup": "L40S 8B MultiFieldQA, every method",
+   "task": "longqa",
+   "gpu": "L40S",
+   "files": [
+    "results/ext_raw_l40s/a/extlq8b_bw0.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw10.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw100.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw2000.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw4000.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw8000.jsonl",
+    "results/ext_raw_l40s/a/extlq8b_bw16000.jsonl"
+   ],
+   "methods": [
+    "notes",
+    "doc_text",
+    "doc_kv",
+    "doc_kv_int8",
+    "doc_kv_int4",
+    "doc_kv_topk"
+   ],
+   "held_out": 74,
+   "fit": 74,
+   "slowdown": [
+    1.59,
+    1.06
+   ],
+   "carried_from": null,
+   "held_out_quality": {
+    "notes": 0.5214297855917007,
+    "doc_text": 0.483761892715261,
+    "doc_kv": 0.483761892715261,
+    "doc_kv_int8": 0.48581379423110105,
+    "doc_kv_int4": 0.5000236109588955,
+    "doc_kv_topk": 0.4054391850600887
+   },
+   "allowed": {
+    "own": {
+     "0.0": [
+      "doc_text",
+      "doc_kv"
+     ],
+     "0.02": [
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8"
+     ],
+     "0.05": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ],
+     "0.1": [
+      "notes",
+      "doc_text",
+      "doc_kv",
+      "doc_kv_int8",
+      "doc_kv_int4"
+     ]
+    }
+   },
+   "profile_quality": {
+    "own": {
+     "notes": 0.5222753304570973,
+     "doc_text": 0.5690437000388638,
+     "doc_kv": 0.5690437000388638,
+     "doc_kv_int8": 0.5690346000297639,
+     "doc_kv_int4": 0.5430675723224245,
+     "doc_kv_topk": 0.46116058208881633
+    }
+   }
   }
  ],
  "inputs": {
@@ -443,6 +655,21 @@
   "results/ext_raw_l4/a/extlq_bw2000.jsonl": "0bb9a81364ed4064ca2cf07e2c7d80b21407cdb68dc38aaeeb938c86156710ee",
   "results/ext_raw_l4/a/extlq_bw4000.jsonl": "6d2d4c36cac4c914fb61d98e656a1f1675e1598847f748c711b69b11e8b5333e",
   "results/ext_raw_l4/a/extlq_bw8000.jsonl": "bf0a305fa9c504e44a6f2317c70bd3b9b8a851d920e0cd2b6d75a49452c916ac",
+  "results/ext_raw_l40s/a/extlq8b_bw0.jsonl": "e6f359dda8f2f6d13531760bfca3280451670714145d2708e6b6a3e5a3a5db5b",
+  "results/ext_raw_l40s/a/extlq8b_bw10.jsonl": "ff28e2df4c1654ecf988202f498feca5b66ec0bb3e02cfb944c2d2c91543344c",
+  "results/ext_raw_l40s/a/extlq8b_bw100.jsonl": "164d5e300b8a5812b54638a5f4022c848e8b4d444ba8d5d78c17d52d9b354e23",
+  "results/ext_raw_l40s/a/extlq8b_bw16000.jsonl": "f7f28a7ab6a18fc9c430d6ae9db6c90cb7f206f41530ab25095aff63211d2d68",
+  "results/ext_raw_l40s/a/extlq8b_bw2000.jsonl": "81bbe3d310f8e85128ad81c9e39492d538a0b380194fcf44f943b9e247671736",
+  "results/ext_raw_l40s/a/extlq8b_bw4000.jsonl": "17304c7d49546580f4b48f24f8cc7a1d4403745758d8f9cbe22151f4070f76e7",
+  "results/ext_raw_l40s/a/extlq8b_bw8000.jsonl": "549abb7f4bdfed4033f9e881fcd2c593edf5845c4f591b92a9fd30b182e5a04c",
+  "results/ext_raw_l40s/a/extlq_bw0.jsonl": "5ede37ecf99287aa406d065ee8b93ded5fd3310213a5f747dae77cb8969c3a4e",
+  "results/ext_raw_l40s/a/extlq_bw10.jsonl": "af06aac61a8628970b0998d67d41fe20528f0b7016784a40e60e9d5a8e92d678",
+  "results/ext_raw_l40s/a/extlq_bw100.jsonl": "2da2184686a0e628eb60f6a55407fb2ce80a4568114002fecf8d8ef89554e068",
+  "results/ext_raw_l40s/a/extlq_bw1000.jsonl": "1adffeb8619b536cac51460a7bed22dd2aeef9b639a3387b365f34c2c4e78a54",
+  "results/ext_raw_l40s/a/extlq_bw16000.jsonl": "8e0aba69e070d69ce1f8d19017b34488860e4499e94910b04d2239795c4e421d",
+  "results/ext_raw_l40s/a/extlq_bw2000.jsonl": "af423cc9937fc32289c2f7ae04e41b7b9b537d2945007d30f8b7a1a2549241e5",
+  "results/ext_raw_l40s/a/extlq_bw4000.jsonl": "f3fb3bdd8c5c1f9e37239cb66a01b94ad8a9ff6068c7c9ace4649e3c7429f871",
+  "results/ext_raw_l40s/a/extlq_bw8000.jsonl": "0d0fda5032a23c6ad5e6756c7888cfd0acb569b10da2dada4c2ac821672c2bbe",
   "results/final_raw/a/lqfull_bw0.jsonl": "7cd7ea138f96e3bbc4173e6470b4d8b0d143157c31cab4b1c728e5ef7d471eec",
   "results/final_raw/a/lqfull_bw0_prefill-loop.jsonl": "8aa27ce2fb350fecd1a500ee0f1a3b7df16df1fafca6960c5201946f690021ee",
   "results/final_raw/a/lqfull_bw4000.jsonl": "1023973b9bbac5b20b97c03ebb8828211eeeb1cbb9e2a4ead0e8b9f107da2b06",
@@ -450,6 +677,10 @@
   "results/final_raw_l4/a/lqfull_bw0.jsonl": "e3771a8f7e9d04978b312b0d841af8ced448eca9f93a959c1ff80f33761ff3c1",
   "results/final_raw_l4/a/lqfull_bw0_prefill-loop.jsonl": "49afa21fafef05c15c5dd7d0340134abf5c20928c5c1972956de0daf40aa8a91",
   "results/final_raw_l4/a/lqfull_bw4000.jsonl": "4d49ac7da003b7616bb7c1aa6c7f6f339b81d9e64afab1a849d9472a5612ad53",
-  "results/final_raw_l4/a/lqfull_bw4000_prefill-loop.jsonl": "a725a363221bfca5016b09a5fee5cfaa6cd6d76efef0db09fa1e0e24155acada"
+  "results/final_raw_l4/a/lqfull_bw4000_prefill-loop.jsonl": "a725a363221bfca5016b09a5fee5cfaa6cd6d76efef0db09fa1e0e24155acada",
+  "results/final_raw_l40s/a/lqfull_bw0.jsonl": "938cb413eca1ee31449579b89cad684cc314e9ca6a6abf8fa47473b7997f8615",
+  "results/final_raw_l40s/a/lqfull_bw0_prefill-loop.jsonl": "2e86e7972e9e0c2bd44f9baef5ec377a161f87da705ad811816439eac27f03fa",
+  "results/final_raw_l40s/a/lqfull_bw8000.jsonl": "f1bac7eed7f3317bb0cfb8bb0d029c1147f183cf48d5948ca5711e2e95290b86",
+  "results/final_raw_l40s/a/lqfull_bw8000_prefill-loop.jsonl": "6173da85336e35698324eb8d7ec4964bff5ddfad5e5e35a1dc849e9dcddef063"
  }
 }

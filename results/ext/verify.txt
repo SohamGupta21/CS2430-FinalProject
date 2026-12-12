@@ -94,7 +94,76 @@
    b/extlqcal_stress.jsonl: 47 rows
    b/extlqdyn_stress.jsonl: 65 rows
    b/extlqt4_stress.jsonl: 46 rows
+
+== results/ext_raw_l40s (pair ext_l40s)
+   a/controller_extgsmcal_bw0.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw0_prefill-loop.jsonl: 41 rows; 1 formats x up to 40 items
+   a/controller_extgsmcal_bw10.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw100.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmcal_bw1000.jsonl: 101 rows; 1 formats x up to 100 items
+   a/controller_extgsmfixed_bw0_prefill-loop.jsonl: 205 rows; 5 formats x up to 40 items
+   a/controller_extgsmt4_bw1000.jsonl: 101 rows; 1 formats x up to 100 items
+   a/extbw.jsonl: 84 rows
+   a/extgsm_a.jsonl: 459 rows; 9 formats x up to 50 items
+   a/extgsmcal_calib.jsonl: 18 rows; 6 formats x up to 2 items
+   a/extlq8b_bw0.jsonl: 894 rows; 6 formats x up to 148 items
+   a/extlq8b_bw10.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8b_bw100.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8b_bw16000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8b_bw2000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8b_bw4000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8b_bw8000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq8bctl_bw0_none.jsonl: 75 rows; 2 formats x up to 71 items
+   a/extlq8bctl_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8bctl_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8bctl_bw16000_none.jsonl: 75 rows; 2 formats x up to 71 items
+   a/extlq8bctl_bw2000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq8bctl_bw4000_none.jsonl: 75 rows; 2 formats x up to 62 items
+   a/extlq8bctl_bw8000_none.jsonl: 75 rows; 2 formats x up to 70 items
+   a/extlq8bpipe_bw0.jsonl: 150 rows; 2 formats x up to 74 items
+   a/extlq_bw0.jsonl: 894 rows; 6 formats x up to 148 items
+   a/extlq_bw0_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw10.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw100.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlq_bw1000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw16000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw2000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw4000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw8000.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlq_bw8000_prefill-loop.jsonl: 375 rows; 5 formats x up to 74 items
+   a/extlqcal_bw0_none.jsonl: 75 rows; 2 formats x up to 38 items
+   a/extlqcal_bw0_prefill-loop.jsonl: 75 rows; 2 formats x up to 57 items
+   a/extlqcal_bw1000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw16000_none.jsonl: 75 rows; 2 formats x up to 51 items
+   a/extlqcal_bw2000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw4000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw8000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqcal_bw8000_prefill-loop.jsonl: 75 rows; 2 formats x up to 73 items
+   a/extlqcal_calib.jsonl: 12 rows; 4 formats x up to 2 items
+   a/extlqdyn_cost.jsonl: 73 rows; 2 formats x up to 65 items
+   a/extlqdyn_fixed.jsonl: 438 rows; 6 formats x up to 72 items
+   a/extlqt4_bw0_none.jsonl: 75 rows; 3 formats x up to 52 items
+   a/extlqt4_bw0_prefill-loop.jsonl: 75 rows; 3 formats x up to 48 items
+   a/extlqt4_bw1000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw100_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw10_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw16000_none.jsonl: 75 rows; 3 formats x up to 52 items
+   a/extlqt4_bw2000_none.jsonl: 75 rows; 1 formats x up to 74 items
+   a/extlqt4_bw4000_none.jsonl: 75 rows; 2 formats x up to 70 items
+   a/extlqt4_bw8000_none.jsonl: 75 rows; 2 formats x up to 54 items
+   a/extlqt4_bw8000_prefill-loop.jsonl: 75 rows; 2 formats x up to 54 items
+   a/session_ext_l40s_manifest.jsonl: 2 rows
+   b/controller_extgsmcal_stress.jsonl: 70 rows
+   b/controller_extgsmfixed_stress.jsonl: 468 rows
+   b/extgsm_b.jsonl: 459 rows; 9 formats x up to 50 items
+   b/extlq_stress.jsonl: 78 rows
+   b/extlqcal_stress.jsonl: 21 rows
+   b/extlqdyn_stress.jsonl: 39 rows
+   b/extlqt4_stress.jsonl: 22 rows
 warning: results/ext_raw/a/session_ext_t4_manifest.jsonl: a start ran with uncommitted changes to tracked files
 warning: results/ext_raw_l4/a/session_ext_l4_manifest.jsonl: a start ran with uncommitted changes to tracked files
+warning: results/ext_raw_l40s/a/session_ext_l40s_manifest.jsonl: a start ran with uncommitted changes to tracked files
 
-0 problem(s), 2 warning(s)
+0 problem(s), 3 warning(s)

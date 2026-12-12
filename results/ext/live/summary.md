@@ -1,6 +1,6 @@
 # The ext runs: every method, both tasks, per GPU pair
 
-Written by `python -m kvnet.analyze.ext` from T4 (results/ext_raw), L4 (results/ext_raw_l4); every number below is in a CSV next to this file. GPUs in the rows: L4, T4.
+Written by `python -m kvnet.analyze.ext` from T4 (results/ext_raw), L4 (results/ext_raw_l4), L40S (results/ext_raw_l40s); every number below is in a CSV next to this file. GPUs in the rows: L4, L40S, T4.
 
 
 ## The controller live against the best single method within its budget
@@ -46,6 +46,39 @@ Per pair, task, profile and condition: the controller's mean seconds per message
 | L4 | GSM8K | Qwen3-1.7B | T4's, calibrated | 10 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_prompts:100 | 31.72 (live 31.60) | kv_latent_only 29.06 | +9.2% | +2.66 (-0.13 to +5.92) | 0.870 / 0.870 | 26.28 | 0.01 / 0.01 | - |
 | L4 | GSM8K | Qwen3-1.7B | T4's, calibrated | 100 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 21.29 (live 21.26) | kv_latent_only 27.89 | -23.7% | -6.61 (-9.18 to -3.77) | 0.840 / 0.870 | 24.37 | 0.10 / 0.10 | - |
 | L4 | GSM8K | Qwen3-1.7B | T4's, calibrated | 1000 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 18.24 (live 18.25) | kv_latent_only 27.78 | -34.3% | -9.53 (-12.09 to -6.67) | 0.840 / 0.870 | 24.16 | 0.93 / 0.93 | - |
+| L40S | documents | Qwen3-1.7B | T4's | unshaped, RTT 2 ms | none | 74 / 74 | doc_text:52 doc_kv:12 doc_kv_int8:10 | 1.32 | doc_text 1.23 | +6.8% | +0.08 (+0.03 to +0.16) | 0.443 / 0.443 | 1.12 | 17.16 / 15.64 | - |
+| L40S | documents | Qwen3-1.7B | T4's | unshaped, RTT 2 ms | prefill-loop | 74 / 74 | doc_text:48 doc_kv:18 doc_kv_int8:8 | 1.45 | doc_kv_int4 1.29 | +12.3% | +0.16 (+0.05 to +0.28) | 0.443 / 0.417 | 1.19 | 18.42 / 18.15 | notes |
+| L40S | documents | Qwen3-1.7B | T4's | 10 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.25 | doc_text 1.24 | +0.7% | +0.01 (+0.00 to +0.02) | 0.443 / 0.443 | 1.24 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-1.7B | T4's | 100 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.23 | doc_text 1.22 | +0.6% | +0.01 (+0.00 to +0.01) | 0.443 / 0.443 | 1.22 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-1.7B | T4's | 1000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.23 | doc_text 1.23 | +0.5% | +0.01 (-0.00 to +0.02) | 0.443 / 0.443 | 1.22 | - / 0.99 | - |
+| L40S | documents | Qwen3-1.7B | T4's | 2000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.24 | doc_text 1.23 | +1.0% | +0.01 (+0.01 to +0.02) | 0.443 / 0.443 | 1.21 | - / 1.98 | - |
+| L40S | documents | Qwen3-1.7B | T4's | 4000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:70 doc_kv_int8:4 | 1.28 | doc_text 1.23 | +4.6% | +0.06 (+0.02 to +0.11) | 0.443 / 0.443 | 1.18 | 3.97 / 3.97 | - |
+| L40S | documents | Qwen3-1.7B | T4's | 8000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:54 doc_kv_int8:20 | 1.31 | doc_text 1.23 | +6.5% | +0.08 (+0.05 to +0.12) | 0.443 / 0.443 | 1.15 | 7.92 / 7.93 | - |
+| L40S | documents | Qwen3-1.7B | T4's | 8000 Mbps, RTT 2 ms | prefill-loop | 74 / 74 | doc_text:54 doc_kv_int8:20 | 1.46 | doc_text 1.40 | +4.3% | +0.06 (+0.03 to +0.09) | 0.443 / 0.443 | 1.29 | 7.92 / 7.93 | notes |
+| L40S | documents | Qwen3-1.7B | T4's | 16000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:52 doc_kv:12 doc_kv_int8:10 | 1.27 | doc_text 1.23 | +4.0% | +0.05 (+0.03 to +0.07) | 0.443 / 0.443 | 1.12 | 15.69 / 15.69 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | unshaped, RTT 2 ms | none | 74 / 74 | doc_kv_int8:38 doc_text:36 | 1.26 | doc_text 1.23 | +2.4% | +0.03 (+0.01 to +0.05) | 0.446 / 0.443 | 1.12 | 18.90 / 15.64 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | unshaped, RTT 2 ms | prefill-loop | 74 / 74 | doc_text:57 doc_kv_int8:17 | 1.40 | doc_kv_int4 1.29 | +8.6% | +0.11 (+0.01 to +0.21) | 0.444 / 0.417 | 1.19 | 19.61 / 18.15 | notes |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 10 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.27 | doc_text 1.24 | +2.3% | +0.03 (+0.02 to +0.04) | 0.443 / 0.443 | 1.24 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 100 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.23 | doc_text 1.22 | +1.1% | +0.01 (+0.01 to +0.02) | 0.443 / 0.443 | 1.22 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 1000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.24 | doc_text 1.23 | +1.6% | +0.02 (+0.01 to +0.03) | 0.443 / 0.443 | 1.22 | - / 0.99 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 2000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.23 | doc_text 1.23 | +0.6% | +0.01 (+0.00 to +0.01) | 0.443 / 0.443 | 1.21 | - / 1.98 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 4000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.23 | doc_text 1.23 | +0.6% | +0.01 (+0.00 to +0.01) | 0.443 / 0.443 | 1.18 | - / 3.97 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 8000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 1.24 | doc_text 1.23 | +1.1% | +0.01 (+0.01 to +0.02) | 0.443 / 0.443 | 1.15 | - / 7.93 | - |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 8000 Mbps, RTT 2 ms | prefill-loop | 74 / 74 | doc_text:73 doc_kv_int8:1 | 1.42 | doc_text 1.40 | +1.5% | +0.02 (+0.01 to +0.04) | 0.443 / 0.443 | 1.29 | 7.93 / 7.93 | notes |
+| L40S | documents | Qwen3-1.7B | T4's, calibrated | 16000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:51 doc_kv_int8:23 | 1.27 | doc_text 1.23 | +3.7% | +0.05 (+0.02 to +0.08) | 0.447 / 0.443 | 1.12 | 15.77 / 15.69 | - |
+| L40S | documents | Qwen3-8B | own | unshaped, RTT 2 ms | none | 74 / 74 | doc_kv_int4:71 doc_text:3 | 2.01 | doc_kv_int4 1.93 | +4.6% | +0.09 (+0.05 to +0.14) | 0.500 / 0.500 | 1.91 | 18.28 / 19.38 | - |
+| L40S | documents | Qwen3-8B | own | 10 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 2.65 | doc_text 2.62 | +1.0% | +0.03 (+0.01 to +0.04) | 0.484 / 0.484 | 2.56 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-8B | own | 100 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 2.61 | doc_text 2.59 | +1.0% | +0.03 (+0.02 to +0.03) | 0.484 / 0.484 | 2.53 | - / - | doc_kv doc_kv_int8 doc_kv_int4 |
+| L40S | documents | Qwen3-8B | own | 2000 Mbps, RTT 2 ms | none | 74 / 74 | doc_text:74 | 2.60 | doc_text 2.56 | +1.5% | +0.04 (+0.03 to +0.05) | 0.484 / 0.484 | 2.45 | - / 1.98 | - |
+| L40S | documents | Qwen3-8B | own | 4000 Mbps, RTT 2 ms | none | 74 / 74 | doc_kv_int4:62 doc_text:12 | 2.45 | doc_kv_int4 2.40 | +2.1% | +0.05 (+0.03 to +0.07) | 0.499 / 0.500 | 2.33 | 3.97 / 3.97 | - |
+| L40S | documents | Qwen3-8B | own | 8000 Mbps, RTT 2 ms | none | 74 / 74 | doc_kv_int4:70 doc_text:4 | 2.15 | doc_kv_int4 2.09 | +2.9% | +0.06 (+0.03 to +0.10) | 0.498 / 0.500 | 2.07 | 7.93 / 7.93 | - |
+| L40S | documents | Qwen3-8B | own | 16000 Mbps, RTT 2 ms | none | 74 / 74 | doc_kv_int4:71 doc_text:3 | 2.00 | doc_kv_int4 1.95 | +2.7% | +0.05 (+0.03 to +0.09) | 0.500 / 0.500 | 1.93 | 15.77 / 15.71 | - |
+| L40S | GSM8K | Qwen3-1.7B | T4's | 1000 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 15.68 (live 15.66) | kv_drop_critic 15.68 | +0.0% | +0.00 (+0.00 to +0.00) | 0.870 / 0.870 | 13.97 | 0.93 / 0.93 | - |
+| L40S | GSM8K | Qwen3-1.7B | T4's, calibrated | unshaped, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 15.38 (live 15.10) | kv_drop_critic 15.38 | +0.0% | +0.00 (+0.00 to +0.00) | 0.870 / 0.870 | 13.71 | 4.83 / 5.82 | - |
+| L40S | GSM8K | Qwen3-1.7B | T4's, calibrated | unshaped, RTT 2 ms | prefill-loop | 40 / 40 | kv_drop_critic:40 | 18.53 | kv_drop_critic 18.85 | -1.7% | -0.32 (-0.42 to -0.24) | 0.875 / 0.875 | 16.87 | 6.04 / 8.94 | text |
+| L40S | GSM8K | Qwen3-1.7B | T4's, calibrated | 10 Mbps, RTT 2 ms | none | 100 / 100 | kv_latent_only:100 | 28.28 (live 27.59) | kv_latent_only 28.28 | +0.0% | +0.00 (+0.00 to +0.00) | 0.860 / 0.860 | 24.17 | 0.01 / 0.01 | - |
+| L40S | GSM8K | Qwen3-1.7B | T4's, calibrated | 100 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 18.72 (live 18.35) | kv_drop_critic 18.72 | +0.0% | +0.00 (+0.00 to +0.00) | 0.870 / 0.870 | 16.42 | 0.10 / 0.10 | - |
+| L40S | GSM8K | Qwen3-1.7B | T4's, calibrated | 1000 Mbps, RTT 2 ms | none | 100 / 100 | kv_drop_critic:100 | 15.68 (live 15.38) | kv_drop_critic 15.68 | +0.0% | +0.00 (+0.00 to +0.00) | 0.870 / 0.870 | 13.97 | 0.93 / 0.93 | - |
 
 ## Live against simulated, under each run's own conditions
 
@@ -90,6 +123,39 @@ The simulator (kvnet.dynsim, the full controller as live) on the same items in t
 | L4 | documents Qwen3-1.7B | T4's, calibrated | 4000 Mbps | none | 74 | 2.51 | 2.49 | +0.8% | 88% | +7.2% / +6.3% | doc_kv_int4 / doc_kv_int4 | 3.97 Gbps, 1 |
 | L4 | documents Qwen3-1.7B | T4's, calibrated | 4000 Mbps | prefill-loop | 74 | 3.55 | 3.37 | +5.3% | 96% | +10.2% / +11.6% | doc_kv_int4 / doc_kv_int4 | 3.97 Gbps, 1.89/1.74 |
 | L4 | documents Qwen3-1.7B | T4's, calibrated | 8000 Mbps | none | 74 | 2.32 | 2.28 | +1.5% | 73% | +9.5% / +7.9% | doc_kv_int4 / doc_kv_int4 | 7.85 Gbps, 1 |
+| L40S | GSM8K Qwen3-1.7B | T4's | 1000 Mbps | none | 100 | 15.66 | 15.68 | -0.2% | 100% | +0.0% / +0.0% | kv_drop_critic / kv_drop_critic | 0.93 Gbps, 1 |
+| L40S | GSM8K Qwen3-1.7B | T4's, calibrated | unshaped | none | 100 | 15.10 | 15.38 | -1.8% | 100% | +0.0% / +0.0% | kv_drop_critic / kv_drop_critic | 5.82 Gbps, 1 |
+| L40S | GSM8K Qwen3-1.7B | T4's, calibrated | unshaped | prefill-loop | 40 | 18.53 | 19.43 | -4.7% | 100% | -1.7% / +0.0% | kv_drop_critic / kv_drop_critic | 5.82 Gbps, 1.61/1.06 |
+| L40S | GSM8K Qwen3-1.7B | T4's, calibrated | 10 Mbps | none | 100 | 27.59 | 28.28 | -2.4% | 100% | +0.0% / +0.0% | kv_latent_only / kv_latent_only | 0.01 Gbps, 1 |
+| L40S | GSM8K Qwen3-1.7B | T4's, calibrated | 100 Mbps | none | 100 | 18.35 | 18.73 | -2.0% | 100% | +0.0% / +0.0% | kv_drop_critic / kv_drop_critic | 0.10 Gbps, 1 |
+| L40S | GSM8K Qwen3-1.7B | T4's, calibrated | 1000 Mbps | none | 100 | 15.38 | 15.68 | -1.9% | 100% | +0.0% / +0.0% | kv_drop_critic / kv_drop_critic | 0.93 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | unshaped | none | 74 | 1.32 | 1.29 | +2.4% | 91% | +6.8% / +5.1% | doc_text / doc_text | 17.16 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | unshaped | prefill-loop | 74 | 1.45 | 1.42 | +2.0% | 81% | +12.3% / +11.6% | doc_kv_int4 / doc_kv_int4 | 18.42 Gbps, 1.61/1.06 |
+| L40S | documents Qwen3-1.7B | T4's | 10 Mbps | none | 74 | 1.25 | 1.26 | -0.7% | 100% | +0.7% / +0.9% | doc_text / doc_text | 0.01 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 100 Mbps | none | 74 | 1.23 | 1.23 | -0.3% | 100% | +0.6% / +0.4% | doc_text / doc_text | 0.10 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 1000 Mbps | none | 74 | 1.23 | 1.23 | +0.0% | 100% | +0.5% / +0.6% | doc_text / doc_text | 0.99 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 2000 Mbps | none | 74 | 1.24 | 1.23 | +0.8% | 100% | +1.0% / +0.3% | doc_text / doc_text | 1.98 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 4000 Mbps | none | 74 | 1.28 | 1.26 | +1.8% | 100% | +4.6% / +3.0% | doc_text / doc_text | 3.97 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 8000 Mbps | none | 74 | 1.31 | 1.29 | +1.3% | 100% | +6.5% / +5.3% | doc_text / doc_text | 7.92 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's | 8000 Mbps | prefill-loop | 74 | 1.46 | 1.44 | +1.5% | 100% | +4.3% / +3.1% | doc_text / doc_text | 7.92 Gbps, 1.61/1.06 |
+| L40S | documents Qwen3-1.7B | T4's | 16000 Mbps | none | 74 | 1.27 | 1.26 | +0.8% | 100% | +4.0% / +3.2% | doc_text / doc_text | 15.69 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | unshaped | none | 74 | 1.26 | 1.26 | +0.0% | 92% | +2.4% / +3.2% | doc_text / doc_text | 18.90 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | unshaped | prefill-loop | 74 | 1.40 | 1.33 | +5.5% | 36% | +8.6% / +4.8% | doc_kv_int4 / doc_kv_int4 | 19.61 Gbps, 1.61/1.06 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 10 Mbps | none | 74 | 1.27 | 1.26 | +0.9% | 100% | +2.3% / +0.9% | doc_text / doc_text | 0.01 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 100 Mbps | none | 74 | 1.23 | 1.23 | +0.1% | 100% | +1.1% / +0.4% | doc_text / doc_text | 0.10 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 1000 Mbps | none | 74 | 1.24 | 1.23 | +1.0% | 100% | +1.6% / +0.6% | doc_text / doc_text | 0.99 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 2000 Mbps | none | 74 | 1.23 | 1.23 | +0.4% | 100% | +0.6% / +0.3% | doc_text / doc_text | 1.98 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 4000 Mbps | none | 74 | 1.23 | 1.23 | +0.4% | 100% | +0.6% / +0.4% | doc_text / doc_text | 3.97 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 8000 Mbps | none | 74 | 1.24 | 1.23 | +1.0% | 100% | +1.1% / +0.2% | doc_text / doc_text | 7.93 Gbps, 1 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 8000 Mbps | prefill-loop | 74 | 1.42 | 1.43 | -0.0% | 85% | +1.5% / +1.9% | doc_text / doc_text | 7.93 Gbps, 1.61/1.06 |
+| L40S | documents Qwen3-1.7B | T4's, calibrated | 16000 Mbps | none | 74 | 1.27 | 1.27 | +0.3% | 93% | +3.7% / +3.5% | doc_text / doc_text | 15.77 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | unshaped | none | 74 | 2.01 | 1.94 | +3.7% | 99% | +4.6% / +0.9% | doc_kv_int4 / doc_kv_int4 | 18.28 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 10 Mbps | none | 74 | 2.65 | 2.61 | +1.3% | 100% | +1.0% / +0.8% | doc_text / doc_text | 0.01 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 100 Mbps | none | 74 | 2.61 | 2.58 | +1.2% | 100% | +1.0% / +0.4% | doc_text / doc_text | 0.10 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 2000 Mbps | none | 74 | 2.60 | 2.58 | +0.8% | 100% | +1.5% / +0.4% | doc_text / doc_text | 1.98 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 4000 Mbps | none | 74 | 2.45 | 2.41 | +1.5% | 93% | +2.1% / +0.6% | doc_kv_int4 / doc_kv_int4 | 3.97 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 8000 Mbps | none | 74 | 2.15 | 2.11 | +1.9% | 96% | +2.9% / +0.7% | doc_kv_int4 / doc_kv_int4 | 7.93 Gbps, 1 |
+| L40S | documents Qwen3-8B | own | 16000 Mbps | none | 74 | 2.00 | 1.96 | +1.9% | 99% | +2.7% / +0.8% | doc_kv_int4 / doc_kv_int4 | 15.77 Gbps, 1 |
 
 ## Calibration: the T4's profile as is against self-calibrated (L4, L40S)
 
@@ -111,11 +177,28 @@ Per condition, each run against the best fixed method (live.csv). The calibratio
 | L4 | GSM8K | 10 Mbps | none | -, - | +9.2%, kv_drop_prompts:100 | kv_latent_only |
 | L4 | GSM8K | 100 Mbps | none | -, - | -23.7%, kv_drop_critic:100 | kv_latent_only |
 | L4 | GSM8K | 1000 Mbps | none | -34.3%, kv_drop_critic:100 | -34.3%, kv_drop_critic:100 | kv_latent_only |
+| L40S | documents | unshaped | none | +6.8%, doc_text:52 doc_kv:12 doc_kv_int8:10 | +2.4%, doc_kv_int8:38 doc_text:36 | doc_text |
+| L40S | documents | unshaped | prefill-loop | +12.3%, doc_text:48 doc_kv:18 doc_kv_int8:8 | +8.6%, doc_text:57 doc_kv_int8:17 | doc_kv_int4 |
+| L40S | documents | 10 Mbps | none | +0.7%, doc_text:74 | +2.3%, doc_text:74 | doc_text |
+| L40S | documents | 100 Mbps | none | +0.6%, doc_text:74 | +1.1%, doc_text:74 | doc_text |
+| L40S | documents | 1000 Mbps | none | +0.5%, doc_text:74 | +1.6%, doc_text:74 | doc_text |
+| L40S | documents | 2000 Mbps | none | +1.0%, doc_text:74 | +0.6%, doc_text:74 | doc_text |
+| L40S | documents | 4000 Mbps | none | +4.6%, doc_text:70 doc_kv_int8:4 | +0.6%, doc_text:74 | doc_text |
+| L40S | documents | 8000 Mbps | none | +6.5%, doc_text:54 doc_kv_int8:20 | +1.1%, doc_text:74 | doc_text |
+| L40S | documents | 8000 Mbps | prefill-loop | +4.3%, doc_text:54 doc_kv_int8:20 | +1.5%, doc_text:73 doc_kv_int8:1 | doc_text |
+| L40S | documents | 16000 Mbps | none | +4.0%, doc_text:52 doc_kv:12 doc_kv_int8:10 | +3.7%, doc_text:51 doc_kv_int8:23 | doc_text |
+| L40S | GSM8K | unshaped | none | -, - | +0.0%, kv_drop_critic:100 | kv_drop_critic |
+| L40S | GSM8K | unshaped | prefill-loop | -, - | -1.7%, kv_drop_critic:40 | kv_drop_critic |
+| L40S | GSM8K | 10 Mbps | none | -, - | +0.0%, kv_latent_only:100 | kv_latent_only |
+| L40S | GSM8K | 100 Mbps | none | -, - | +0.0%, kv_drop_critic:100 | kv_drop_critic |
+| L40S | GSM8K | 1000 Mbps | none | +0.0%, kv_drop_critic:100 | +0.0%, kv_drop_critic:100 | kv_drop_critic |
 
 | pair | task | items | rows | t_items s | wall s | factors |
 |---|---|---|---|---|---|---|
 | L4 | documents | 8 111 | 8 | 21.2 | 26.3 | {"doc_text": {"sender_gen": 0.474, "recv_prefill": 0.459, "recv_answer": 0.793}, "doc_kv": {"sender_gen": 0.474, "encode": 26.223, "decode": 0.72, "recv_answer": 0.766}, "doc_kv_int8": {"sender_gen": 0.474, "encode": 0.699, "decode": 0.632, "recv_answer": 0.752}, "notes": {"sender_gen": 0.89, "recv_answer": 0.918}} |
 | L4 | GSM8K | 102 104 | 12 | 384.8 | 649.6 | {"text": {"sender_gen": 0.684, "recv_answer": 0.78}, "kv_full": {"sender_gen": 0.773, "encode": 0.688, "decode": 0.777, "recv_answer": 0.78}, "kv_topk": {"sender_gen": 0.773, "encode": 0.321, "decode": 0.598, "recv_answer": 0.78}, "kv_latent_only": {"sender_gen": 0.773, "encode": 0.253, "decode": 0.638, "recv_answer": 0.778}, "kv_drop_critic": {"sender_gen": 0.773, "encode": 0.305, "decode": 0.885, "recv_answer": 0.78}, "kv_drop_prompts": {"sender_gen": 0.773, "encode": 0.261, "decode": 0.592, "recv_answer": 0.777}} |
+| L40S | documents | 8 111 | 8 | 17.6 | 22.3 | {"doc_text": {"sender_gen": 0.134, "recv_prefill": 0.119, "recv_answer": 0.747}, "doc_kv": {"sender_gen": 0.134, "encode": 26.113, "decode": 0.373, "recv_answer": 0.692}, "doc_kv_int8": {"sender_gen": 0.134, "encode": 0.308, "decode": 0.337, "recv_answer": 0.7}, "notes": {"sender_gen": 0.768, "recv_answer": 0.87}} |
+| L40S | GSM8K | 102 104 | 12 | 481.9 | 841.1 | {"text": {"sender_gen": 0.595, "recv_answer": 0.733}, "kv_full": {"sender_gen": 0.734, "encode": 0.678, "decode": 0.768, "recv_answer": 0.731}, "kv_topk": {"sender_gen": 0.734, "encode": 0.321, "decode": 0.338, "recv_answer": 0.731}, "kv_latent_only": {"sender_gen": 0.734, "encode": 0.26, "decode": 0.549, "recv_answer": 0.723}, "kv_drop_critic": {"sender_gen": 0.734, "encode": 0.294, "decode": 0.866, "recv_answer": 0.729}, "kv_drop_prompts": {"sender_gen": 0.734, "encode": 0.267, "decode": 0.517, "recv_answer": 0.724}} |
 
 ## Qwen3-8B
 
@@ -129,6 +212,12 @@ Every method at bw 0 per GPU (out-of-memory share: messages the GPU could not fi
 | L4 | doc_kv_topk | 148 | 0% | 4.64 | 0.435 | 0.22 |
 | L4 | doc_text | 148 | 0% | 7.37 | 0.529 | 0.00 |
 | L4 | notes | 148 | 0% | 11.91 | 0.520 | 0.00 |
+| L40S | doc_kv | 148 | 0% | 2.37 | 0.526 | 0.47 |
+| L40S | doc_kv_int4 | 148 | 0% | 1.88 | 0.522 | 0.13 |
+| L40S | doc_kv_int8 | 148 | 0% | 2.07 | 0.527 | 0.23 |
+| L40S | doc_kv_topk | 148 | 0% | 1.85 | 0.433 | 0.11 |
+| L40S | doc_text | 148 | 0% | 2.48 | 0.526 | 0.00 |
+| L40S | notes | 148 | 0% | 5.33 | 0.522 | 0.00 |
 
 | pair | link | method | stripes | goodput Gbps |
 |---|---|---|---|---|
@@ -148,6 +237,26 @@ Every method at bw 0 per GPU (out-of-memory share: messages the GPU could not fi
 | L4 | 4000 Mbps | doc_kv_int4 | 8 | 3.97 |
 | L4 | 4000 Mbps | doc_kv_int8 | 8 | 3.97 |
 | L4 | 4000 Mbps | doc_kv_topk | 8 | 3.97 |
+| L40S | unshaped | doc_kv | 8 | 19.40 |
+| L40S | unshaped | doc_kv_int4 | 8 | 19.37 |
+| L40S | unshaped | doc_kv_int8 | 8 | 19.39 |
+| L40S | unshaped | doc_kv_topk | 8 | 19.29 |
+| L40S | 2000 Mbps | doc_kv | 8 | 1.99 |
+| L40S | 2000 Mbps | doc_kv_int4 | 8 | 1.98 |
+| L40S | 2000 Mbps | doc_kv_int8 | 8 | 1.98 |
+| L40S | 2000 Mbps | doc_kv_topk | 8 | 1.98 |
+| L40S | 4000 Mbps | doc_kv | 8 | 3.97 |
+| L40S | 4000 Mbps | doc_kv_int4 | 8 | 3.97 |
+| L40S | 4000 Mbps | doc_kv_int8 | 8 | 3.97 |
+| L40S | 4000 Mbps | doc_kv_topk | 8 | 3.97 |
+| L40S | 8000 Mbps | doc_kv | 8 | 7.94 |
+| L40S | 8000 Mbps | doc_kv_int4 | 8 | 7.93 |
+| L40S | 8000 Mbps | doc_kv_int8 | 8 | 7.93 |
+| L40S | 8000 Mbps | doc_kv_topk | 8 | 7.93 |
+| L40S | 16000 Mbps | doc_kv | 8 | 15.74 |
+| L40S | 16000 Mbps | doc_kv_int4 | 8 | 15.70 |
+| L40S | 16000 Mbps | doc_kv_int8 | 8 | 15.70 |
+| L40S | 16000 Mbps | doc_kv_topk | 8 | 15.71 |
 
 | pair | link | document tokens | n | re-read s | cache s | cache - re-read s (95% CI) | cache faster |
 |---|---|---|---|---|---|---|---|
@@ -167,6 +276,31 @@ Every method at bw 0 per GPU (out-of-memory share: messages the GPU could not fi
 | L4 | 4000 Mbps | 2-4k | 15 | 3.37 | 3.27 | -0.10 (-0.18 to +0.05) | 93% |
 | L4 | 4000 Mbps | 4-8k | 24 | 6.55 | 6.15 | -0.41 (-0.49 to -0.29) | 96% |
 | L4 | 4000 Mbps | 8k+ | 31 | 10.91 | 9.98 | -0.93 (-1.13 to -0.67) | 97% |
+| L40S | unshaped | 0-2k | 8 | 1.24 | 1.23 | -0.01 (-0.02 to +0.01) | 50% |
+| L40S | unshaped | 2-4k | 30 | 1.13 | 1.14 | +0.00 (-0.02 to +0.05) | 70% |
+| L40S | unshaped | 4-8k | 48 | 2.22 | 2.12 | -0.10 (-0.13 to -0.04) | 98% |
+| L40S | unshaped | 8k+ | 62 | 3.50 | 3.31 | -0.19 (-0.31 to -0.00) | 97% |
+| L40S | 2000 Mbps | 0-2k | 4 | 1.49 | 2.35 | +0.86 (+0.73 to +0.99) | 0% |
+| L40S | 2000 Mbps | 2-4k | 15 | 1.32 | 2.99 | +1.67 (+1.49 to +1.86) | 0% |
+| L40S | 2000 Mbps | 4-8k | 24 | 2.26 | 5.50 | +3.25 (+2.98 to +3.53) | 0% |
+| L40S | 2000 Mbps | 8k+ | 31 | 3.54 | 8.97 | +5.44 (+5.03 to +5.91) | 0% |
+| L40S | 4000 Mbps | 0-2k | 4 | 1.49 | 1.87 | +0.38 (+0.33 to +0.44) | 0% |
+| L40S | 4000 Mbps | 2-4k | 15 | 1.32 | 2.07 | +0.75 (+0.66 to +0.88) | 0% |
+| L40S | 4000 Mbps | 4-8k | 24 | 2.25 | 3.66 | +1.41 (+1.27 to +1.57) | 0% |
+| L40S | 4000 Mbps | 8k+ | 31 | 3.53 | 5.81 | +2.28 (+2.08 to +2.56) | 0% |
+| L40S | 8000 Mbps | 0-2k | 4 | 1.48 | 1.64 | +0.15 (+0.13 to +0.17) | 0% |
+| L40S | 8000 Mbps | 2-4k | 15 | 1.32 | 1.61 | +0.29 (+0.24 to +0.38) | 0% |
+| L40S | 8000 Mbps | 4-8k | 24 | 2.25 | 2.72 | +0.47 (+0.40 to +0.59) | 0% |
+| L40S | 8000 Mbps | 8k+ | 31 | 3.52 | 4.24 | +0.72 (+0.60 to +0.93) | 0% |
+| L40S | 16000 Mbps | 0-2k | 4 | 1.49 | 1.52 | +0.03 (+0.02 to +0.04) | 0% |
+| L40S | 16000 Mbps | 2-4k | 15 | 1.33 | 1.43 | +0.10 (+0.02 to +0.25) | 13% |
+| L40S | 16000 Mbps | 4-8k | 24 | 2.26 | 2.31 | +0.06 (-0.04 to +0.24) | 79% |
+| L40S | 16000 Mbps | 8k+ | 31 | 3.55 | 3.54 | -0.00 (-0.17 to +0.31) | 97% |
+
+| pair | method | n | transfer s: striped / pipelined | e2e s: striped / pipelined | pipelined vs striped |
+|---|---|---|---|---|---|
+| L40S | doc_kv | 74 | 0.47 / 0.50 | 2.46 / 2.37 | -4.0% |
+| L40S | doc_text | 74 | 0.00 / 0.00 | 2.57 / 2.58 | +0.2% |
 
 ## T4 GSM8K drift check
 
@@ -200,6 +334,13 @@ Per segment and in all: mean seconds per message of the live controller and of e
 | L4 | 4 | 1000 Mbps, none | 12 | 2.95 (doc_text:11 doc_kv_int8:1) | 9.24 | 4.37 | 5.78 | 3.58 | 2.69 | 5.81 | 0.454 | 0.440 | 0.396 | 0.454 | 0.348 | 0.440 | 0.453 |
 | L4 | 5 | unshaped, prefill-loop | 12 | 4.41 (doc_kv_int8:12) | 4.65 | 4.39 | 4.37 | 3.00 | 5.86 | 7.75 | 0.454 | 0.448 | 0.506 | 0.454 | 0.398 | 0.448 | 0.482 |
 | L4 | all | - | 72 | 2.74 (doc_text:50 doc_kv_int8:22) | 5.87 | 3.25 | 4.06 | 2.56 | 2.93 | 4.95 | 0.444 | 0.440 | 0.414 | 0.448 | 0.354 | 0.440 | 0.458 |
+| L40S | 0 | unshaped, none | 12 | 1.08 (doc_text:12) | 1.53 | 0.96 | 1.13 | 0.87 | 1.08 | 4.10 | 0.435 | 0.435 | 0.406 | 0.434 | 0.379 | 0.435 | 0.473 |
+| L40S | 1 | 8000 Mbps, none | 12 | 1.00 (doc_text:12) | 1.50 | 1.00 | 1.24 | 0.86 | 1.00 | 2.65 | 0.532 | 0.532 | 0.487 | 0.532 | 0.462 | 0.532 | 0.504 |
+| L40S | 2 | 1000 Mbps, prefill-loop | 12 | 0.92 (doc_text:12) | 6.19 | 2.34 | 3.55 | 2.04 | 0.90 | 3.01 | 0.392 | 0.392 | 0.282 | 0.431 | 0.262 | 0.392 | 0.424 |
+| L40S | 3 | 16000 Mbps, none | 12 | 1.45 (doc_text:12) | 1.74 | 1.40 | 1.52 | 0.91 | 1.46 | 3.65 | 0.391 | 0.391 | 0.406 | 0.384 | 0.276 | 0.391 | 0.404 |
+| L40S | 4 | 2000 Mbps, none | 12 | 1.38 (doc_text:12) | 4.83 | 2.47 | 3.12 | 1.98 | 1.36 | 4.83 | 0.440 | 0.440 | 0.386 | 0.440 | 0.348 | 0.440 | 0.453 |
+| L40S | 5 | unshaped, prefill-loop | 12 | 1.93 (doc_kv_int8:7 doc_text:5) | 2.08 | 1.89 | 1.86 | 1.50 | 1.95 | 5.72 | 0.454 | 0.448 | 0.499 | 0.454 | 0.401 | 0.448 | 0.482 |
+| L40S | all | - | 72 | 1.29 (doc_text:65 doc_kv_int8:7) | 2.98 | 1.68 | 2.07 | 1.36 | 1.29 | 3.99 | 0.441 | 0.440 | 0.411 | 0.446 | 0.355 | 0.440 | 0.457 |
 
 ## The final run's unshaped links: what they delivered
 

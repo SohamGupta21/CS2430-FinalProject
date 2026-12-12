@@ -5,12 +5,12 @@ the professor's feedback: test the controller on every Figure 1a method, on both
 full cache. It covers figures fig12 onward, the data behind each one, and (once the run is analyzed) the digest
 `RESULTS_EXT.md`. The plan and how to run it are in `docs/experiments.md`, section 8.
 
-**Status (2026-12-08):**
+**Status (2026-12-12):**
 - The ext smoke run (T4, a few items through every path) is done and pulled (`results/ext_smoke_raw/`).
   `scripts/analyze_ext.sh` runs end to end on it. It found the netem bug below, fixed in PR #72 before the full run.
-- The full ext run: the T4 and L4 are done, pulled (`results/ext_raw/`, `results/ext_raw_l4/`) and analyzed
-  (2026-12-10). `RESULTS_EXT.md` is an interim digest over the two, and `analysis/` holds copies of the analysis and a
-  cross-check. The L40S waits for AWS capacity.
+- The full ext run is done on all three pairs: T4, L4 and L40S, pulled to `results/ext_raw/`, `results/ext_raw_l4/` and
+  `results/ext_raw_l40s/` and analyzed (2026-12-12). `RESULTS_EXT.md` is the digest over the three, and `analysis/`
+  holds copies of the analysis and an independent cross-check. Every GPU instance is stopped.
 - The offline simulation grid over the final run's data (`results/ext/sim/`) is done. fig13-fig15 and the simulated
   panel of fig17 are drawn from it.
 - Everything live (fig12, fig16, fig18, fig19, the live panel of fig17) and the ext document setups in the grid

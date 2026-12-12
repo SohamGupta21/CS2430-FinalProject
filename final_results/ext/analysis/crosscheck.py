@@ -1,4 +1,4 @@
-"""Independent cross-check of the ext T4/L4 results: recompute from the raw JSONL with plain Python (no kvnet import)
+"""Independent cross-check of the ext T4/L4/L40S results: recompute from the raw JSONL with plain Python (no kvnet import)
 and compare with results/ext/live/*.csv. Run from the repo root: python3 -I xcheck.py"""
 
 import ast
@@ -7,12 +7,13 @@ import glob
 import json
 import math
 import os
+import random
 import re
 import statistics as st
 from collections import Counter, defaultdict
 
-PAIRS = {"T4": "results/ext_raw", "L4": "results/ext_raw_l4"}
-GPU = {"T4": "Tesla T4", "L4": "NVIDIA L4"}
+PAIRS = {"T4": "results/ext_raw", "L4": "results/ext_raw_l4", "L40S": "results/ext_raw_l40s"}
+GPU = {"T4": "Tesla T4", "L4": "NVIDIA L4", "L40S": "NVIDIA L40S"}
 out = []
 fails = 0
 
@@ -102,20 +103,25 @@ say("## 2. Documents, live: recomputed from the raw rows\n")
 say("Held-out quality per method = mean F1 of the idle unshaped fixed run on the controller's own documents; allowed = "
     "within the controller's acc_tol of the best; baseline = fastest allowed method on the same documents at the same "
     "link and load (notes' idle bw-0 run stands in at idle shaped links, as the analysis does).\n")
-DOC_CTL = re.compile(r"^(extlqctl|extlqcal|extlqt4)_bw(\d+)_(none|prefill-loop)\.jsonl$")
-VAR = {"extlqctl": "own", "extlqcal": "T4's, calibrated", "extlqt4": "T4's"}
+DOC_CTL = re.compile(r"^(extlqctl|extlqcal|extlqt4|extlq8bctl)_bw(\d+)_(none|prefill-loop)\.jsonl$")
+VAR = {"extlqctl": "own", "extlqcal": "T4's, calibrated", "extlqt4": "T4's", "extlq8bctl": "8B, own"}
 for pair, root in PAIRS.items():
-    fixed = defaultdict(dict)  # (bw, load) -> {(fmt, item): row}
-    for p in glob.glob(f"{root}/a/extlq_bw*.jsonl"):
-        m = re.match(r"extlq_bw(\d+)(_prefill-loop)?\.jsonl", os.path.basename(p))
-        for r in load(p):
-            if r["item_id"] > 0 and not r.get("oom") and not r.get("controller"):
-                fixed[(int(m[1]), "prefill-loop" if m[2] else "none")][(r["fmt"], r["item_id"])] = r
+    fixeds = {}
+    for src in ("extlq", "extlq8b"):  # the 1.7B and the 8B fixed passes
+        fx = fixeds[src] = defaultdict(dict)  # (bw, load) -> {(fmt, item): row}
+        for p in glob.glob(f"{root}/a/{src}_bw*.jsonl"):
+            m = re.match(rf"{src}_bw(\d+)(_prefill-loop)?\.jsonl$", os.path.basename(p))
+            if not m:
+                continue
+            for r in load(p):
+                if r["item_id"] > 0 and not r.get("oom") and not r.get("controller"):
+                    fx[(int(m[1]), "prefill-loop" if m[2] else "none")][(r["fmt"], r["item_id"])] = r
     for p in sorted(glob.glob(f"{root}/a/extlq*_bw*_*.jsonl")):
         m = DOC_CTL.match(os.path.basename(p))
         if not m:
             continue
         tag, bw, ld = m[1], int(m[2]), m[3]
+        fixed = fixeds["extlq8b" if tag == "extlq8bctl" else "extlq"]
         rows = [r for r in load(p) if r.get("controller") and r["item_id"] > 0 and not r.get("oom")]
         items = [r["item_id"] for r in rows]
         tol = rows[0]["controller"]["acc_tol"]
@@ -238,13 +244,32 @@ for pair, root in PAIRS.items():
                     + f" (dynamic.csv live: {allrow[0]['live'][:5] if allrow else '-'})")
 say()
 
-# ---------- 6. Qwen3-8B on the L4 ----------
-say("## 6. Qwen3-8B on the L4, unshaped idle: per method\n")
-r8 = [r for r in load("results/ext_raw_l4/a/extlq8b_bw0.jsonl") if r["item_id"] > 0]
-for f in sorted({r["fmt"] for r in r8}):
-    rs = [r for r in r8 if r["fmt"] == f and not r.get("oom")]
-    say(f"- {f}: n={len(rs)}, e2e {st.mean(r['t_e2e'] for r in rs):.2f} s, F1 {st.mean(r['f1'] for r in rs):.3f}, "
-        f"transfer {st.mean(r['t_xfer'] for r in rs):.2f} s, OOM {sum(bool(r.get('oom')) for r in r8 if r['fmt'] == f)}")
+# ---------- 6. Qwen3-8B ----------
+say("## 6. Qwen3-8B, unshaped idle: per method (against eightb.csv), and the L40S's pipelined transport\n")
+e8 = list(csv.DictReader(open("results/ext/live/eightb.csv")))
+for pair in ("L4", "L40S"):
+    r8 = [r for r in load(f"{PAIRS[pair]}/a/extlq8b_bw0.jsonl") if r["item_id"] > 0]
+    for f in sorted({r["fmt"] for r in r8}):
+        rs = [r for r in r8 if r["fmt"] == f and not r.get("oom")]
+        e2e, f1, xf = (st.mean(r[k] for r in rs) for k in ("t_e2e", "f1", "t_xfer"))
+        ref = [x for x in e8 if x["pair"] == pair and x["kind"] == "method at bw 0" and x["fmt"] == f]
+        ok = len(ref) == 1 and int(ref[0]["n"]) == len(rs) and close(e2e, float(ref[0]["e2e"])) and close(f1, float(ref[0]["f1"]))
+        check(ok, f"{pair} {f}: n={len(rs)}, e2e {e2e:.2f} s, F1 {f1:.3f}, transfer {xf:.2f} s, "
+                  f"OOM {sum(bool(r.get('oom')) for r in r8 if r['fmt'] == f)}")
+pipe = [r for r in load("results/ext_raw_l40s/a/extlq8bpipe_bw0.jsonl") if r["item_id"] > 0]
+strp = {(r["fmt"], r["item_id"], r.get("lq_subset")): r for r in load("results/ext_raw_l40s/a/extlq8b_bw0.jsonl") if r["item_id"] > 0}
+for f in sorted({r["fmt"] for r in pipe}):
+    pr = [r for r in pipe if r["fmt"] == f and (f, r["item_id"], r.get("lq_subset")) in strp]
+    pe = st.mean(r["t_e2e"] for r in pr)
+    se = st.mean(strp[(f, r["item_id"], r.get("lq_subset"))]["t_e2e"] for r in pr)
+    ref = [x for x in e8 if x["pair"] == "L40S" and x["kind"] == "pipelined vs striped" and x["fmt"] == f]
+    ok = len(ref) == 1 and close(pe / se - 1, float(ref[0]["pipelined_over_striped_e2e"]), 0.002)
+    d = [r["t_e2e"] - strp[(f, r["item_id"], r.get("lq_subset"))]["t_e2e"] for r in pr]
+    rng = random.Random(0)
+    bs = sorted(st.mean(rng.choices(d, k=len(d))) for _ in range(5000))
+    check(ok, f"L40S pipelined vs striped {f}: n={len(pr)}, e2e {se:.2f} -> {pe:.2f} s ({pe / se - 1:+.1%}); paired "
+              f"difference {st.mean(d):+.3f} s (bootstrap 95% CI {bs[125]:+.3f} to {bs[4874]:+.3f}), pipelined faster "
+              f"on {sum(v < 0 for v in d)} of {len(d)}; pipeline flags {pr[0].get('pipeline')}")
 say()
 
 # ---------- 7. drift ----------
@@ -257,19 +282,19 @@ check(same == len(pairs_), f"{same}/{len(pairs_)} rows graded the same as in the
 say()
 
 # ---------- 8. the 26.2 encode factor ----------
-say("## 8. The L4's calibration factor doc_kv encode = 26.2\n")
+say("## 8. The calibration factor doc_kv encode (L4 26.2, L40S 26.1)\n")
 prof = json.load(open("results/ext_raw/a/qwen3-1.7b_t4_longqa_ext.json"))
-cal = load("results/ext_raw_l4/a/extlqcal_calib.jsonl")
-for f in ("doc_kv", "doc_kv_int8"):
-    pe = prof["formats"][f]["parts"]["encode"]
-    obs = [(r["doc_tokens"], r["t_encode"]) for r in cal if r["fmt"] == f]
-    say(f"- {f}: T4 profile encode coefficients {[round(c, 6) for c in pe]}; L4 calibration rows (doc tokens, t_encode s): "
-        + ", ".join(f"({n}, {t:.4f})" for n, t in obs))
-fx0 = [r for r in load("results/ext_raw/a/extlq_bw0.jsonl") if r["fmt"] == "doc_kv" and r["item_id"] > 0]
-fl0 = [r for r in load("results/ext_raw_l4/a/extlq_bw0.jsonl") if r["fmt"] == "doc_kv" and r["item_id"] > 0]
-say(f"- measured doc_kv t_encode, mean: T4 {st.mean(r['t_encode'] for r in fx0) * 1e3:.2f} ms, "
-    f"L4 {st.mean(r['t_encode'] for r in fl0) * 1e3:.2f} ms; mean e2e T4 {st.mean(r['t_e2e'] for r in fx0):.2f} s, "
-    f"L4 {st.mean(r['t_e2e'] for r in fl0):.2f} s")
+for pair in ("L4", "L40S"):
+    cal = load(f"{PAIRS[pair]}/a/extlqcal_calib.jsonl")
+    for f in ("doc_kv", "doc_kv_int8"):
+        pe = prof["formats"][f]["parts"]["encode"]
+        obs = [(r["item_id"], r["doc_tokens"], r["t_encode"]) for r in cal if r["fmt"] == f]
+        say(f"- {pair} {f}: T4 profile encode coefficients {[round(c, 6) for c in pe]}; calibration rows "
+            "(item, doc tokens, t_encode s): " + ", ".join(f"({i}, {n}, {t:.4f})" for i, n, t in obs))
+for pair, root in PAIRS.items():
+    fx0 = [r for r in load(f"{root}/a/extlq_bw0.jsonl") if r["fmt"] == "doc_kv" and r["item_id"] > 0]
+    say(f"- {pair} measured doc_kv t_encode in the fixed pass, mean {st.mean(r['t_encode'] for r in fx0) * 1e3:.2f} ms "
+        f"(max {max(r['t_encode'] for r in fx0) * 1e3:.2f} ms); mean e2e {st.mean(r['t_e2e'] for r in fx0):.2f} s")
 say()
 say(f"**{fails} check(s) failed.**")
 print("\n".join(out))

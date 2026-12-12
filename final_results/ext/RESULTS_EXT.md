@@ -69,15 +69,17 @@ and self-calibrated; the L40S fits its own 8B profile.
 - **The changing schedule is where per-message choice pays off.** The schedule has six 12-document segments with a
   different link or receiver load each (scaled to each pair's link). Over the 72 documents:
 
-  | pair | controller | `doc_text` | `doc_kv_int8` | `doc_kv` | `doc_kv_topk` (F1 0.36) |
-  |---|---|---|---|---|---|
-  | T4 | 4.72 s | 5.67 s | 5.58 s | 7.39 s | 3.73 s |
-  | L4 | 2.74 s | 2.93 s | 4.06 s | 5.87 s | 2.56 s |
-  | L40S | 1.29 s | 1.29 s | 2.07 s | 2.98 s | 1.36 s |
+  | pair | controller | `doc_text` | `doc_kv_int8` | `doc_kv` | `doc_kv_int4` (F1 0.41) | `doc_kv_topk` (F1 0.36) |
+  |---|---|---|---|---|---|---|
+  | T4 | 4.72 s | 5.67 s | 5.58 s | 7.39 s | 4.93 s | 3.73 s |
+  | L4 | 2.74 s | 2.93 s | 4.06 s | 5.87 s | 3.25 s | 2.56 s |
+  | L40S | 1.29 s | 1.29 s | 2.07 s | 2.98 s | 1.68 s | 1.36 s |
 
-  On the T4 it is 15-17% faster than every method that keeps full quality (`doc_text`, `doc_kv_int8`; `doc_kv` and
-  `notes` are slower still), and on the L4 6.5% faster than the best of them (`doc_text`). On the L40S it ties
-  `doc_text` (picked on 65 of 72), the best of every method there, `doc_kv_topk` included. Its F1 matches the
+  Against the fastest single method within the 5-point budget over the whole schedule (chosen afterwards, as in
+  fig19), the controller is 4.3% faster on the T4 (that method is `doc_kv_int4`: F1 0.410, 4.1 points below `notes`),
+  6.4% faster on the L4 (`doc_text`) and level on the L40S (`doc_text`, +0.1%; picked on 65 of 72). Against the
+  methods that keep full quality it is 15-17% faster on the T4 (`doc_text`, `doc_kv_int8`; `doc_kv` and `notes` are
+  slower still). Only `doc_kv_topk`, outside the budget, is faster on the T4 and L4. The controller's F1 matches the
   full-quality methods': 0.445 / 0.444 / 0.441 against 0.440-0.448.
 - **GSM8K on the T4 and the L40S: the controller ties the best method at every link.** It picks `kv_drop_critic` on
   every question at unshaped, 1000 and 100 Mbps on both, and that is the best method within the budget (+0.0%). At
@@ -583,6 +585,7 @@ measured on a fit half where its lead is larger, only `notes` is allowed: hence 
 | `results/ext/live/` | `kvnet.analyze.ext` over the three pairs: `summary.md` and 8 CSVs |
 | `results/ext/sim_ext/` | `kvnet.simgrid --ext` over the six ext setups (23,388 rows) |
 | `results/ext/verify.txt` | `kvnet.verify` over the three pulls |
+| `final_results/ext/ext_run_all_pairs/` | fig12-fig19 and their data, drawn from the three pairs (2026-12-12) |
 | `final_results/ext/analysis/` | copies of the three above (`live_summary.md`, `sim_ext_summary.md`, `verify.txt`), the cross-check script and its output |
 
 To reproduce:
@@ -593,4 +596,9 @@ python3 -I final_results/ext/analysis/crosscheck.py > final_results/ext/analysis
 ```
 
 `RESTORE=0` was used because the profiles the sessions fit are read from the pulls' `a/` folders; `profiles/` was not
-touched. The figures (fig12 onward) have not been regenerated from these outputs yet.
+touched.
+
+**Figures.** `ext_run_all_pairs/figures/` (fig12-fig19) is drawn from these outputs, all three pairs:
+`uv run python final_results/ext/make_figures.py --out final_results/ext/ext_run_all_pairs`. The older
+`figures/` (fig13-fig15, fig17, drawn 2026-12-08 before the ext run, from the final run's simulation only) is kept
+as it was.

@@ -1,0 +1,91 @@
+setup,policy,vs_told_mean
+T4 0.6B MultiFieldQA,full,0.029765407293366096
+T4 0.6B MultiFieldQA,no online link,0.23378065814962357
+T4 0.6B MultiFieldQA,no jump reset,0.053635675503204056
+T4 0.6B MultiFieldQA,no re-probing,0.049850657560355324
+T4 0.6B MultiFieldQA,no load estimate,0.04893215202502887
+T4 0.6B MultiFieldQA,no sender estimate,0.021292255806661702
+T4 0.6B MultiFieldQA,length-blind,0.06416689843266636
+T4 0.6B MultiFieldQA,static,0.24714931239675633
+T4 0.6B MultiFieldQA,oracle,-0.10383544447326272
+"T4 1.7B MultiFieldQA, every method",full,0.011355153922102432
+"T4 1.7B MultiFieldQA, every method",no online link,0.08597073052010329
+"T4 1.7B MultiFieldQA, every method",no jump reset,0.019703731813164243
+"T4 1.7B MultiFieldQA, every method",no re-probing,0.018533620739568737
+"T4 1.7B MultiFieldQA, every method",no load estimate,0.018436100420450435
+"T4 1.7B MultiFieldQA, every method",no sender estimate,0.010571241393858788
+"T4 1.7B MultiFieldQA, every method",length-blind,0.07136879426925498
+"T4 1.7B MultiFieldQA, every method",static,0.11119721800706638
+"T4 1.7B MultiFieldQA, every method",oracle,-0.03614141268299855
+T4 4B MultiFieldQA,full,0.00953004319607033
+T4 4B MultiFieldQA,no online link,0.08349329610155527
+T4 4B MultiFieldQA,no jump reset,0.019225755299200977
+T4 4B MultiFieldQA,no re-probing,0.025473781092167993
+T4 4B MultiFieldQA,no load estimate,0.027100705927741293
+T4 4B MultiFieldQA,no sender estimate,0.008115758045703917
+T4 4B MultiFieldQA,length-blind,0.04853862208726084
+T4 4B MultiFieldQA,static,0.07901894414824279
+T4 4B MultiFieldQA,oracle,-0.0598205072042307
+"T4 1.7B HotpotQA, every method",full,0.0028668474979026007
+"T4 1.7B HotpotQA, every method",no online link,0.0
+"T4 1.7B HotpotQA, every method",no jump reset,0.0028668474979026007
+"T4 1.7B HotpotQA, every method",no re-probing,6.51505352307915e-05
+"T4 1.7B HotpotQA, every method",no load estimate,0.0028668474979026007
+"T4 1.7B HotpotQA, every method",no sender estimate,0.0028668474979026007
+"T4 1.7B HotpotQA, every method",length-blind,0.0028668474979026007
+"T4 1.7B HotpotQA, every method",static,0.0
+"T4 1.7B HotpotQA, every method",oracle,0.0
+"L4 1.7B MultiFieldQA, every method",full,0.013149753755030084
+"L4 1.7B MultiFieldQA, every method",no online link,0.12358828134143313
+"L4 1.7B MultiFieldQA, every method",no jump reset,0.021732433155859873
+"L4 1.7B MultiFieldQA, every method",no re-probing,0.01689565281523602
+"L4 1.7B MultiFieldQA, every method",no load estimate,0.0285684512299635
+"L4 1.7B MultiFieldQA, every method",no sender estimate,0.012884357684724946
+"L4 1.7B MultiFieldQA, every method",length-blind,0.07111847098868344
+"L4 1.7B MultiFieldQA, every method",static,0.1166968979066991
+"L4 1.7B MultiFieldQA, every method",oracle,-0.061995401732921916
+"L4 8B MultiFieldQA, every method",full,0.0022408024089567965
+"L4 8B MultiFieldQA, every method",no online link,0.0021559575042453803
+"L4 8B MultiFieldQA, every method",no jump reset,0.0025074254285218024
+"L4 8B MultiFieldQA, every method",no re-probing,0.0023540196978114815
+"L4 8B MultiFieldQA, every method",no load estimate,0.0037949982592884127
+"L4 8B MultiFieldQA, every method",no sender estimate,0.0022408024089567965
+"L4 8B MultiFieldQA, every method",length-blind,0.07538477902011172
+"L4 8B MultiFieldQA, every method",static,0.0014939678736247686
+"L4 8B MultiFieldQA, every method",oracle,-0.00784102100255113
+"L40S 1.7B MultiFieldQA, every method",full,0.015459384433192048
+"L40S 1.7B MultiFieldQA, every method",no online link,0.1968008228953041
+"L40S 1.7B MultiFieldQA, every method",no jump reset,0.024925125998805104
+"L40S 1.7B MultiFieldQA, every method",no re-probing,0.012589537183222485
+"L40S 1.7B MultiFieldQA, every method",no load estimate,0.007088193566608402
+"L40S 1.7B MultiFieldQA, every method",no sender estimate,0.016537210091769887
+"L40S 1.7B MultiFieldQA, every method",length-blind,0.04788656529404277
+"L40S 1.7B MultiFieldQA, every method",static,0.1723326705965466
+"L40S 1.7B MultiFieldQA, every method",oracle,-0.05078430254530867
+"L40S 8B MultiFieldQA, every method",full,0.012093841592053754
+"L40S 8B MultiFieldQA, every method",no online link,0.097366361130602
+"L40S 8B MultiFieldQA, every method",no jump reset,0.02063571325573714
+"L40S 8B MultiFieldQA, every method",no re-probing,0.02808491615315061
+"L40S 8B MultiFieldQA, every method",no load estimate,0.026818403547157536
+"L40S 8B MultiFieldQA, every method",no sender estimate,0.012093841592053754
+"L40S 8B MultiFieldQA, every method",length-blind,0.06187485840836203
+"L40S 8B MultiFieldQA, every method",static,0.09528558160136409
+"L40S 8B MultiFieldQA, every method",oracle,-0.0329572736363498
+T4 1.7B GSM8K,full,-0.00046955556074011024
+T4 1.7B GSM8K,no online link,0.10191230684808354
+T4 1.7B GSM8K,no jump reset,0.01212037315900959
+T4 1.7B GSM8K,no re-probing,-0.00046955556074011024
+T4 1.7B GSM8K,no load estimate,0.018293109930588608
+T4 1.7B GSM8K,no sender estimate,0.00031400793491695575
+T4 1.7B GSM8K,length-blind,-0.00046955556074011024
+T4 1.7B GSM8K,static,0.11803171818684487
+T4 1.7B GSM8K,oracle,-0.19958708319893237
+L40S 8B GSM8K,full,0.002558427022993634
+L40S 8B GSM8K,no online link,0.07197487017794861
+L40S 8B GSM8K,no jump reset,0.007847586531048603
+L40S 8B GSM8K,no re-probing,0.002558427022993634
+L40S 8B GSM8K,no load estimate,0.00319479694318042
+L40S 8B GSM8K,no sender estimate,0.002549327167025315
+L40S 8B GSM8K,length-blind,0.002558427022993634
+L40S 8B GSM8K,static,0.07240435780660244
+L40S 8B GSM8K,oracle,-0.11023469585224388

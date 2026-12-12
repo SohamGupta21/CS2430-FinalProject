@@ -1,0 +1,22 @@
+pair,segment,conditions,n,live_s,live_picks,best_single,best_single_s
+T4,0,"unshaped, none",12,2.64176063008199,doc_kv:10 doc_kv_int8:2,doc_kv_int4,2.4062811352496283
+T4,1,"2000 Mbps, none",12,3.6173141618328373,doc_text:7 doc_kv_int8:4 doc_kv:1,doc_kv_int4,3.0540323149163364
+T4,2,"500 Mbps, prefill-loop",12,5.2713660022500335,doc_text:11 notes:1,doc_kv_int4,6.161678345416628
+T4,3,"4000 Mbps, none",12,4.207610559583675,doc_kv_int8:11 doc_text:1,doc_kv_int4,3.8631519090836264
+T4,4,"1000 Mbps, none",12,5.286403702000825,doc_text:11 doc_kv_int8:1,doc_kv_int4,5.927542296250067
+T4,5,"unshaped, prefill-loop",12,7.299024912581444,doc_kv_int8:11 doc_kv:1,doc_kv_int4,8.185480894330794
+T4,all,,72,4.720579994721801,doc_text:30 doc_kv_int8:29 doc_kv:12 notes:1,doc_kv_int4,4.933027815874514
+L4,0,"unshaped, none",12,1.8584850670000985,doc_kv_int8:7 doc_text:5,doc_text,1.8669583228337008
+L4,1,"2000 Mbps, none",12,1.9599036502495437,doc_text:11 doc_kv_int8:1,doc_text,1.884791978582901
+L4,2,"500 Mbps, prefill-loop",12,2.643454332999833,doc_text:12,doc_text,2.649599551416941
+L4,3,"8000 Mbps, none",12,2.620309639500192,doc_text:11 doc_kv_int8:1,doc_text,2.6236861035828647
+L4,4,"1000 Mbps, none",12,2.9547849874162844,doc_text:11 doc_kv_int8:1,doc_text,2.6883361516674995
+L4,5,"unshaped, prefill-loop",12,4.411864900749909,doc_kv_int8:12,doc_text,5.8602478465830545
+L4,all,,72,2.74146709631931,doc_text:50 doc_kv_int8:22,doc_text,2.9289366591111605
+L40S,0,"unshaped, none",12,1.083197716751177,doc_text:12,doc_text,1.0809350762509287
+L40S,1,"8000 Mbps, none",12,0.9966354520835617,doc_text:12,doc_text,0.99609654566666
+L40S,2,"1000 Mbps, prefill-loop",12,0.9171867487502823,doc_text:12,doc_text,0.8963408810835366
+L40S,3,"16000 Mbps, none",12,1.4518080579164234,doc_text:12,doc_text,1.4627941337506247
+L40S,4,"2000 Mbps, none",12,1.3764066753336313,doc_text:12,doc_text,1.356331786417286
+L40S,5,"unshaped, prefill-loop",12,1.927377498916788,doc_kv_int8:7 doc_text:5,doc_text,1.954817665416461
+L40S,all,,72,1.292102024958644,doc_text:65 doc_kv_int8:7,doc_text,1.2912193480975829

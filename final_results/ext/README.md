@@ -20,9 +20,10 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
 
 | path | what it is |
 |---|---|
-| `figures/fig12..fig19_*.png` | figures (one claim each; title = the takeaway, computed from the data) |
-| `data/fig12..fig19_*.csv` | the numbers plotted in each figure |
-| `make_figures.py` | regenerates `figures/` and `data/` from `results/ext/` (`uv run python final_results/ext/make_figures.py`); a figure whose input is missing is skipped |
+| `ext_run_all_pairs/figures/fig12..fig19_*.png` | **the current figures** (2026-12-12): drawn from the ext run's T4, L4 and L40S data; one claim each, title = the takeaway, computed from the data |
+| `ext_run_all_pairs/data/fig12..fig19_*.csv` | the numbers plotted in each current figure |
+| `figures/`, `data/` | the earlier set, kept as it was: fig13-fig15 and fig17 drawn 2026-12-08, before the ext run, from the final run's simulation grid only (no ext data, no live panels) |
+| `make_figures.py` | draws the figures from `results/ext/`: `uv run python final_results/ext/make_figures.py --out final_results/ext/ext_run_all_pairs` (without `--out` it writes `figures/` and `data/`, over the earlier set); a figure whose input is missing is skipped |
 | `RESULTS_EXT.md` | the digest (after the run): what is new, each figure's numbers, caveats |
 | `analysis/` | (after the run) copies of `results/ext/live/summary.md`, `results/ext/sim_ext/summary.md` and `results/ext/verify.txt` |
 

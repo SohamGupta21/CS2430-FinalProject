@@ -310,7 +310,11 @@ def fig15_sensitivity():
     key = [n for n in ("T4 1.7B MultiFieldQA, every method", "T4 1.7B MultiFieldQA", "L40S 8B MultiFieldQA, every method",
                        "L40S 8B MultiFieldQA", "T4 1.7B GSM8K") if n in names]  # fmt: skip
     key = [n for i, n in enumerate(key) if not any(k.removesuffix(", every method") == n for k in key[:i])][:3]
-    colors = dict(zip(key, (BLUE, ORANGE, AQUA)))
+    colors = {k: PAIR_COLOR.get(k.split()[0], NEUTRAL) for k in key}  # the GPU pair's color, as in every figure
+    style, seen = {}, {}
+    for k in key:  # a second highlighted setup on the same pair: dashed, square markers
+        style[k] = ("-", "o") if seen.get(k.split()[0], 0) == 0 else ("--", "s")
+        seen[k.split()[0]] = seen.get(k.split()[0], 0) + 1
     v = {(s, x): agg(rows, "vs_best_allowed", setup=s, variant=x) for s in names for x in {r["variant"] for r in rows}}
     curves = [("link noise (sd of the goodput)", [("noise 0", 0.0), ("base", 0.1), ("noise 0.3", 0.3), ("noise 0.5", 0.5)]),
               ("messages between changes", [("segments 5-10", 7.5), ("base", 27.5), ("segments 50-100", 75.0)])]  # fmt: skip
@@ -323,8 +327,9 @@ def fig15_sensitivity():
             if any(y is None for y in ys):
                 continue
             c = colors.get(s, PALE)
-            ax.plot([p for _, p in xs], [100 * y for y in ys], "-o", color=c, lw=2 if s in colors else 1, ms=5 if s in colors else 3,
-                    zorder=3 if s in colors else 2)  # fmt: skip
+            ls, mk = style.get(s, ("-", "o"))
+            ax.plot([p for _, p in xs], [100 * y for y in ys], linestyle=ls, marker=mk, color=c, lw=2 if s in colors else 1,
+                    ms=5 if s in colors else 3, zorder=3 if s in colors else 2)  # fmt: skip
             out += [[s, x, p, y] for (x, p), y in zip(xs, ys)]
         ax.set_title(title, fontsize=11)
         ax.set_xticks([p for _, p in xs], [f"{p:g}" if "noise" in title else x.removeprefix("segments ").replace("base", "15-40")
@@ -337,15 +342,15 @@ def fig15_sensitivity():
             y = v.get((s, x))
             if y is None:
                 continue
-            ax.plot(j, 100 * y, "o", color=colors.get(s, PALE), ms=7 if s in colors else 5, zorder=3 if s in colors else 2,
-                    mec="white", mew=1)  # fmt: skip
+            ax.plot(j, 100 * y, style.get(s, ("-", "o"))[1], color=colors.get(s, PALE), ms=7 if s in colors else 5,
+                    zorder=3 if s in colors else 2, mec="white", mew=1)  # fmt: skip
             if x != "base":
                 out.append([s, x, "", y])
     ax.set_xticks(range(len(points)), [lab for _, lab in points])
     ax.set_xlim(-0.5, len(points) - 0.5)
     ax.axhline(0, color=INK2, lw=1)
     ax.set_title("path and receiver load", fontsize=11)
-    hs = [Line2D([], [], color=c, marker="o", lw=2, label=short_setup(s)) for s, c in colors.items()]
+    hs = [Line2D([], [], color=c, linestyle=style[s][0], marker=style[s][1], lw=2, label=short_setup(s)) for s, c in colors.items()]
     hs.append(Line2D([], [], color=PALE, marker="o", lw=1, label="every other setup"))
     allv = [y for (s, x), y in v.items() if y is not None]
     header(fig, f"Across link noise, change rate, RTT and load, the controller stays {sp(min(allv), 0)} to {sp(max(allv), 0)} "
@@ -405,7 +410,8 @@ def fig16_live_vs_sim():
     hs += [Line2D([], [], marker="o", ls="", color=NEUTRAL, ms=7, label="documents"), Line2D([], [], marker="s", ls="", color=NEUTRAL, ms=7, label="GSM8K")]
     errs = [abs(f(r["live_over_sim"])) for r in rows]
     header(fig, f"The simulator predicts the live runs' time within {st.median(errs):.0%} (median; worst {max(errs):.0%}) "
-           f"and their picks {st.median(f(r['pick_agreement']) for r in rows):.0%} of the time", hs)  # fmt: skip
+           f"and makes the same pick on a median {st.median(f(r['pick_agreement']) for r in rows):.0%} of messages "
+           f"(lowest {min(f(r['pick_agreement']) for r in rows):.0%})", hs)  # fmt: skip
     note(fig, "The simulator (kvnet.dynsim, the full controller) on each live run's items in the same order, at the goodput "
          "the run's transfers delivered (GSM8K: the bandwidth pass's link model), the GPU's measured slowdown when busy, and "
          "the profile the run used (rescaled by its calibration). Source: results/ext/live/sim_agreement.csv.")
@@ -473,8 +479,9 @@ def fig17_calibration():
     pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
     if pairs:
         better = sum(b < a - 0.005 for a, b in pairs)
-        title = (f"Self-calibrating the T4's profile was faster than using it as is in {better} of {len(pairs)} live conditions "
-                 f"(mean {sp(st.mean(b for _, b in pairs))} vs {sp(st.mean(a for a, _ in pairs))})")  # fmt: skip
+        worse = sum(b > a + 0.005 for a, b in pairs)
+        title = (f"Self-calibrating the T4's profile beat using it as is by over half a point in {better} of {len(pairs)} live "
+                 f"conditions and lost in {worse} (mean {sp(st.mean(b for _, b in pairs))} vs {sp(st.mean(a for a, _ in pairs))})")  # fmt: skip
     else:
         title = "The T4's profile on other GPUs: as is against self-calibrated"
     header(fig, title, hs)
@@ -592,8 +599,9 @@ def fig18_8b():
     wins = sum(f(r["kv_wins"]) * int(r["n"]) for r in long_) / max(sum(int(r["n"]) for r in long_), 1) if long_ else None
     title = "Qwen3-8B: every method per GPU, the striped transport, and when the cache beats re-reading"
     if unshaped is not None and wins is not None:
-        title = (f"Qwen3-8B on the L40S: striped hand-offs reach {unshaped:.1f} Gbps unshaped; the cache beats re-reading "
-                 f"on {wins:.0%} of documents of 4k+ tokens")  # fmt: skip
+        gain = sum(f(r["kv_minus_text"]) * int(r["n"]) for r in long_) / max(sum(int(r["n"]) for r in long_), 1)
+        title = (f"Qwen3-8B on the L40S: striped hand-offs reach {unshaped:.1f} Gbps unshaped; there the cache beats re-reading "
+                 f"on {wins:.0%} of 4k+-token documents, by only {abs(gain):.2f} s")  # fmt: skip
     header(fig, title)
     note(fig, "8B runs: the ext sessions' extlq8b (L40S: the striped transport, PIPELINE=off; L4: where it fit). The final run's "
          "8B hand-offs reached 9-11.5 Gbps on a link that sustains 18.8 Gbps with 8 streams. Goodput: median over transfers "

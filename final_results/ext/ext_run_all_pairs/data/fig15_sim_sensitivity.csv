@@ -1,0 +1,101 @@
+setup,variant,x,vs_best_allowed_mean
+T4 0.6B MultiFieldQA,noise 0,0.0,-0.07095645032623925
+T4 0.6B MultiFieldQA,base,0.1,-0.07002811684840712
+T4 0.6B MultiFieldQA,noise 0.3,0.3,-0.06856250344986417
+T4 0.6B MultiFieldQA,noise 0.5,0.5,-0.06357283557110144
+"T4 1.7B MultiFieldQA, every method",noise 0,0.0,-0.02012226736572298
+"T4 1.7B MultiFieldQA, every method",base,0.1,-0.018714566796003695
+"T4 1.7B MultiFieldQA, every method",noise 0.3,0.3,-0.01654609085945711
+"T4 1.7B MultiFieldQA, every method",noise 0.5,0.5,-0.004059319658280147
+T4 4B MultiFieldQA,noise 0,0.0,-0.07104013436886922
+T4 4B MultiFieldQA,base,0.1,-0.06491941601703007
+T4 4B MultiFieldQA,noise 0.3,0.3,-0.06536951668069693
+T4 4B MultiFieldQA,noise 0.5,0.5,-0.05327792848866793
+"T4 1.7B HotpotQA, every method",noise 0,0.0,0.0029494850799484107
+"T4 1.7B HotpotQA, every method",base,0.1,0.002906793868875046
+"T4 1.7B HotpotQA, every method",noise 0.3,0.3,0.0029677917106535334
+"T4 1.7B HotpotQA, every method",noise 0.5,0.5,0.003062389315743741
+"L4 1.7B MultiFieldQA, every method",noise 0,0.0,-0.04175634671356213
+"L4 1.7B MultiFieldQA, every method",base,0.1,-0.04044313656319624
+"L4 1.7B MultiFieldQA, every method",noise 0.3,0.3,-0.030891284437095955
+"L4 1.7B MultiFieldQA, every method",noise 0.5,0.5,-0.022633597148332307
+"L4 8B MultiFieldQA, every method",noise 0,0.0,0.005566725290661667
+"L4 8B MultiFieldQA, every method",base,0.1,0.005591422864062001
+"L4 8B MultiFieldQA, every method",noise 0.3,0.3,0.00825194241592897
+"L4 8B MultiFieldQA, every method",noise 0.5,0.5,0.012588593773334345
+"L40S 1.7B MultiFieldQA, every method",noise 0,0.0,0.003379249568498588
+"L40S 1.7B MultiFieldQA, every method",base,0.1,0.0031459885661351827
+"L40S 1.7B MultiFieldQA, every method",noise 0.3,0.3,0.002811522622936757
+"L40S 1.7B MultiFieldQA, every method",noise 0.5,0.5,0.004675542634907803
+"L40S 8B MultiFieldQA, every method",noise 0,0.0,-0.06474423799988963
+"L40S 8B MultiFieldQA, every method",base,0.1,-0.06243939304176897
+"L40S 8B MultiFieldQA, every method",noise 0.3,0.3,-0.05682554630579669
+"L40S 8B MultiFieldQA, every method",noise 0.5,0.5,-0.044661217108635354
+T4 1.7B GSM8K,noise 0,0.0,-0.060341912953978186
+T4 1.7B GSM8K,base,0.1,-0.0673241029990669
+T4 1.7B GSM8K,noise 0.3,0.3,-0.06758101111094886
+T4 1.7B GSM8K,noise 0.5,0.5,-0.06074670826454868
+L40S 8B GSM8K,noise 0,0.0,-0.01572556511670613
+L40S 8B GSM8K,base,0.1,-0.015955405238773035
+L40S 8B GSM8K,noise 0.3,0.3,-0.012853659095465741
+L40S 8B GSM8K,noise 0.5,0.5,0.0006999398192452544
+T4 0.6B MultiFieldQA,segments 5-10,7.5,-0.07897887645550435
+T4 0.6B MultiFieldQA,base,27.5,-0.07002811684840712
+T4 0.6B MultiFieldQA,segments 50-100,75.0,-0.07869285695017014
+"T4 1.7B MultiFieldQA, every method",segments 5-10,7.5,-0.00552619481319
+"T4 1.7B MultiFieldQA, every method",base,27.5,-0.018714566796003695
+"T4 1.7B MultiFieldQA, every method",segments 50-100,75.0,-0.02349690850894658
+T4 4B MultiFieldQA,segments 5-10,7.5,-0.06883594220048403
+T4 4B MultiFieldQA,base,27.5,-0.06491941601703007
+T4 4B MultiFieldQA,segments 50-100,75.0,-0.07604049097090944
+"T4 1.7B HotpotQA, every method",segments 5-10,7.5,0.0030711211366130976
+"T4 1.7B HotpotQA, every method",base,27.5,0.002906793868875046
+"T4 1.7B HotpotQA, every method",segments 50-100,75.0,0.002867306495037791
+"L4 1.7B MultiFieldQA, every method",segments 5-10,7.5,-0.02643320351975619
+"L4 1.7B MultiFieldQA, every method",base,27.5,-0.04044313656319624
+"L4 1.7B MultiFieldQA, every method",segments 50-100,75.0,-0.047501275493953075
+"L4 8B MultiFieldQA, every method",segments 5-10,7.5,0.007966730022334213
+"L4 8B MultiFieldQA, every method",base,27.5,0.005591422864062001
+"L4 8B MultiFieldQA, every method",segments 50-100,75.0,0.004696945853445688
+"L40S 1.7B MultiFieldQA, every method",segments 5-10,7.5,0.019982118319719945
+"L40S 1.7B MultiFieldQA, every method",base,27.5,0.0031459885661351827
+"L40S 1.7B MultiFieldQA, every method",segments 50-100,75.0,0.002124697106980711
+"L40S 8B MultiFieldQA, every method",segments 5-10,7.5,-0.048133827712347185
+"L40S 8B MultiFieldQA, every method",base,27.5,-0.06243939304176897
+"L40S 8B MultiFieldQA, every method",segments 50-100,75.0,-0.06820275010750479
+T4 1.7B GSM8K,segments 5-10,7.5,-0.03933616145562806
+T4 1.7B GSM8K,base,27.5,-0.0673241029990669
+T4 1.7B GSM8K,segments 50-100,75.0,-0.0677216307312193
+L40S 8B GSM8K,segments 5-10,7.5,-0.012494158564782998
+L40S 8B GSM8K,base,27.5,-0.015955405238773035
+L40S 8B GSM8K,segments 50-100,75.0,-0.017490838420100574
+T4 0.6B MultiFieldQA,RTT 50 ms,,-0.06742042544103703
+"T4 1.7B MultiFieldQA, every method",RTT 50 ms,,-0.019773411452488822
+T4 4B MultiFieldQA,RTT 50 ms,,-0.06532147496776805
+"T4 1.7B HotpotQA, every method",RTT 50 ms,,0.0028934818809565276
+"L4 1.7B MultiFieldQA, every method",RTT 50 ms,,-0.03572728548326315
+"L4 8B MultiFieldQA, every method",RTT 50 ms,,0.005623881856270052
+"L40S 1.7B MultiFieldQA, every method",RTT 50 ms,,0.0029674516888734794
+"L40S 8B MultiFieldQA, every method",RTT 50 ms,,-0.061961338856424464
+T4 1.7B GSM8K,RTT 50 ms,,-0.06728978123548372
+L40S 8B GSM8K,RTT 50 ms,,-0.015932706544303888
+T4 0.6B MultiFieldQA,load: T4's 1.9x,,-0.07389607254744635
+"T4 1.7B MultiFieldQA, every method",load: T4's 1.9x,,-0.01819350926741725
+T4 4B MultiFieldQA,load: T4's 1.9x,,-0.06427139909133939
+"T4 1.7B HotpotQA, every method",load: T4's 1.9x,,0.002917128512167655
+"L4 1.7B MultiFieldQA, every method",load: T4's 1.9x,,-0.03919048677801634
+"L4 8B MultiFieldQA, every method",load: T4's 1.9x,,0.005665807916805199
+"L40S 1.7B MultiFieldQA, every method",load: T4's 1.9x,,-0.005108789328200902
+"L40S 8B MultiFieldQA, every method",load: T4's 1.9x,,-0.04737523895593746
+T4 1.7B GSM8K,load: T4's 1.9x,,-0.06562767230746705
+L40S 8B GSM8K,load: T4's 1.9x,,0.0057212866594542385
+T4 0.6B MultiFieldQA,no load changes,,-0.05124867663055925
+"T4 1.7B MultiFieldQA, every method",no load changes,,-0.05624542987070928
+T4 4B MultiFieldQA,no load changes,,-0.07756350736216241
+"T4 1.7B HotpotQA, every method",no load changes,,0.002907497801778458
+"L4 1.7B MultiFieldQA, every method",no load changes,,-0.055295874475892515
+"L4 8B MultiFieldQA, every method",no load changes,,0.005394954239020788
+"L40S 1.7B MultiFieldQA, every method",no load changes,,0.007707577717818026
+"L40S 8B MultiFieldQA, every method",no load changes,,-0.07293170927539848
+T4 1.7B GSM8K,no load changes,,-0.07030089137552452
+L40S 8B GSM8K,no load changes,,-0.01391624884766296

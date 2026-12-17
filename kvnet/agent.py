@@ -1,58 +1,15 @@
-"""LatentMAS split across a TCP link: two agents, two machines.
+"""Send one agent's state to another over TCP and measure the hand-off.
 
-sender  : Planner/Critic/Refiner -> message (latent KV or text) -> codec -> TCP;
-          gets the Judger's reply, writes one JSONL record per item.
-receiver: TCP -> codec -> Judger answers -> reply (answer + timings).
+Read the message path from the top: run_sender chooses a format, sender_message
+builds the shared state, send_one sends it via Wire and waits for serve to reply.
+For document QA, doc_text sends token IDs (the receiver rebuilds the cache) and
+doc_kv sends the cache itself. The receiver answers the same question with either format.
 
+Run the receiver first, then the sender in another terminal:
   uv run python -m kvnet.agent --role receiver --port 5555 --device mps
-  uv run python -m kvnet.agent --role sender --host 127.0.0.1 --port 5555 --fmt kv_full --max_samples 5 --device mps
-
-Several --fmt values run in one pass; formats that need the same sender reasoning share one generation
-(e.g. --fmt chain_text chain_kv hands the Judger identical state two ways).
-
---transport fast (the default): fp16 KV formats (FAST_FMTS) go through kvnet.fastkv (one pinned buffer, sent from
-memory, optional --stripes connections) after the codec's own position selection and RoPE re-rotation; quantized,
-zstd and text formats keep the codec path, and so does --transport codec everywhere (every midterm result; the scripts
-that reproduce those pass it). The receiver reads every frame with fastkv.recv_frame, which handles both. --pipeline
-(auto: on CUDA) overlaps the GPU <-> host copies with the wire on each side that has it: the sender sends each layer
-once copied (formats that ship the cache as is), the receiver copies each layer to the GPU as it lands. Rows record
-the transport, stripes and pipelining each message used. --pipeline off on both hosts (the document scripts' PIPELINE=off)
-leaves the plain striped low-copy path, kvnet.handoff_bench's "striped": on the final run's L40S it moved a 16k-token
-Qwen3-1.7B cache at 16.7 Gbps over 8 streams against 8.8 pipelined (the sender waited 0.48 s on its per-layer copies),
-a 1.25 s hand-off against 1.72, and won from ~4k tokens; on the T4 pipelining won (0.89 s against 1.31), on the L4 the
-two tied. So auto stays the default, and the L40S's document runs can opt out.
-
---task longqa: kvnet.longqa's long-document QA instead of GSM8K (formats notes, doc_text, doc_kv, doc_kv_noinstr, and
-GSM8K's lossy methods on the document's cache, doc_kv_int8 / doc_kv_int4 / doc_kv_topk): the sender reads a document
-plus the question, the receiver gets only the question and the hand-off. --lq_subset picks the LongBench-E set
-(multifieldqa_en_e, or the multi-passage hotpotqa_e / 2wikimqa_e); the receiver reads it from the header, and replies
-report its confidence in the answer (rows: answer_logprob, answer_min_prob). Under --transport fast the lossy document
-formats are built on the sender's GPU (a document's cache is ~30x a GSM8K one): fastkv.pack_quantized quantizes each
-layer there into the pinned buffer (byte for byte the codec's kv_int8 / kv_int4 payload) and the receiver dequantizes
-on its GPU; doc_kv_topk picks and re-rotates positions there (codec.select(device=None)). Neither is pipelined.
-
---policy cost: kvnet.controller picks one format per message instead, before the sender reasons, from the profile
-(--profile), this question's exact KV length (--task longqa: the document's tokens, with a by-length profile), and the
-link (--link online: probed at connect, then updated from every transfer; --link given: the profile's bwpass fit at
---bw_mbps/--rtt_ms). Its decision time counts in t_e2e. Options: --recv_load online|<factor> (receiver load, by-length
-profiles; every reply but the run's first, a warmup, updates the estimate), --reprobe_s (re-probe the link when no
-transfer has measured it for that long), --link_jump (restart the link estimate after a change), --choices (formats it
-may pick). --parity splits like the profile fit (kvnet.controller.folds; for longqa, alternating within length buckets).
-  uv run python -m kvnet.agent --role sender --policy cost --parity odd --max_samples 21 --out results/live.jsonl
---online_sender (with --recv_load online) also corrects each format's sender parts from its own messages
-(kvnet.controller.OnlineLoad). --calibrate K, for a profile measured on other machines: at connect, before the first
-real message, hand off K of the profile's own fit-half items in every format the controller may pick (after item 0, a
-warmup), and rescale the profile's time parts to what they took (kvnet.controller.calibrated; quality stays the
-profile's). Those rows go to --calib_out, not --out (a restart reuses them); every decision records the factors and
-the calibration's seconds, which no row's t_e2e includes.
-
---schedule "n:bw_mbps:load,...": changing conditions, by message (scripts/longqa_dynamic.sh). The run's items after the
-warmup (item 0, which runs under the first segment's conditions) take the segments in order; items past the schedule
-are not run. Between messages, never inside one: the link with --netem on this host (its egress carries the payload;
-the receiver's netem stays delay-only, so RTT holds at --rtt_ms), and the receiver's load with a control frame: the
-receiver (--allow_load_control) starts or stops kvnet.gpu_load and replies once it is running. load: none or
-prefill-loop (smoke: a tiny one, for loopback tests). Rows carry bw_mbps, load, segment and the schedule; the change itself is in no row's time.
+  uv run python -m kvnet.agent --role sender --port 5555 --fmt kv_full --max_samples 5 --device mps
 """
+
 
 import argparse
 import json
@@ -83,50 +40,84 @@ ON_DEVICE = tuple(f for f in codec.DOC_LOSSY if f not in DOC_QUANT)
 sync = fastkv.sync  # wait for the device's queued work (CUDA, MPS) before reading a clock
 
 
-def tokenize(model, messages):
-    prompt = model.render_chat(messages, add_generation_prompt=True)
-    enc = model.tokenizer([prompt], return_tensors="pt", add_special_tokens=False)
-    return enc["input_ids"].to(model.device), enc["attention_mask"].to(model.device)
+def run_sender(model, args, sock, items, done=frozenset(), controller=None, conditions=None, rewarm=False):
+    """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
+    Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
+    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate (every
+    reply but the run's first, a warmup, its load estimate). With --reprobe_s, a stale link estimate is re-probed before
+    the choice, and the probe counts in that message's t_decide. conditions(i) (--schedule): set the link and load for
+    item i before anything of it runs; returns fields for its rows. rewarm (a restart: item 0 is in `done`): item 0 runs
+    again, as the warmup, and only its rows not in `done` are yielded.
+    sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
+    wire = sock if isinstance(sock, Wire) else Wire(sock, args)
+    wire.rope_theta = model.model.config.rope_theta
+    first = True
+    for i, item in items:
+        decision = None
+        again = rewarm and i == 0  # after a restart the warmup runs again (main does not record it twice)
+        if controller is not None:
+            if ("cost", i) in done and not again:
+                continue
+            cond = conditions(i) if conditions else {}
+            t0 = time.perf_counter()
+            t_reprobe = controller.reprobe(wire, getattr(args, "reprobe_s", 0))
+            fmt, decision = controller.choose(ctx_len(model, args, item))
+            decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts (GSM8K), any re-probe, the choice
+            if t_reprobe is not None:
+                decision["t_reprobe"] = t_reprobe
+            groups = {sender_mode(fmt): [fmt]}
+        else:
+            groups = {}
+            for f in args.fmt:
+                if (f, i) not in done or again:
+                    groups.setdefault(sender_mode(f), []).append(f)
+            if not groups:
+                continue
+            cond = conditions(i) if conditions else {}
+        for fmts in groups.values():
+            msg = None  # the previous message's cache is free before the next is built (GPU peak: one, as the receiver;
+            # two 4B caches of a 15k-token document do not fit a T4 next to the weights: the smoke run's docs_long_4b)
+            torch.manual_seed(args.seed)
+            t0 = time.perf_counter()
+            msg = sender_message(model, args, item["question"], fmts[0], item)
+            sync(model.device)
+            t_sender_gen = time.perf_counter() - t0
+            for fmt in fmts:
+                rec = send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision)
+                if cond:
+                    rec.pop("load", None)  # the segment's load replaces --load_label
+                    rec |= cond
+                if controller is not None:
+                    controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first or rec.get("oom") else rec)
+                first = False
+                if again and ("cost" if controller is not None else fmt, i) in done:
+                    print(f"item 0 {fmt}: warmup again after a restart (recorded before, not again)")
+                    continue
+                yield rec
 
 
-def sender_mode(fmt):
-    """Which sender reasoning a format ships: written text (text_mas), latent steps (latent_mas), KV-of-text, or for
-    --task longqa the read document (doc_*) or notes written about it."""
-    if fmt in ("doc_text", "doc_kv", "doc_kv_noinstr", *codec.DOC_LOSSY):
-        return "doc"
-    if fmt == "notes":
-        return "notes"
-    return "text" if fmt == "text" else "chain" if fmt.startswith("chain_") else "latent"
-
-
-@torch.no_grad()
-def chain_message(model, args, question):
-    """KV-of-text: Planner/Critic/Refiner write text, but into one shared cache (latent_mas prompts and cache
-    layout, decoded text instead of latent steps). Returns (ids, cache) with cache = KV of exactly ids, so the
-    KV is a free by-product of writing: chain_kv ships it, chain_text makes the Judger rebuild it from ids."""
-    ids_all, past = [], None
+def sender_message(model, args, question, fmt, item=None):
+    """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*); with
+    --task longqa (item = the document item), notes str or (ids, DynamicCache, layout) (doc_*)."""
+    mode = sender_mode(fmt)
+    if mode in ("doc", "notes"):
+        return doc_message(model, args, item, mode)
+    if mode == "chain":
+        return chain_message(model, args, question)
+    if fmt == "text":
+        context = ""
+        for agent in SENDERS:
+            ids, mask = tokenize(model, text_prompt(agent.role, question, context, "text_mas", args))
+            out, _ = model.generate_text_batch(
+                ids, mask, max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p
+            )
+            context += f"[{agent.name}]:\n{out[0].strip()}\n\n"
+        return context
+    past = None
     for agent in SENDERS:
-        ids, _ = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
-        past_len = past.get_seq_length() if past is not None else 0
-        out = model.model.generate(  # upstream generate_text_batch, keeping token ids instead of decoded text
-            input_ids=ids,
-            attention_mask=torch.ones(1, past_len + ids.shape[-1], dtype=torch.long, device=ids.device),
-            max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p, do_sample=True,
-            pad_token_id=model.tokenizer.pad_token_id, return_dict_in_generate=True, past_key_values=past,
-            cache_position=None if past is None else torch.arange(past_len, past_len + ids.shape[-1], device=ids.device),
-        )  # fmt: skip
-        gen = out.sequences[:, ids.shape[-1] :]
-        # generate() never feeds its last sampled token; feed it so the cache covers every token in ids_all
-        past = model.model(input_ids=gen[:, -1:], past_key_values=out.past_key_values, use_cache=True).past_key_values
-        ids_all += [ids, gen]
-    return torch.cat(ids_all, dim=-1), past
-
-
-@torch.no_grad()
-def prefill(model, ids):
-    """chain_text receiver: recompute the sender's cache from its token ids. logits_to_keep=1 as in generate():
-    full-sequence logits (T x 152k vocab) would add ~20% to prefill and bias the comparison toward KV."""
-    return model.model(input_ids=ids, use_cache=True, logits_to_keep=1).past_key_values
+        ids, mask = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
+        past = model.generate_latent_batch(ids, attention_mask=mask, latent_steps=args.latent_steps, past_key_values=past)
+    return past
 
 
 @torch.no_grad()
@@ -140,26 +131,55 @@ def doc_message(model, args, item, mode):
     return ids, prefill(model, ids), [instr]
 
 
-def latent_prompt_lens(model, args, question):
-    """Each sender agent's prompt length (Planner, Critic, Refiner): in the latent cache, agent i spans [prompt_i]
-    [latent_steps positions] (generate_latent_batch adds exactly that). codec's kv_drop_* formats need these."""
-    return [tokenize(model, latent_prompt(a.role, question, "", "latent_mas", args))[0].shape[-1] for a in SENDERS]
-
-
-def latent_ctx_len(model, args, question):
-    """Length of the cache a latent format ships for this question. The controller needs it before the sender reasons."""
-    return sum(latent_prompt_lens(model, args, question)) + len(SENDERS) * args.latent_steps
-
-
-def ctx_len(model, args, item):
-    """The context length the controller is told (kvnet.controller.ctx_tokens fits profiles on the same quantity):
-    the document's tokens for --task longqa, else the latent cache's length."""
-    return item["doc_tokens"] if args.task == "longqa" else latent_ctx_len(model, args, item["question"])
-
-
-def pipeline_on(args):
-    """--pipeline auto: on for CUDA, the only device where the copies run asynchronously next to the socket."""
-    return args.pipeline == "on" or (args.pipeline == "auto" and str(args.device).startswith("cuda"))
+def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
+    """Send one format, wait for the receiver's answer and timings, then grade and record the exchange."""
+    base = fmt.removesuffix("+zstd")
+    lens = latent_prompt_lens(model, args, item["question"]) if base in codec.DROP else None
+    if isinstance(msg, tuple):  # chain_* / doc_*: (ids, cache[, layout]); *_text ships the ids, the rest the cache
+        ids, cache = msg[:2]
+        if len(msg) > 2:
+            lens = msg[2]
+        n_ctx = ids.shape[-1]
+        msg = ids if fmt in codec.IDS else cache
+    else:
+        n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
+    extra = {"question": item["question"], "seed": args.seed}  # the receiver's Judger samples with this seed
+    if args.task == "longqa":
+        extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens, "lq_subset": args.lq_subset}
+    drop = {}
+    if base in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
+        seed = args.seed * 1_000_003 + i
+        drop = {"dropped_by_agent": codec.drop_counts(base, n_ctx, lens, args.latent_steps, seed),
+                **({"drop_seed": seed} if base in codec.RANDOM_DROP else {})}  # fmt: skip
+    header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
+    reply = transport.recv(wire.sock)[0]
+    row = {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3),
+           "fmt": fmt, "seed": args.seed, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx,
+           "payload_bytes": nbytes, "transport": path, "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer,
+           "controller": decision, **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
+    if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
+        doc = {"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}
+        return {**row, "oom": True, "error": reply.get("error"), **doc}
+    if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
+        f1, em = longqa.score(reply["answer"], item["answers"])
+        row["n_ctx_tokens"] = header["shape"][-2] if "shape" in header else n_ctx
+        grade = {"correct": em == 1.0, "f1": f1, "em": em, "pred": reply["answer"], "gold": item["answers"],
+                 "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset,
+                 "answer_logprob": reply.get("answer_logprob"), "answer_min_prob": reply.get("answer_min_prob")}  # fmt: skip
+    else:
+        pred, correct, exact = grading.grade(reply["answer"], item["gold"])  # numbers compared (kvnet.grading)
+        grade = {"correct": correct, "correct_exact": exact, "pred": pred, "gold": item["gold"]}
+    t_decide = decision["t_decide"] if decision else 0.0
+    return {
+        **row, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
+        "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
+        "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
+        "t_decide": t_decide, "t_sender_gen": t_sender_gen,
+        "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
+        "n_answer_tokens": reply.get("n_answer_tokens"), "answer_cap": reply.get("answer_cap"),
+        "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
+        **grade, "answer": reply["answer"], **drop,
+    }  # fmt: skip
 
 
 class Wire:
@@ -215,101 +235,6 @@ class Wire:
     def close(self):
         for s in self.data or []:
             s.close()
-
-
-def sender_message(model, args, question, fmt, item=None):
-    """Planner/Critic/Refiner. Returns context str (text), DynamicCache (kv_*) or (ids, DynamicCache) (chain_*); with
-    --task longqa (item = the document item), notes str or (ids, DynamicCache, layout) (doc_*)."""
-    if sender_mode(fmt) in ("doc", "notes"):
-        return doc_message(model, args, item, sender_mode(fmt))
-    if sender_mode(fmt) == "chain":
-        return chain_message(model, args, question)
-    if fmt == "text":
-        context = ""
-        for agent in SENDERS:
-            ids, mask = tokenize(model, text_prompt(agent.role, question, context, "text_mas", args))
-            out, _ = model.generate_text_batch(
-                ids, mask, max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p
-            )
-            context += f"[{agent.name}]:\n{out[0].strip()}\n\n"
-        return context
-    past = None
-    for agent in SENDERS:
-        ids, mask = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
-        past = model.generate_latent_batch(ids, attention_mask=mask, latent_steps=args.latent_steps, past_key_values=past)
-    return past
-
-
-def judge(model, args, question, msg, seed=None):
-    """The Judger's answer. It samples (temperature, top_p: LatentMAS's GSM8K setting), seeded per message with the
-    sender's --seed (it comes in the header), so a run is reproducible and another seed is another draw."""
-    if isinstance(msg, str):
-        ids, mask = tokenize(model, text_prompt("judger", question, msg, "text_mas", args))
-        past = None
-    else:
-        ids, mask = tokenize(model, latent_prompt("judger", question, "", "latent_mas", args))
-        past = msg
-    torch.manual_seed(args.seed if seed is None else seed)  # judger samples (upstream hardcodes do_sample=True)
-    out, _ = model.generate_text_batch(
-        ids, mask, max_new_tokens=args.judge_tokens, temperature=args.temperature, top_p=args.top_p, past_key_values=past
-    )
-    return out[0].strip()
-
-
-STRESSORS = {  # --schedule load label -> kvnet.gpu_load arguments
-    "prefill-loop": [],  # its defaults: the midterm's stressor (2048-token prefill + 128-token decode, in a loop)
-    "smoke": ["--prompt_tokens", "32", "--decode_tokens", "4", "--report_s", "1"],  # loopback tests on a CPU
-}
-
-
-class Stressor:
-    """Receiver side of --schedule's load changes: kvnet.gpu_load next to this receiver, started or stopped on a control
-    frame. Only with --allow_load_control, and only the commands in STRESSORS: a frame names a label, never a command.
-    set() replies once the stressor has reported throughput (it has loaded and is running), so the next message is
-    measured under load; it is stopped when the sender's connection ends."""
-
-    def __init__(self, args):
-        self.args, self.proc, self.label = args, None, "none"
-
-    def set(self, label, timeout_s=600):
-        a = self.args
-        if not a.allow_load_control:
-            return {"ok": False, "error": "this receiver was started without --allow_load_control"}
-        if label != "none" and label not in STRESSORS:
-            return {"ok": False, "error": f"unknown load {label!r}; have none, {', '.join(STRESSORS)}"}
-        t0 = time.perf_counter()
-        if label != self.label:
-            self.stop()
-            if label != "none":
-                out = Path(a.stress_out)
-                out.parent.mkdir(parents=True, exist_ok=True)
-                n0 = self._lines(out)
-                cmd = [sys.executable, "-m", "kvnet.gpu_load", *STRESSORS[label], "--out", str(out),
-                       "--model_name", a.model_name, "--device", a.device, "--dtype", a.dtype]  # fmt: skip
-                with open(out.with_suffix(".log"), "a") as log:
-                    self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
-                while self._lines(out) <= n0:  # its first throughput report: loaded and running
-                    if self.proc.poll() is not None or time.perf_counter() - t0 > timeout_s:
-                        self.stop()
-                        return {"ok": False, "error": f"kvnet.gpu_load did not start; see {out.with_suffix('.log')}"}
-                    time.sleep(1)
-            self.label = label
-        return {"ok": True, "load": label, "t_change": time.perf_counter() - t0}
-
-    @staticmethod
-    def _lines(path):
-        return sum(1 for _ in open(path)) if path.exists() else 0
-
-    def stop(self):
-        if self.proc is not None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(60)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
-            self.proc = None
-        self.label = "none"
 
 
 def serve(model, args, srv):
@@ -373,6 +298,156 @@ def serve(model, args, srv):
             stressor.stop()
 
 
+def judge(model, args, question, msg, seed=None):
+    """The Judger's answer. It samples (temperature, top_p: LatentMAS's GSM8K setting), seeded per message with the
+    sender's --seed (it comes in the header), so a run is reproducible and another seed is another draw."""
+    if isinstance(msg, str):
+        ids, mask = tokenize(model, text_prompt("judger", question, msg, "text_mas", args))
+        past = None
+    else:
+        ids, mask = tokenize(model, latent_prompt("judger", question, "", "latent_mas", args))
+        past = msg
+    torch.manual_seed(args.seed if seed is None else seed)  # judger samples (upstream hardcodes do_sample=True)
+    out, _ = model.generate_text_batch(
+        ids, mask, max_new_tokens=args.judge_tokens, temperature=args.temperature, top_p=args.top_p, past_key_values=past
+    )
+    return out[0].strip()
+
+
+# Model inputs and format selection
+
+
+def tokenize(model, messages):
+    prompt = model.render_chat(messages, add_generation_prompt=True)
+    enc = model.tokenizer([prompt], return_tensors="pt", add_special_tokens=False)
+    return enc["input_ids"].to(model.device), enc["attention_mask"].to(model.device)
+
+
+def sender_mode(fmt):
+    """Which sender reasoning a format ships: written text (text_mas), latent steps (latent_mas), KV-of-text, or for
+    --task longqa the read document (doc_*) or notes written about it."""
+    if fmt in ("doc_text", "doc_kv", "doc_kv_noinstr", *codec.DOC_LOSSY):
+        return "doc"
+    if fmt == "notes":
+        return "notes"
+    if fmt == "text":
+        return "text"
+    if fmt.startswith("chain_"):
+        return "chain"
+    return "latent"
+
+
+@torch.no_grad()
+def chain_message(model, args, question):
+    """KV-of-text: Planner/Critic/Refiner write text, but into one shared cache (latent_mas prompts and cache
+    layout, decoded text instead of latent steps). Returns (ids, cache) with cache = KV of exactly ids, so the
+    KV is a free by-product of writing: chain_kv ships it, chain_text makes the Judger rebuild it from ids."""
+    ids_all, past = [], None
+    for agent in SENDERS:
+        ids, _ = tokenize(model, latent_prompt(agent.role, question, "", "latent_mas", args))
+        past_len = past.get_seq_length() if past is not None else 0
+        out = model.model.generate(  # upstream generate_text_batch, keeping token ids instead of decoded text
+            input_ids=ids,
+            attention_mask=torch.ones(1, past_len + ids.shape[-1], dtype=torch.long, device=ids.device),
+            max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_p=args.top_p, do_sample=True,
+            pad_token_id=model.tokenizer.pad_token_id, return_dict_in_generate=True, past_key_values=past,
+            cache_position=None if past is None else torch.arange(past_len, past_len + ids.shape[-1], device=ids.device),
+        )  # fmt: skip
+        gen = out.sequences[:, ids.shape[-1] :]
+        # generate() never feeds its last sampled token; feed it so the cache covers every token in ids_all
+        past = model.model(input_ids=gen[:, -1:], past_key_values=out.past_key_values, use_cache=True).past_key_values
+        ids_all += [ids, gen]
+    return torch.cat(ids_all, dim=-1), past
+
+
+@torch.no_grad()
+def prefill(model, ids):
+    """chain_text receiver: recompute the sender's cache from its token ids. logits_to_keep=1 as in generate():
+    full-sequence logits (T x 152k vocab) would add ~20% to prefill and bias the comparison toward KV."""
+    return model.model(input_ids=ids, use_cache=True, logits_to_keep=1).past_key_values
+
+
+def latent_prompt_lens(model, args, question):
+    """Each sender agent's prompt length (Planner, Critic, Refiner): in the latent cache, agent i spans [prompt_i]
+    [latent_steps positions] (generate_latent_batch adds exactly that). codec's kv_drop_* formats need these."""
+    return [tokenize(model, latent_prompt(a.role, question, "", "latent_mas", args))[0].shape[-1] for a in SENDERS]
+
+
+def latent_ctx_len(model, args, question):
+    """Length of the cache a latent format ships for this question. The controller needs it before the sender reasons."""
+    return sum(latent_prompt_lens(model, args, question)) + len(SENDERS) * args.latent_steps
+
+
+def ctx_len(model, args, item):
+    """The context length the controller is told (kvnet.controller.ctx_tokens fits profiles on the same quantity):
+    the document's tokens for --task longqa, else the latent cache's length."""
+    return item["doc_tokens"] if args.task == "longqa" else latent_ctx_len(model, args, item["question"])
+
+
+def pipeline_on(args):
+    """--pipeline auto: on for CUDA, the only device where the copies run asynchronously next to the socket."""
+    return args.pipeline == "on" or (args.pipeline == "auto" and str(args.device).startswith("cuda"))
+
+
+# Experiment scheduling and calibration
+
+
+STRESSORS = {  # --schedule load label -> kvnet.gpu_load arguments
+    "prefill-loop": [],  # its defaults: the midterm's stressor (2048-token prefill + 128-token decode, in a loop)
+    "smoke": ["--prompt_tokens", "32", "--decode_tokens", "4", "--report_s", "1"],  # loopback tests on a CPU
+}
+
+
+class Stressor:
+    """Receiver side of --schedule's load changes: kvnet.gpu_load next to this receiver, started or stopped on a control
+    frame. Only with --allow_load_control, and only the commands in STRESSORS: a frame names a label, never a command.
+    set() replies once the stressor has reported throughput (it has loaded and is running), so the next message is
+    measured under load; it is stopped when the sender's connection ends."""
+
+    def __init__(self, args):
+        self.args, self.proc, self.label = args, None, "none"
+
+    def set(self, label, timeout_s=600):
+        a = self.args
+        if not a.allow_load_control:
+            return {"ok": False, "error": "this receiver was started without --allow_load_control"}
+        if label != "none" and label not in STRESSORS:
+            return {"ok": False, "error": f"unknown load {label!r}; have none, {', '.join(STRESSORS)}"}
+        t0 = time.perf_counter()
+        if label != self.label:
+            self.stop()
+            if label != "none":
+                out = Path(a.stress_out)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                n0 = self._lines(out)
+                cmd = [sys.executable, "-m", "kvnet.gpu_load", *STRESSORS[label], "--out", str(out),
+                       "--model_name", a.model_name, "--device", a.device, "--dtype", a.dtype]  # fmt: skip
+                with open(out.with_suffix(".log"), "a") as log:
+                    self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+                while self._lines(out) <= n0:  # its first throughput report: loaded and running
+                    if self.proc.poll() is not None or time.perf_counter() - t0 > timeout_s:
+                        self.stop()
+                        return {"ok": False, "error": f"kvnet.gpu_load did not start; see {out.with_suffix('.log')}"}
+                    time.sleep(1)
+            self.label = label
+        return {"ok": True, "load": label, "t_change": time.perf_counter() - t0}
+
+    @staticmethod
+    def _lines(path):
+        return sum(1 for _ in open(path)) if path.exists() else 0
+
+    def stop(self):
+        if self.proc is not None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(60)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+            self.proc = None
+        self.label = "none"
+
+
 def parse_schedule(spec):
     """--schedule 'n:bw_mbps:load,...' -> [(n_messages, bw Mbps, load label)]; bw 0 = unshaped (netem delay only)."""
     segs = []
@@ -413,62 +488,6 @@ class Conditions:
         return {"bw_mbps": bw, "segment": k, "schedule": self.spec, **({"load": load} if load != "none" else {})}
 
 
-def run_sender(model, args, sock, items, done=frozenset(), controller=None, conditions=None, rewarm=False):
-    """Yields one record per (item, fmt) (the shared JSONL contract), skipping (fmt, item) pairs in `done`.
-    Formats with the same sender_mode share one generation (and its t_sender_gen). With a controller, each item gets
-    the one format it picks ("cost" in `done` marks finished items), and every transfer updates its link estimate (every
-    reply but the run's first, a warmup, its load estimate). With --reprobe_s, a stale link estimate is re-probed before
-    the choice, and the probe counts in that message's t_decide. conditions(i) (--schedule): set the link and load for
-    item i before anything of it runs; returns fields for its rows. rewarm (a restart: item 0 is in `done`): item 0 runs
-    again, as the warmup, and only its rows not in `done` are yielded.
-    sock: a Wire, or a connected socket (wrapped in one built from args.transport)."""
-    wire = sock if isinstance(sock, Wire) else Wire(sock, args)
-    wire.rope_theta = model.model.config.rope_theta
-    first = True
-    for i, item in items:
-        decision = None
-        again = rewarm and i == 0  # after a restart the warmup runs again (main does not record it twice)
-        if controller is not None:
-            if ("cost", i) in done and not again:
-                continue
-            cond = conditions(i) if conditions else {}
-            t0 = time.perf_counter()
-            t_reprobe = controller.reprobe(wire, getattr(args, "reprobe_s", 0))
-            fmt, decision = controller.choose(ctx_len(model, args, item))
-            decision["t_decide"] = time.perf_counter() - t0  # tokenizing the prompts (GSM8K), any re-probe, the choice
-            if t_reprobe is not None:
-                decision["t_reprobe"] = t_reprobe
-            groups = {sender_mode(fmt): [fmt]}
-        else:
-            groups = {}
-            for f in args.fmt:
-                if (f, i) not in done or again:
-                    groups.setdefault(sender_mode(f), []).append(f)
-            if not groups:
-                continue
-            cond = conditions(i) if conditions else {}
-        for fmts in groups.values():
-            msg = None  # the previous message's cache is free before the next is built (GPU peak: one, as the receiver;
-            # two 4B caches of a 15k-token document do not fit a T4 next to the weights: the smoke run's docs_long_4b)
-            torch.manual_seed(args.seed)
-            t0 = time.perf_counter()
-            msg = sender_message(model, args, item["question"], fmts[0], item)
-            sync(model.device)
-            t_sender_gen = time.perf_counter() - t0
-            for fmt in fmts:
-                rec = send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision)
-                if cond:
-                    rec.pop("load", None)  # the segment's load replaces --load_label
-                    rec |= cond
-                if controller is not None:
-                    controller.observe(rec["payload_bytes"], rec["t_xfer"], None if first or rec.get("oom") else rec)
-                first = False
-                if again and ("cost" if controller is not None else fmt, i) in done:
-                    print(f"item 0 {fmt}: warmup again after a restart (recorded before, not again)")
-                    continue
-                yield rec
-
-
 def calibrate(model, args, wire, controller, data, fold):
     """--calibrate K: hand off K fit-half items (kvnet.controller.calibration_items, items --first..--max_samples) in
     every format the controller may pick, item 0 first in each as a warmup, through the ordinary fixed path; rescale the
@@ -507,53 +526,6 @@ def calibrate(model, args, wire, controller, data, fold):
                               "t_items": sum(r["t_e2e"] - r["t_sender_gen"] for r in measured) + sum(reads.values()),
                               "t_calib": time.perf_counter() - t0, "out": out, "reused": reused}  # fmt: skip
     return controller.calibration
-
-
-def send_one(model, args, wire, i, item, fmt, msg, t_sender_gen, decision=None):
-    base = fmt.removesuffix("+zstd")
-    lens = latent_prompt_lens(model, args, item["question"]) if base in codec.DROP else None
-    if isinstance(msg, tuple):  # chain_* / doc_*: (ids, cache[, layout]); *_text ships the ids, the rest the cache
-        lens = msg[2] if len(msg) > 2 else lens
-        n_ctx, msg = msg[0].shape[-1], msg[0] if fmt in codec.IDS else msg[1]
-    else:
-        n_ctx = len(model.tokenizer(msg).input_ids) if isinstance(msg, str) else msg.get_seq_length()
-    extra = {"question": item["question"], "seed": args.seed}  # the receiver's Judger samples with this seed
-    if args.task == "longqa":
-        extra |= {"task": "longqa", "max_new_tokens": args.answer_tokens, "lq_subset": args.lq_subset}
-    drop = {}
-    if base in codec.DROP:  # which agents' blocks lost positions; the random controls' seed
-        seed = args.seed * 1_000_003 + i
-        drop = {"dropped_by_agent": codec.drop_counts(base, n_ctx, lens, args.latent_steps, seed),
-                **({"drop_seed": seed} if base in codec.RANDOM_DROP else {})}  # fmt: skip
-    header, nbytes, t_encode, t_xfer, (path, stripes, piped) = wire.send(msg, fmt, extra, lens, drop.get("drop_seed", 0))
-    reply = transport.recv(wire.sock)[0]
-    row = {"item_id": i, "task": args.task, "model": args.model_name, "gpu": getattr(args, "gpu", None), "ts": round(time.time(), 3),
-           "fmt": fmt, "seed": args.seed, "bw_mbps": args.bw_mbps, "rtt_ms": args.rtt_ms, "n_ctx_tokens": n_ctx,
-           "payload_bytes": nbytes, "transport": path, "stripes": stripes, "t_encode": t_encode, "t_xfer": t_xfer,
-           "controller": decision, **({"load": args.load_label} if getattr(args, "load_label", None) else {})}  # fmt: skip
-    if reply.get("oom"):  # the receiver ran out of GPU memory on this message: no answer or receiver timings
-        doc = {"doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset} if args.task == "longqa" else {}
-        return {**row, "oom": True, "error": reply.get("error"), **doc}
-    if args.task == "longqa":  # LongBench scoring; n_ctx_tokens = what was shipped (after any drop)
-        f1, em = longqa.score(reply["answer"], item["answers"])
-        row["n_ctx_tokens"] = header["shape"][-2] if "shape" in header else n_ctx
-        grade = {"correct": em == 1.0, "f1": f1, "em": em, "pred": reply["answer"], "gold": item["answers"],
-                 "doc_tokens": item["doc_tokens"], "lb_id": item["lb_id"], "lq_subset": args.lq_subset,
-                 "answer_logprob": reply.get("answer_logprob"), "answer_min_prob": reply.get("answer_min_prob")}  # fmt: skip
-    else:
-        pred, correct, exact = grading.grade(reply["answer"], item["gold"])  # numbers compared (kvnet.grading)
-        grade = {"correct": correct, "correct_exact": exact, "pred": pred, "gold": item["gold"]}
-    t_decide = decision["t_decide"] if decision else 0.0
-    return {
-        **row, "keep_ratio": args.keep_ratio, "latent_steps": args.latent_steps,
-        "pipeline": {"send": piped, "recv": bool(reply.get("pipelined"))} if path == "fast" else None,
-        "kv_positions": header["shape"][-2] if "shape" in header else None,  # shipped: n_ctx_tokens minus dropped
-        "t_decide": t_decide, "t_sender_gen": t_sender_gen,
-        "t_decode": reply["t_decode"], "t_recv_prefill": reply["t_recv_prefill"], "t_recv_gen": reply["t_recv_gen"],
-        "n_answer_tokens": reply.get("n_answer_tokens"), "answer_cap": reply.get("answer_cap"),
-        "t_e2e": t_decide + t_sender_gen + t_encode + t_xfer + reply["t_decode"] + reply["t_recv_gen"],
-        **grade, "answer": reply["answer"], **drop,
-    }  # fmt: skip
 
 
 # run in their native bfloat16, not float16: fp16's narrower range is a risk for the larger model, and the only GPU that

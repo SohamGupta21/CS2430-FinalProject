@@ -5,6 +5,14 @@ they also run on host a, which is how `session.sh` runs them. *Host* scripts run
 header lists its arguments, environment variables and outputs. How the experiments fit together:
 [`docs/experiments.md`](../docs/experiments.md).
 
+**Choose a starting point**
+
+| Goal | Starting point |
+|---|---|
+| Reproduce paper Figure 5 on a laptop | `scripts/reproduce-figure5` reads the six saved logs. |
+| Inspect the other paper findings | [Paper figure index](../README.md#paper-figure-index) maps the published numbers to their evidence. |
+| Collect new GPU measurements | [Experiment guide](../docs/experiments.md) covers the original final run and the extension. For Figure 5, use the `docs_dynamic` steps in the three extension plans. |
+
 **Running the final session**
 
 | script | where | what |
@@ -12,7 +20,8 @@ header lists its arguments, environment variables and outputs. How the experimen
 | `run_pairs.sh` | laptop | the session's machine pairs one after another, unattended: up, sync, readiness, fresh, the T4 profiles, start, wait, pull, stop, next (resumable: `results/run_pairs.state`); `SMOKE=1`: the smoke run first (`kvnet.smoke` reads it) |
 | `session.sh` | host a | one pair's plan (`t4`, `l4`, `l40s`), run detached so the laptop can be off: `start`, `status`, `stop`, `plan`; retries a failed step (after host b comes back, if it went away) |
 | `aws.sh` | laptop | `up` / `use` / `sync` / `fresh` / `ssh a\|b` / `pull` / `profiles` / `check` / `stop` / `down` for a pair of GPU machines: the T4 pair (`PAIR=t4`, the default) or another (`PAIR=l4 TYPE=g6.xlarge`, `PAIR=l40s TYPE=g6e.xlarge`); each command acts on `PAIR` (else the active pair) |
-| `analyze_final.sh` | laptop | every table and figure of the final report, from the final session alone (`results/final_raw*/`), after `kvnet.verify` |
+| `analyze_final.sh` | laptop | tables and figures from the original final session (`results/final_raw*/`), after `kvnet.verify` |
+| `analyze_ext.sh` | laptop | rebuilds the extension analysis from the three GPU pairs, including the live changing-schedule measurements |
 | `selftest.sh` | anywhere | every self-check: quick by default (~1 min, CPU), `all` adds both agents end to end (~4 min) |
 
 **Measurements** (the steps `session.sh` runs; each also works by hand)

@@ -94,7 +94,7 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | the controller live on GSM8K | `measure.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
 | long-document QA pilot (20 documents, 2 links) | `longqa_pilot.sh` | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
 
-**Final (built and tested off AWS, not run yet): a fresh session that re-runs everything the final report shows**
+**Original final GPU session (completed).** The later extension is described in section 8.
 (order, commands and times in [section 4](#4-the-final-runs-in-order); outputs in `results/final_raw/{a,b}/`):
 
 | experiment | script | output | analyze flag |
@@ -505,7 +505,7 @@ scripts/analyze_ext.sh                                   # the analysis (results
   - the GSM8K drift check;
   - the changing schedule.
 
-`uv run python final_results/ext/make_figures.py` then draws fig12 onward into `final_results/ext/` (its README).
+`uv run python final_results/ext/make_figures.py` then draws fig12 onward into `final_results/ext/ext_run_all_pairs/` (its README).
 Smoke run: `PAIRS=T4=results/ext_smoke_raw OUT=$TMPDIR/ext_smoke RESTORE=0 scripts/analyze_ext.sh`.
 
 **What keeps the final runs' results safe:**

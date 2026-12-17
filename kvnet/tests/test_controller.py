@@ -115,6 +115,17 @@ def test_deg_and_load_pairs():
     assert ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=(1.0, 3.0)).choose(2000)[0] == "doc_text"  # only answers slower
 
 
+def test_replay_and_live_ties_follow_profile_order():
+    profile = ctl.Profile(longqa_records())
+    profile.fmts["doc_kv"] = profile.fmts["doc_text"]
+    choices = ["doc_kv", "doc_text"]  # reverse of profile order
+    load = (2.0, 0.5)
+    replay = ctl.choose_cost(profile, GBPS5, 2000, 5000, 2, load=load, choices=choices)
+    live, decision = ctl.Controller(profile, GBPS5, bw=5000, rtt=2, load=load, choices=choices).choose(2000)
+    assert replay == live == "doc_text"
+    assert decision["pred_e2e"]["doc_text"] == decision["pred_e2e"]["doc_kv"]
+
+
 def test_online_load():
     prof = ctl.Profile(longqa_records(answer_tokens=20))
     c = ctl.Controller(prof, GBPS5, 1.0, 5000, 2, load=ctl.OnlineLoad())

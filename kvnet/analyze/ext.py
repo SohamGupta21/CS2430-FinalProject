@@ -34,6 +34,7 @@ import numpy as np
 from kvnet import controller as ctl
 from kvnet import dynsim
 from kvnet.analyze.common import boot_idx, compute_s, gpu_short, link_name, pct95, section, short
+from kvnet.analyze.figure5 import bw_name, dynamic_rows
 from kvnet.analyze.longqa import measured_slowdown
 
 VARIANT = {"extlqctl": "own", "extgsm": "own", "extlq8bctl": "own", "extlqcal": "T4's, calibrated",
@@ -493,36 +494,6 @@ def drift_rows(pair, final):
     return out
 
 
-def dynamic_rows(pair_name, records):
-    """dynamic.csv: the changing schedule, live (extlqdyn_cost) against every method of the fixed pass on the same
-    documents and schedule (extlqdyn_fixed), per segment and in all."""
-    rs = [r for r in records if r["item_id"] > 0 and not r.get("oom")]
-    fixed = {(r["fmt"], r["item_id"]): r for r in rs if not r.get("controller")}
-    live = {r["item_id"]: r for r in rs if r.get("controller")}
-    if not live:
-        return []
-    fmts = sorted({f for f, _ in fixed})
-    ids = sorted(i for i in live if all((f, i) in fixed for f in fmts))
-    if not ids:
-        return []
-    out = []
-    segs = sorted({fixed[(fmts[0], i)].get("segment", 0) for i in ids})
-    for seg in [*segs, "all"]:
-        sel = [i for i in ids if seg == "all" or fixed[(fmts[0], i)].get("segment", 0) == seg]
-        row = {"pair": pair_name, "segment": seg, "n": len(sel), "live": st.mean(live[i]["t_e2e"] for i in sel),
-               "live_picks": " ".join(f"{f}:{n}" for f, n in Counter(live[i]["fmt"] for i in sel).most_common()),
-               "live_quality": st.mean(live[i]["f1"] for i in sel)}  # fmt: skip
-        for f in fmts:
-            row[f"fixed:{f}"] = st.mean(fixed[(f, i)]["t_e2e"] for i in sel)
-            row[f"quality:{f}"] = st.mean(fixed[(f, i)]["f1"] for i in sel)
-        if seg != "all":
-            r0 = fixed[(fmts[0], sel[0])]
-            bw = r0.get("bw_mbps")
-            row["conditions"] = f"{bw_name(bw)}, {load_of(r0)}"
-        out.append(row)
-    return out
-
-
 def write_csv(path, rows):
     keys = list(dict.fromkeys(k for r in rows for k in r))
     with open(path, "w", newline="") as f:
@@ -533,10 +504,6 @@ def write_csv(path, rows):
 
 def pct(x):
     return "-" if x is None or x == "" else f"{x:+.1%}"
-
-
-def bw_name(bw):
-    return "unshaped" if not bw else f"{bw:g} Mbps"
 
 
 def num(x, fmt=".2f"):

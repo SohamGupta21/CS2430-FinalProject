@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every table and figure of the final report from the final session alone: the files `DEST=results/final_raw
+# Analyze the original final session (the extension has its own analyze_ext.sh): the files `DEST=results/final_raw
 # scripts/aws.sh pull` brings back after `scripts/aws.sh fresh` (docs/experiments.md, section 4). Nothing comes from the
 # midterm's results. The GSM8K pass and the bandwidth pass are required; every other input is passed when its files
 # exist, and the ones missing are listed (their sections are left out). Prints the command, then runs it.

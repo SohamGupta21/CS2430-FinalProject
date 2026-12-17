@@ -2,7 +2,7 @@
 
 This folder holds what the ext run adds to the final run's results (`final_results/`, read only). The ext run answers
 the professor's feedback: test the controller on every Figure 1a method, on both tasks, not only on text against the
-full cache. It covers figures fig12 onward, the data behind each one, and (once the run is analyzed) the digest
+full cache. It covers figures fig12 onward, the data behind each one, and the digest
 `RESULTS_EXT.md`. The plan and how to run it are in `docs/experiments.md`, section 8.
 
 **Status (2026-12-12):**
@@ -10,11 +10,11 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
   `scripts/analyze_ext.sh` runs end to end on it. It found the netem bug below, fixed in PR #72 before the full run.
 - The full ext run is done on all three pairs: T4, L4 and L40S, pulled to `results/ext_raw/`, `results/ext_raw_l4/` and
   `results/ext_raw_l40s/` and analyzed (2026-12-12). `RESULTS_EXT.md` is the digest over the three, and `analysis/`
-  holds copies of the analysis and an independent cross-check. Every GPU instance is stopped.
+  holds an independent cross-check. Every GPU instance is stopped.
 - The offline simulation grid over the final run's data (`results/ext/sim/`) is done. fig13-fig15 and the simulated
   panel of fig17 are drawn from it.
 - Everything live (fig12, fig16, fig18, fig19, the live panel of fig17) and the ext document setups in the grid
-  (every method, the lossy caches included) come once the run is pulled and analyzed. `RESULTS_EXT.md` is written then.
+  (every method, the lossy caches included) are included in the December 12 analysis.
 
 ## Files
 
@@ -23,8 +23,9 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
 | `ext_run_all_pairs/figures/fig12..fig19_*.png` | **the current figures** (2026-12-12): drawn from the ext run's T4, L4 and L40S data; one claim each, title = the takeaway, computed from the data |
 | `ext_run_all_pairs/data/fig12..fig19_*.csv` | the numbers plotted in each current figure |
 | `make_figures.py` | draws the figures from `results/ext/`: `uv run python final_results/ext/make_figures.py` (use `--out` to choose another directory); a figure whose input is missing is skipped |
-| `RESULTS_EXT.md` | the digest (after the run): what is new, each figure's numbers, caveats |
-| `analysis/` | (after the run) copies of `results/ext/live/summary.md`, `results/ext/sim_ext/summary.md` and `results/ext/verify.txt` |
+| `RESULTS_EXT.md` | the digest: what is new, each figure's numbers, caveats |
+| [Run outputs](../../results/ext/) | [Live measurements](../../results/ext/live/summary.md), [simulation](../../results/ext/sim_ext/summary.md), and [verification](../../results/ext/verify.txt) |
+| [Independent cross-check](analysis/crosscheck.md) | Results recomputed separately from the raw logs |
 
 ## Figures
 
@@ -109,10 +110,6 @@ Found while analyzing the ext smoke run.
 ```bash
 scripts/analyze_ext.sh                                   # results/ext/{verify.txt,sim_ext,live} from the pulls
 uv run python -m kvnet.simgrid                           # results/ext/sim (the final run's setups; ~10 min, done)
-mkdir -p final_results/ext/analysis
-cp results/ext/live/summary.md final_results/ext/analysis/live_summary.md
-cp results/ext/sim_ext/summary.md final_results/ext/analysis/sim_ext_summary.md
-cp results/ext/verify.txt final_results/ext/analysis/
 uv run python final_results/ext/make_figures.py
 ```
 

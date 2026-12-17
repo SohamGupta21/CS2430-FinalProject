@@ -38,48 +38,28 @@ NBW=$(echo $BWS | wc -w | tr -d ' ') NLOAD=$(echo $LOADS | wc -w | tr -d ' ')
 # ~1 s answer; slower under load), plus ~2 min per stressor start and ~3 min for model loads
 echo "plan: ~$((N / 2)) documents x $NBW links x $NLOAD receiver loads, ~$((N / 2 * 5 * NBW * NLOAD / 60 + 2 * NLOAD + 3)) min ($(date +%H:%M:%S))"
 
-# pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
-$BB "pkill -f '[k]vnet.agent'; true"
-$BB "pkill -f '[k]vnet.gpu_load'; true"
-$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port 5557 >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
-cleanup() {
-  unshape
-  $BB "pkill -f '[k]vnet.gpu_load'; true"
-  $BB "pkill -f '[k]vnet.agent'; true"
-}
-trap cleanup EXIT
+start_receiver "$AGENT" "5557" "${TAG}"
 for load in $LOADS; do
-  if [[ $load != none ]]; then  # the stressor next to the receiver; wait (up to 5 min) for its first throughput report
-    n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-    $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl >> results/${TAG}_stress.log 2>&1 < /dev/null &)"
-    for _ in $(seq 30); do
-      n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-      [[ ${n:-0} -gt ${n0:-0} ]] && break
-      sleep 10
-    done
-    [[ ${n:-0} -gt ${n0:-0} ]] || { echo "stressor never reported; see kvnet/results/${TAG}_stress.log on b"; exit 1; }
-  fi
+  if [[ $load != none ]]; then start_receiver_load "${TAG}" "${MODEL:-}"; fi
   for bw in $BWS; do
     echo "load=$load bw=$bw Mbps ($(date +%H:%M:%S))"
     shape $bw $RTT
     LABEL=""
     if [[ $load != none ]]; then LABEL="--load_label $load"; fi
     # grep may find nothing on a resumed, finished setting: the agent's own exit status decides failure (pipefail)
-    $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5557 --task longqa --doc_tokens 1000 $DOC_MAX --policy cost --profile $PROFILE --choices $CHOICES --acc_tol $ACC_TOL --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load $RECV_LOAD $EXTRA --transport $TRANSPORT --stripes $STRIPES --parity odd --max_samples $N --bw_mbps $bw --rtt_ms $RTT $LABEL --out results/${TAG}_bw${bw}_${load}.jsonl 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered -E '^(probe|item)' || true; }" \
-      || { echo "controller run failed at load=$load bw=$bw; see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
-    gone=0
-    if [[ $load != none ]]; then $BB "pgrep -f '[k]vnet.gpu_load' >/dev/null" || gone=$?; fi  # 1: no stressor (255: ssh)
-    if [[ $gone == 1 ]]; then  # rows that claim a load they ran without
-      out=${TAG}_bw${bw}_${load}.jsonl stamp=$(date -u +%Y%m%dT%H%M%SZ)
-      $A "mv kvnet/results/$out kvnet/results/$out.partial-$stamp"
-      echo "the stressor died during load=$load bw=$bw (see kvnet/results/${TAG}_stress.log on b): results/$out moved"
-      echo "aside to $out.partial-$stamp; rerun to measure it again"
+    out=${TAG}_bw${bw}_${load}.jsonl
+    rc=0
+    $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port 5557 --task longqa --doc_tokens 1000 $DOC_MAX --policy cost --profile $PROFILE --choices $CHOICES --acc_tol $ACC_TOL --link online --reprobe_s $REPROBE_S --link_jump $LINK_JUMP --recv_load $RECV_LOAD $EXTRA --transport $TRANSPORT --stripes $STRIPES --parity odd --max_samples $N --bw_mbps $bw --rtt_ms $RTT $LABEL --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered -E '^(probe|item)' || true; }" \
+      || rc=$?
+    if [[ $load != none ]]; then check_receiver_load "$out"; fi
+    if [[ $rc != 0 ]]; then
+      echo "controller run failed at load=$load bw=$bw; see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"
       exit 1
     fi
-    gate a docs "results/${TAG}_bw${bw}_${load}.jsonl" || exit $?  # kvnet.gate; 3 stops the session
+    gate a docs "results/$out" || exit $?  # kvnet.gate; 3 stops the session
   done
   if [[ $load != none ]]; then
-    $BB "pkill -f '[k]vnet.gpu_load'; true" >/dev/null
+    stop_receiver_load >/dev/null
     sleep 5
   fi
 done

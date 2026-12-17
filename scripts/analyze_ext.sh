@@ -9,7 +9,6 @@
 #                the changing schedule
 # results/ext/sim (the grid over the final run's setups, committed) is read by the figures, not rebuilt here: `uv run
 # python -m kvnet.simgrid` rebuilds it (~10 min). The pairs not pulled yet are listed and left out. Then, for the report:
-#   cp -r results/ext/sim results/ext/sim_ext results/ext/live results/ext/verify.txt final_results/ext/analysis/
 #   uv run python final_results/ext/make_figures.py
 #
 #   scripts/analyze_ext.sh       env: OUT=results/ext  FINAL=results/final_raw  N_RANDOM=20  N_SENS=10

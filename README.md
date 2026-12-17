@@ -29,9 +29,28 @@ On the L40S the controller chose token IDs for 65 of 72 documents. A fast receiv
 | Time | Open | Follow one question |
 | --- | --- | --- |
 | 0–3 min | This page and the Figure 5 chart | When is moving a large cache cheaper than sending IDs and recomputing? Distinguish the fixed winner over the whole run from the winner of any one segment. |
-| 3–9 min | [agent.py](kvnet/agent.py) | Start at `run_sender`. For one document, follow `sender_message` → `doc_message` → `send_one`. The sender already has IDs and a cache. Which one reaches `Wire.send`? In `serve`, the receiver rebuilds the cache for token IDs and calls `longqa.solve` for document QA (`judge` handles GSM8K). The row returned by `send_one` records bytes, timing, chosen format and answer score. |
-| 9–14 min | [controller.py](kvnet/controller.py) | Read `choose_cost`, then `Controller.choose` and `Controller.observe`. The profile predicts time and quality by format. The controller filters by quality, picks the lowest predicted time, then updates its estimates using the completed hand-off. |
-| 14–20 min | [figure5.py](kvnet/analyze/figure5.py) → [dynamic_rows](kvnet/analyze/ext.py) → [plot_schedule](final_results/ext/make_figures.py) | The command reads `extlqdyn_cost.jsonl` and `extlqdyn_fixed.jsonl` for each GPU pair, drops the warm-up, matches documents and conditions, averages measured end-to-end seconds, then draws the three panels. The [archived plot and baseline data](final_results/ext/ext_run_all_pairs/) list this as `fig19_live_changing_schedule`. |
+| 3–9 min | [agent.py](kvnet/agent.py) | Follow one live document: `run_sender` asks `Controller.choose` for a format, `sender_message` prepares IDs and cache, then `send_one` hands one to `Wire.send`. In `serve`, the receiver rebuilds the cache if it got IDs, calls `longqa.solve`, and sends back its answer and timings. |
+| 9–14 min | [controller.py](kvnet/controller.py) | Start at `Controller.choose`. Follow `_rank_formats`: filter formats by quality, predict time for each eligible format, pick the fastest. After the reply, `Controller.observe` updates the estimates for the next document. |
+| 14–20 min | [figure5.py](kvnet/analyze/figure5.py) | Follow `read_study` → `dynamic_rows` → `rank_schedule`: match the logs, average the measurements, then pick the best fixed format across the whole schedule. Compare the regenerated output to the [archive PNG](final_results/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png) and [CSV](final_results/ext/ext_run_all_pairs/data/fig19_live_changing_schedule.csv). |
+
+## Paper figure index
+
+Use paper numbers during the review. The filenames below use experiment numbers. Figures 2–5 and Table 1 are the main evaluation. Figures 6–9 are appendix checks.
+
+| Paper | What it shows | Reproduction evidence in this repo |
+| --- | --- | --- |
+| Fig. 1 | How the sender chooses a format and the receiver answers | Architecture diagram. Trace the code above. |
+| Fig. 2 | GSM8K latency versus bandwidth on T4 at 2 ms RTT | [Latency curves](final_results/analysis/figures/fig1_latency_vs_bw_rtt2.png) from the compute and link measurements. |
+| Fig. 3 | Link speed at which sending the cache beats re-reading, by GPU, model and context length | [Break-even data](final_results/data/fig02_breakeven_across_gpus.csv). |
+| Fig. 4 | Cache time divided by re-read time on long documents | [Document measurements](final_results/data/fig04_long_docs_cache_vs_reread.csv). Below one favors cache. |
+| Table 1 | How removing the Critic prompt changes template copying and GSM8K accuracy | [Six formats](final_results/data/fig01_causal_template_copying.csv) and [paired wins, losses and adjusted p-values](final_results/analysis/summary.md#causal-test-does-the-critics-prompt-make-the-judger-copy-its-template-200-items-qwen3-17b). |
+| Fig. 5 | Live controller versus fixed methods as bandwidth and receiver load change | `scripts/reproduce-figure5`. The [three extension plans](scripts/session.sh) specify the actual measurement settings in their `docs_dynamic` steps. |
+| Fig. 6 | Measured cache hand-off speedup on each GPU pair | [Hand-off measurements](final_results/data/fig03_measured_handoff_speedup.csv). Above one favors cache. |
+| Fig. 7 | GSM8K accuracy over three draws, with 95% intervals, for 1.7B and 8B models | [Three-draw results](final_results/data/fig11_gsm8k_three_draws_by_model.csv). |
+| Fig. 8 | Live controller time versus the best eligible fixed method on fixed links | [Live comparisons](final_results/ext/ext_run_all_pairs/data/fig12_live_controller_vs_best_method.csv). |
+| Fig. 9 | Cost of disabling individual controller features in simulation | [Ablations](final_results/ext/ext_run_all_pairs/data/fig14_ablations.csv). |
+
+To rebuild from measurements, [the final analysis](scripts/analyze_final.sh) covers Figures 2–4, 6–7 and Table 1. Its [plotting instructions](final_results/README.md#regenerating) regenerate the plotted tables from the analysis summary. For Figures 8–9, use the [extension regeneration instructions](final_results/ext/README.md#regenerating). These paths use saved runs. The [GPU experiment guide](docs/experiments.md) covers collecting fresh measurements.
 
 ## Other paper results
 

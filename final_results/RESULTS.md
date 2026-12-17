@@ -453,7 +453,7 @@ us-east-2 / us-west-2 can be withdrawn.
 | fig02_breakeven_across_gpus | break-even link speed by context length, model (0.6B-8B) and GPU (T4, L4, L40S), against each pair's own link; "never" on L40S |
 | fig03_measured_handoff_speedup | measured cache vs recompute: 1.5-3.9x faster on T4, 0.63-1.12x on L4, 0.30-0.49x on L40S beyond 256 tokens |
 | fig04_long_docs_cache_vs_reread | documents: identical answers; time ratio vs link goodput, by model (T4) and by GPU (1.7B: T4, L4, L40S) |
-| fig05_controller_changing_conditions | live and simulated: controller within ~3% of oracle when conditions change |
+| fig05_controller_changing_conditions | live and simulated: controller within ~3% of oracle when conditions change. Paper Figure 5 instead compares the live controller with eligible fixed methods ([extension fig19](ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png)). |
 | fig06_controller_live_documents | live controller vs best fixed, 12 conditions on T4, L4 and L40S; the T4's profile costs 9-12% on the L40S |
 | fig07_gsm8k_formats | GSM8K accuracy vs message size, and compute per question |
 | fig08_controller_replay_robustness | mean and worst overhead of each policy over 12 link/load settings |

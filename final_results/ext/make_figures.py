@@ -11,6 +11,7 @@ whose input is not there yet is skipped, and the script says which.
 
 import argparse
 import csv
+import sys
 import statistics as st
 from pathlib import Path
 
@@ -22,29 +23,24 @@ from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm  # noqa: E40
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 
+# Direct execution from final_results/ext also supports imports from the repo root.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from kvnet.analyze import figure5
+from kvnet.analyze.chart_style import (
+    AQUA, BLUE, CHART_STYLE, INK, INK2, NEUTRAL, ORANGE, PAIR_COLOR, PALE,
+    header, link_label, load_label, note, save_plot, sp, spread,
+)
+
 HERE = Path(__file__).resolve().parent
 
-# final_results/make_figures.py's palette (validated: dataviz validate_palette.js, light mode; slots 2-3 sit under 3:1
-# contrast, so every chart carries direct labels and a CSV)
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
-INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
-NEUTRAL, PALE = "#9c9c9c", "#d9d9d9"
-PAIR_COLOR = {"T4": BLUE, "L4": ORANGE, "L40S": AQUA}  # one color per GPU pair, in every figure
 # diverging: faster than the baseline (below 0) blue, slower orange, a neutral midpoint; tints, so cell text stays legible
 DIVERGE = LinearSegmentedColormap.from_list("ext", ["#7fb3ee", "#f4f4f4", "#f9ae86"])
 
-plt.rcParams.update({
-    "font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 10.5, "axes.titlesize": 12, "axes.titleweight": "bold", "axes.titlelocation": "left",
-    "axes.labelcolor": INK2, "axes.edgecolor": AXIS, "axes.linewidth": 0.8,
-    "xtick.color": INK2, "ytick.color": INK2, "text.color": INK,
-    "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
-    "axes.spines.top": False, "axes.spines.right": False,
-    "legend.frameon": False, "figure.dpi": 100, "savefig.dpi": 200, "savefig.bbox": "tight",
-    "figure.facecolor": "white", "axes.facecolor": "white",
-})  # fmt: skip
+plt.rcParams.update(CHART_STYLE)
 
-PRIMARY = 0.05  # the live runs' budget (scripts/session.sh EXT_TOL) and the simulator's compact tables'
+PRIMARY = figure5.QUALITY_BUDGET  # the live runs' budget (scripts/session.sh EXT_TOL) and the simulator's compact tables'
 BUDGETS = (0.0, 0.02, 0.05, 0.1)
 ABLATIONS = ["full", "no online link", "no jump reset", "no re-probing", "no load estimate", "no sender estimate",
              "length-blind", "static", "oracle"]  # fmt: skip
@@ -63,57 +59,8 @@ def f(x):
     return None if x in (None, "", "None", "nan") else float(x)
 
 
-def link_label(bw):
-    bw = float(bw)
-    return "unshaped" if bw == 0 else f"{bw / 1000:g} Gbps" if bw >= 1000 else f"{bw:g} Mbps"
-
-
-def load_label(load):
-    return "idle" if load in ("none", "", None) else "busy"
-
-
-def save(fig, name, rows, header, output=None):
-    png = (output or FIG) / f"{name}.png"
-    csv_path = (output or DATA) / f"{name}.csv"
-    fig.savefig(png)
-    plt.close(fig)
-    with open(csv_path, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(header)
-        w.writerows(rows)
-    print(f"Wrote {png} and {csv_path}")
-
-
-def note(fig, text, below_in=0.75):
-    """The figure's footnote, below_in inches under its lowest axes (room for tick labels and the x label)."""
-    y = min(ax.get_position().y0 for ax in fig.axes if ax.get_visible()) - below_in / fig.get_figheight()
-    fig.text(0.01, y, text, ha="left", va="top", fontsize=8.5, color=INK2, wrap=True)
-
-
-def header(fig, title, handles=None, pad_in=0.42):
-    """The takeaway title and the legend above the top axes and their titles (pad_in: what sits above the axes)."""
-    h = fig.get_figheight()
-    y = max(ax.get_position().y1 for ax in fig.axes) + pad_in / h
-    if handles:
-        fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.01, y), ncol=len(handles), fontsize=9,
-                   handletextpad=0.4, columnspacing=1.4, borderaxespad=0)  # fmt: skip
-        y += 0.34 / h
-    fig.suptitle(title, x=0.01, y=y + 0.06 / h, ha="left", va="bottom", fontsize=13, fontweight="bold")
-
-
-def spread(ys, gap):
-    """End-label positions: ys moved apart to at least gap, in their order (label collisions)."""
-    order = sorted(range(len(ys)), key=lambda i: ys[i])
-    out = list(ys)
-    for a, b in zip(order, order[1:]):
-        out[b] = max(out[b], out[a] + gap)
-    return out
-
-
-def sp(v, digits=1):
-    """A signed percentage without a '-0.0%'."""
-    s = f"{v:+.{digits}%}"
-    return s.replace("-", "+") if float(s.rstrip("%")) == 0 else s
+def save(fig, name, rows, header):
+    save_plot(fig, name, rows, header, FIG, DATA)
 
 
 def skip(name, why):
@@ -619,45 +566,7 @@ def fig19_changing():
     rows = read("live", "dynamic.csv")
     if not rows:
         return skip(name, "no live/dynamic.csv")
-    plot_schedule(rows, name)
-
-
-def plot_schedule(rows, name, output=None):
-    pairs = [p for p in PAIR_COLOR if any(r["pair"] == p for r in rows)]
-    fig, axes = plt.subplots(1, len(pairs), figsize=(5.6 * len(pairs), 4.6), squeeze=False, gridspec_kw={"wspace": 0.3})
-    out, summ = [], []
-    for ax, p in zip(axes[0], pairs):
-        rs = [r for r in rows if r["pair"] == p and r["segment"] != "all"]
-        tot = next(r for r in rows if r["pair"] == p and r["segment"] == "all")
-        fmts = [k.removeprefix("fixed:") for k in rs[0] if k.startswith("fixed:") and f(rs[0][k]) is not None]
-        xs = range(len(rs))
-        q = {m: f(tot[f"quality:{m}"]) for m in fmts}  # the best within the live runs' budget over the whole schedule
-        best = min([m for m in fmts if q[m] >= max(q.values()) - PRIMARY - 1e-9], key=lambda m: f(tot[f"fixed:{m}"]))
-        ends = []
-        for m in fmts:
-            ys = [f(r[f"fixed:{m}"]) for r in rs]
-            ax.plot(xs, ys, "-", color=NEUTRAL if m == best else PALE, lw=1.6 if m == best else 1, zorder=2)
-            ends.append((ys[-1], m))
-        y0, y1 = ax.get_ylim()
-        for (_, m), y in zip(ends, spread([y for y, _ in ends], 0.045 * (y1 - y0))):
-            ax.text(len(rs) - 1 + 0.08, y, m, va="center", fontsize=7.5, color=INK2 if m == best else NEUTRAL)
-        ax.plot(xs, [f(r["live"]) for r in rs], "-o", color=PAIR_COLOR[p], lw=2.2, ms=6, zorder=3)
-        conds = [r["conditions"].split(", ") for r in rs]
-        ax.set_xticks(list(xs), [(link_label(c[0].removesuffix(" Mbps")) if c[0].endswith("Mbps") else c[0]) + "\n" + load_label(c[1])
-                                 for c in conds], fontsize=8)  # fmt: skip
-        ax.set_xlim(-0.3, len(rs) - 1 + 0.9)
-        ax.set_ylabel("mean s per message")
-        live, b = f(tot["live"]), f(tot[f"fixed:{best}"])
-        ax.set_title(f"{p}: live {live:.2f} s, best single within budget ({best}) {b:.2f} s", fontsize=10.5)
-        summ.append((p, live / b - 1))
-        out += [[p, r["segment"], r.get("conditions", ""), r["n"], r["live"], r["live_picks"], best, r[f"fixed:{best}"]] for r in rs]
-        out.append([p, "all", "", tot["n"], tot["live"], tot["live_picks"], best, tot[f"fixed:{best}"]])
-    header(fig, "Over a changing link and load, live: " + "; ".join(f"{p} {sp(d, 0)}" for p, d in summ) + " against the best single method")
-    note(fig, "Colored: the live controller per segment; gray: every method in the fixed pass over the same documents and "
-         f"schedule (darker: the fastest over the whole schedule among those within {PRIMARY * 100:g} points of the best mean "
-         "F1 there, chosen afterwards). Source: extlqdyn_fixed and extlqdyn_cost measurements.")
-    save(fig, name, out, ["pair", "segment", "conditions", "n", "live_s", "live_picks", "best_single", "best_single_s"], output)
-    return summ
+    figure5.plot_schedule(figure5.rank_schedule(rows), name, FIG, DATA)
 
 
 def main():

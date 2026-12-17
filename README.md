@@ -4,7 +4,19 @@ CS 2430 final project · Soham Gupta, Dhruv Patel, Yash Ravipati
 
 Two machines run the same language model. The sender has already processed a document. It can send token IDs and let the receiver read it again, or send the model's cached keys and values (KV cache) so the receiver can start answering immediately. The cache saves GPU work but costs more bytes. The controller chooses a format per document using the estimated link speed, receiver load, and answer quality.
 
-## Reproduce paper Figure 5 on a laptop
+## Reproduce the whole paper on a laptop
+
+From the repository root, run:
+
+```bash
+scripts/reproduce-paper
+```
+
+Open `results/paper/` for **figure1.png through figure9.png** and **table1.csv**, numbered to match the submission. Figure 1 redraws the architecture. Figures 2 and 5 use the raw experiment logs. Figures 3, 4, 6, 7 and Table 1 use the archived final analysis summary. Figures 8 and 9 use the saved live comparisons and simulation results. Plots use the repository’s chart styling. This command requires uv and downloads plotting dependencies on its first run.
+
+The [paper figure index](#paper-figure-index) explains each output. To use freshly recomputed intermediate results, supply `--summary PATH/summary.md --extension DIR`; the extension directory must contain `live/live.csv`, `sim/rows.csv`, and `sim_ext/rows.csv`. The [final](final_results/README.md#regenerating) and [extension](final_results/ext/README.md#regenerating) instructions describe how to produce those inputs from the recorded runs.
+
+## Reproduce Figure 5 alone
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) on your path:
 

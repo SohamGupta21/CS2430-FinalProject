@@ -9,6 +9,7 @@ header lists its arguments, environment variables and outputs. How the experimen
 
 | Goal | Starting point |
 |---|---|
+| Reproduce the paper on a laptop | `scripts/reproduce-paper` generates all nine figures and Table 1 in paper order. |
 | Reproduce paper Figure 5 on a laptop | `scripts/reproduce-figure5` reads the six saved logs. |
 | Inspect the other paper findings | [Paper figure index](../README.md#paper-figure-index) maps the published numbers to their evidence. |
 | Collect new GPU measurements | [Experiment guide](../docs/experiments.md) covers the original final run and the extension. For Figure 5, use the `docs_dynamic` steps in the three extension plans. |

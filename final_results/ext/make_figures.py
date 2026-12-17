@@ -3,7 +3,7 @@
 Run from the repo root:  uv run python final_results/ext/make_figures.py
 Input:  results/ext/ (scripts/analyze_ext.sh): sim/rows.csv (the simulation grid over the final run's setups),
         sim_ext/rows.csv (the ext run's document setups, every method), live/*.csv (the live runs, kvnet.analyze.ext)
-Output: final_results/ext/figures/figNN_*.png and final_results/ext/data/figNN_*.csv (the numbers behind each figure)
+Output: final_results/ext/ext_run_all_pairs/{figures/figNN_*.png,data/figNN_*.csv} (the numbers behind each figure)
 
 The style is final_results/make_figures.py's (palette, fonts, title = the takeaway, computed from the data). A figure
 whose input is not there yet is skipped, and the script says which.
@@ -664,7 +664,7 @@ def main():
     global FIG, DATA, SRC
     p = argparse.ArgumentParser(description="the ext run's figures (fig12 onward)")
     p.add_argument("--src", default="results/ext", help="scripts/analyze_ext.sh's output (sim/, sim_ext/, live/)")
-    p.add_argument("--out", default=str(HERE), help="figures/ and data/ go here")
+    p.add_argument("--out", default=str(HERE / "ext_run_all_pairs"), help="figures/ and data/ go here")
     args = p.parse_args()
     SRC, out = Path(args.src), Path(args.out)
     FIG, DATA = out / "figures", out / "data"

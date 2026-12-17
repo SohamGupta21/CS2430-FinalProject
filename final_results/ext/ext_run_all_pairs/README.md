@@ -1,14 +1,12 @@
 # ext_run_all_pairs/: the ext run's figures, from all three GPU pairs
 
-Drawn 2026-12-12 by `uv run python final_results/ext/make_figures.py --out final_results/ext/ext_run_all_pairs` from
+Drawn 2026-12-12 by `uv run python final_results/ext/make_figures.py` from
 `results/ext/` (`scripts/analyze_ext.sh` over the T4, L4 and L40S pulls, main 845047e). These are the figures to use.
 
 - `figures/fig12..fig19_*.png`: one claim each; each title is computed from the data.
 - `data/fig12..fig19_*.csv`: the numbers plotted in each figure.
 
-The earlier set in `../figures/` and `../data/` (fig13-fig15 and fig17, drawn 2026-12-08 before the ext run, from the
-final run's simulation grid only) is kept unchanged for the record. The numbers behind every figure are discussed in
-`../RESULTS_EXT.md`.
+The [results digest](../RESULTS_EXT.md) explains the numbers behind each figure.
 
 | figure | what it shows |
 |---|---|

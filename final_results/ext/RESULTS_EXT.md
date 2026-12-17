@@ -599,6 +599,4 @@ python3 -I final_results/ext/analysis/crosscheck.py > final_results/ext/analysis
 touched.
 
 **Figures.** `ext_run_all_pairs/figures/` (fig12-fig19) is drawn from these outputs, all three pairs:
-`uv run python final_results/ext/make_figures.py --out final_results/ext/ext_run_all_pairs`. The older
-`figures/` (fig13-fig15, fig17, drawn 2026-12-08 before the ext run, from the final run's simulation only) is kept
-as it was.
+`uv run python final_results/ext/make_figures.py`.

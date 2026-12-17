@@ -1,3 +1,0 @@
-source,pair_or_setup,task,bw_mbps,load,t4_as_is_vs_best_fixed,calibrated_vs_best_fixed,own_vs_best_fixed,best_fixed,factors
-sim,L4 1.7B MultiFieldQA,,,changing,-0.04046967826463657,0.016702931608384326,-0.041886239311901954,,
-sim,L40S 1.7B MultiFieldQA,,,changing,0.02739042256045109,0.12425159472498232,0.0076277087455097915,,

@@ -22,8 +22,7 @@ full cache. It covers figures fig12 onward, the data behind each one, and (once 
 |---|---|
 | `ext_run_all_pairs/figures/fig12..fig19_*.png` | **the current figures** (2026-12-12): drawn from the ext run's T4, L4 and L40S data; one claim each, title = the takeaway, computed from the data |
 | `ext_run_all_pairs/data/fig12..fig19_*.csv` | the numbers plotted in each current figure |
-| `figures/`, `data/` | the earlier set, kept as it was: fig13-fig15 and fig17 drawn 2026-12-08, before the ext run, from the final run's simulation grid only (no ext data, no live panels) |
-| `make_figures.py` | draws the figures from `results/ext/`: `uv run python final_results/ext/make_figures.py --out final_results/ext/ext_run_all_pairs` (without `--out` it writes `figures/` and `data/`, over the earlier set); a figure whose input is missing is skipped |
+| `make_figures.py` | draws the figures from `results/ext/`: `uv run python final_results/ext/make_figures.py` (use `--out` to choose another directory); a figure whose input is missing is skipped |
 | `RESULTS_EXT.md` | the digest (after the run): what is new, each figure's numbers, caveats |
 | `analysis/` | (after the run) copies of `results/ext/live/summary.md`, `results/ext/sim_ext/summary.md` and `results/ext/verify.txt` |
 
@@ -120,7 +119,7 @@ uv run python final_results/ext/make_figures.py
 ## Rules for anyone (person or agent) using this folder
 
 - `results/ext/*/summary.md` and their CSVs are the source of truth; `RESULTS_EXT.md` quotes them. Every figure's
-  numbers are in `data/`. Do not invent numbers that are not there.
+  numbers are in [the all-pairs data directory](ext_run_all_pairs/data/). Do not invent numbers that are not there.
 - Keep the caveats with any claim you lift:
   - The baseline is chosen afterwards, with the true quality of each method on the held-out items. The controller only
     has its fit-half estimates, so at small budgets the two can disagree on which methods qualify. fig13's right panel

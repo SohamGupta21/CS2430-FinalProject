@@ -493,10 +493,10 @@ def drift_rows(pair, final):
     return out
 
 
-def dynamic_rows(pair):
+def dynamic_rows(pair_name, records):
     """dynamic.csv: the changing schedule, live (extlqdyn_cost) against every method of the fixed pass on the same
     documents and schedule (extlqdyn_fixed), per segment and in all."""
-    rs = [r for r in pair.dynamic if r["item_id"] > 0 and not r.get("oom")]
+    rs = [r for r in records if r["item_id"] > 0 and not r.get("oom")]
     fixed = {(r["fmt"], r["item_id"]): r for r in rs if not r.get("controller")}
     live = {r["item_id"]: r for r in rs if r.get("controller")}
     if not live:
@@ -509,7 +509,7 @@ def dynamic_rows(pair):
     segs = sorted({fixed[(fmts[0], i)].get("segment", 0) for i in ids})
     for seg in [*segs, "all"]:
         sel = [i for i in ids if seg == "all" or fixed[(fmts[0], i)].get("segment", 0) == seg]
-        row = {"pair": pair.name, "segment": seg, "n": len(sel), "live": st.mean(live[i]["t_e2e"] for i in sel),
+        row = {"pair": pair_name, "segment": seg, "n": len(sel), "live": st.mean(live[i]["t_e2e"] for i in sel),
                "live_picks": " ".join(f"{f}:{n}" for f, n in Counter(live[i]["fmt"] for i in sel).most_common()),
                "live_quality": st.mean(live[i]["f1"] for i in sel)}  # fmt: skip
         for f in fmts:
@@ -727,7 +727,7 @@ def main():
     eight = eightb_rows(pairs)
     t4 = next((x for x in pairs if x.name == "T4"), None)
     drift = drift_rows(t4, args.final) if t4 else []
-    dyn = [r for x in pairs for r in dynamic_rows(x)]
+    dyn = [r for x in pairs for r in dynamic_rows(x.name, x.dynamic)]
     fl = final_link_rows(dict(s.split("=", 1) for s in args.final_links))
     fb = final_busy_rows(dict(s.split("=", 1) for s in args.final_links))
     for name, rows in (("live", live), ("sim_agreement", sims), ("calibration", cal), ("eightb", eight), ("drift", drift), ("dynamic", dyn),

@@ -72,14 +72,16 @@ def load_label(load):
     return "idle" if load in ("none", "", None) else "busy"
 
 
-def save(fig, name, rows, header):
-    fig.savefig(FIG / f"{name}.png")
+def save(fig, name, rows, header, output=None):
+    png = (output or FIG) / f"{name}.png"
+    csv_path = (output or DATA) / f"{name}.csv"
+    fig.savefig(png)
     plt.close(fig)
-    with open(DATA / f"{name}.csv", "w", newline="") as fh:
+    with open(csv_path, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(header)
         w.writerows(rows)
-    print(f"wrote figures/{name}.png, data/{name}.csv")
+    print(f"Wrote {png} and {csv_path}")
 
 
 def note(fig, text, below_in=0.75):
@@ -617,6 +619,10 @@ def fig19_changing():
     rows = read("live", "dynamic.csv")
     if not rows:
         return skip(name, "no live/dynamic.csv")
+    plot_schedule(rows, name)
+
+
+def plot_schedule(rows, name, output=None):
     pairs = [p for p in PAIR_COLOR if any(r["pair"] == p for r in rows)]
     fig, axes = plt.subplots(1, len(pairs), figsize=(5.6 * len(pairs), 4.6), squeeze=False, gridspec_kw={"wspace": 0.3})
     out, summ = [], []
@@ -649,8 +655,9 @@ def fig19_changing():
     header(fig, "Over a changing link and load, live: " + "; ".join(f"{p} {sp(d, 0)}" for p, d in summ) + " against the best single method")
     note(fig, "Colored: the live controller per segment; gray: every method in the fixed pass over the same documents and "
          f"schedule (darker: the fastest over the whole schedule among those within {PRIMARY * 100:g} points of the best mean "
-         "F1 there, chosen afterwards). Source: results/ext/live/dynamic.csv.")
-    save(fig, name, out, ["pair", "segment", "conditions", "n", "live_s", "live_picks", "best_single", "best_single_s"])
+         "F1 there, chosen afterwards). Source: extlqdyn_fixed and extlqdyn_cost measurements.")
+    save(fig, name, out, ["pair", "segment", "conditions", "n", "live_s", "live_picks", "best_single", "best_single_s"], output)
+    return summ
 
 
 def main():

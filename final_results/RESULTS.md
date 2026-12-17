@@ -65,7 +65,8 @@ is dropped.
    unshaped link (10.2 Gbps measured), 1.01x at 4 Gbps, 1.38x at 2 Gbps. On the L40S re-reading won on every link
    (1.7B: cache 1.33-2.19x slower; 8B: 1.12-2.41x). (fig04)
 5. **The controller is robust rather than dramatically faster.** Live on held-out documents it is within ~0.15 s of the
-   best fixed format (picked with hindsight) in 7 of 8 conditions and **1.27 s (18%) faster** with a busy T4 receiver.
+   best fixed format (picked with hindsight) in 7 of 8 conditions in the original comparison. The apparent 1.27 s (18%) win on the busy T4 used unequal link speeds
+   and is superseded by the [corrected measurements](ext/README.md#a-correction-to-the-final-run-its-busy-unshaped-document-runs-were-capped).
    Under link and load that change mid-run it lands **2.5-3.3% over the oracle**, versus 12.5-18.6% for always sending the
    cache. In replay over 12 link/load settings its worst case is +0.0% over the best fixed format, versus +60% (always
    re-read) and +109% (always send). **Its profile must be fit per GPU:** on the L40S, the controller running on the
@@ -311,7 +312,7 @@ cannot separate formats.
 | pair, link, receiver | picks (text / kv) | live - best fixed |
 |---|---|---|
 | T4, unshaped, idle | 2 / 72 | -0.14 s (-4%) |
-| T4, unshaped, busy | 7 / 67 | **-1.27 s (-18%)** |
+| T4, unshaped, busy | 7 / 67 | -1.27 s (-18%), unequal link speeds |
 | T4, 4 Gbps, idle | 54 / 20 | -0.07 s (-2%) |
 | T4, 4 Gbps, busy | 5 / 69 | +0.08 s (+1%) |
 | L4, unshaped, idle | 34 / 40 | +0.03 s (+1%) |

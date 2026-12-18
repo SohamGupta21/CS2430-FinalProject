@@ -184,3 +184,7 @@ above which the format's end-to-end time is lower than text's.
 
 Run `uv run --no-project --with numpy==2.2.6 python -m kvnet.controller_demo` and open http://127.0.0.1:8765.
 Adjust document length, quality budget, GPU calibration, or receiver load. Each send runs the production controller with simulated timing feedback. To demonstrate link recovery, send on a 2 Gbps link, change the world to 20 Gbps, then choose **Wait 31 simulated seconds & send**. A stale estimate triggers a measured-in-simulation probe before format selection.
+
+The **Figures 3–5** section updates with the controller. In **My simulated runs**, change the initial estimates or send documents under new actual link and load conditions. Figure 3 shows the predicted full-cache and re-read times and their crossover; Figure 4 shows their ratio with recorded GPU measurements; Figure 5 adds one point per send for the controller and each fixed format. Changing the starting profile or estimates begins a new run.
+
+Choose **Recorded paper results** to inspect the archived Qwen3-1.7B Figure 3 and Figure 4 measurements by GPU, then replay Figure 5 in six segments of 12 documents rebuilt from the six raw schedule logs. To run a second instance alongside an existing demo, append `--port 8766` to the launch command.

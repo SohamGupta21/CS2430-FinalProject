@@ -9,6 +9,7 @@ from matplotlib import pyplot as plt, rc_context
 from kvnet.analyze import final_plots as final
 from kvnet.analyze import extension_plots as extension
 from kvnet.analyze import common, figure5, gsm8k
+from kvnet.analyze.chart_style import CHART_STYLE
 from kvnet.controller import LinkModel, load_jsonl
 
 
@@ -90,7 +91,7 @@ def main():
                 plot()
                 for suffix in (".csv", ".png"):
                     (stage / (stem + suffix)).rename(stage / f"figure{number}{suffix}")
-        with rc_context({**figure5.CHART_STYLE, "font.family": "DejaVu Sans"}):
+        with rc_context({**CHART_STYLE, "font.family": "DejaVu Sans"}):
             figure5.plot_schedule(figure5.rank_schedule(figure5.read_study()), "figure5", stage, stage)
         for path in stage.iterdir():
             path.replace(output / path.name)

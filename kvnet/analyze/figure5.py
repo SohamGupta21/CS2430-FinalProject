@@ -5,12 +5,6 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from matplotlib import pyplot as plt, rc_context
-
-from kvnet.analyze.chart_style import (
-    CHART_STYLE, INK2, NEUTRAL, PAIR_COLOR, PALE, header, link_label, load_label, note, save_plot, sp, spread,
-)
-
 QUALITY_BUDGET = 0.05
 PAIRS = {"T4": "ext_raw", "L4": "ext_raw_l4", "L40S": "ext_raw_l40s"}
 FORMATS = {"doc_text", "doc_kv", "doc_kv_int8", "doc_kv_int4", "doc_kv_topk", "notes"}
@@ -115,6 +109,11 @@ def rank_schedule(rows):
 
 def plot_schedule(panels, name, fig_dir, data_dir):
     """Draw one panel per GPU pair and write the values underlying the highlighted lines."""
+    from matplotlib import pyplot as plt
+    from kvnet.analyze.chart_style import (
+        INK2, NEUTRAL, PAIR_COLOR, PALE, header, link_label, load_label, note, save_plot, sp, spread,
+    )
+
     fig, axes = plt.subplots(1, len(panels), figsize=(5.6 * len(panels), 4.6), squeeze=False, gridspec_kw={"wspace": 0.3})
     out = []
     for ax, panel in zip(axes[0], panels):
@@ -146,6 +145,9 @@ def plot_schedule(panels, name, fig_dir, data_dir):
 
 
 def main():
+    from matplotlib import rc_context
+    from kvnet.analyze.chart_style import CHART_STYLE
+
     panels = rank_schedule(read_study())
     output = Path("results/paper")
     output.mkdir(parents=True, exist_ok=True)

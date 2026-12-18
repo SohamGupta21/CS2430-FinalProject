@@ -10,6 +10,11 @@
 Torch-free: it runs on a laptop from the JSONL records alone.
 """
 
-import matplotlib
-
-matplotlib.use("Agg")  # before any submodule imports pyplot
+# The browser demo uses the schedule aggregation without the plotting dependency.
+try:
+    import matplotlib
+except ModuleNotFoundError as exc:
+    if exc.name != "matplotlib":
+        raise
+else:
+    matplotlib.use("Agg")

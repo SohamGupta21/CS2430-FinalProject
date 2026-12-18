@@ -4,7 +4,13 @@ CS 2430 final project · Soham Gupta, Dhruv Patel, Yash Ravipati
 
 Two machines run the same language model. The sender has already processed a document. It can send token IDs and let the receiver read it again, or send the model's cached keys and values (KV cache) so the receiver can start answering immediately. The cache saves GPU work but costs more bytes. The controller chooses a format per document using the estimated link speed, receiver load, and answer quality.
 
-Raw measurements, archived paper figures and regenerated outputs share one [results directory](results/README.md).
+The [results directory](results/) holds raw runs, reference tables, and local paper outputs.
+
+## Where the architecture comes from
+
+[LatentMAS](third_party/LatentMAS) supplies the Planner, Critic, Refiner and Judger roles and their reasoning methods. We kept the upstream model code pinned so we could compare answers with the original system. Our code splits the pipeline at the Judger hand-off: the first three roles run on one host and the Judger on another. For document QA we use the same split between a reader and an answerer.
+
+We implemented the [two-host hand-off](kvnet/agent.py), [cache formats](kvnet/codec.py), [low-copy TCP transport](kvnet/fastkv.py), and [per-message controller](kvnet/controller.py). Sending token IDs and sending the corresponding full cache lets us measure the cost of recomputing the same context. The sender measures transfer time through the receiver's acknowledgment so the two host clocks need no synchronization.
 
 ## Reproduce the whole paper on a laptop
 
@@ -16,7 +22,7 @@ scripts/reproduce-paper
 
 Open `results/paper/` for **figure1.png through figure9.png** and **table1.csv**, numbered to match the submission. Figure 1 redraws the architecture. Figures 2 and 5 use the raw experiment logs. Figures 3, 4, 6, 7 and Table 1 use the archived final analysis summary. Figures 8 and 9 use the saved live comparisons and simulation results. Plots use the repository’s chart styling. This command requires uv and downloads plotting dependencies on its first run.
 
-The [paper figure index](#paper-figure-index) explains each output. To use freshly recomputed intermediate results, supply `--summary PATH/summary.md --extension DIR`; the extension directory must contain `live/live.csv`, `sim/rows.csv`, and `sim_ext/rows.csv`. The [final](results/archive/README.md#regenerating) and [extension](results/archive/ext/README.md#regenerating) instructions describe how to produce those inputs from the recorded runs.
+The [paper figure index](#paper-figure-index) explains each output. To use freshly recomputed intermediate results, supply `--summary PATH/summary.md --extension DIR`; the extension directory must contain `live/live.csv`, `sim/rows.csv`, and `sim_ext/rows.csv`. See [Rebuild the analysis from raw runs](#rebuild-the-analysis-from-raw-runs).
 
 ## Reproduce Figure 5 alone
 
@@ -36,6 +42,8 @@ Each GPU pair saw the same 72 held-out documents in six segments. Link speed and
 | L4 | 2.741 | Token IDs | 2.929 | 6.40% lower |
 | L40S | 1.292 | Token IDs | 1.291 | 0.07% higher |
 
+![Paper Figure 5. Live controller and fixed methods across six network and load conditions.](results/archive/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png)
+
 On the L40S the controller chose token IDs for 65 of 72 documents. A fast receiver makes re-reading cheap, leaving little room to improve on always sending IDs.
 
 ## Read the code in 20 minutes
@@ -54,7 +62,7 @@ Use paper numbers during the review. The filenames below use experiment numbers.
 | Paper | What it shows | Reproduction evidence in this repo |
 | --- | --- | --- |
 | Fig. 1 | How the sender chooses a format and the receiver answers | Architecture diagram. Trace the code above. |
-| Fig. 2 | GSM8K latency versus bandwidth on T4 at 2 ms RTT | [Latency curves](results/archive/analysis/figures/fig1_latency_vs_bw_rtt2.png) from the compute and link measurements. |
+| Fig. 2 | GSM8K latency versus bandwidth on T4 at 2 ms RTT | [Latency calculation](kvnet/analyze/paper.py) from the compute and link measurements. |
 | Fig. 3 | Link speed at which sending the cache beats re-reading, by GPU, model and context length | [Break-even data](results/archive/data/fig02_breakeven_across_gpus.csv). |
 | Fig. 4 | Cache time divided by re-read time on long documents | [Document measurements](results/archive/data/fig04_long_docs_cache_vs_reread.csv). Below one favors cache. |
 | Table 1 | How removing the Critic prompt changes template copying and GSM8K accuracy | [Six formats](results/archive/data/fig01_causal_template_copying.csv) and [paired wins, losses and adjusted p-values](results/archive/analysis/summary.md#causal-test-does-the-critics-prompt-make-the-judger-copy-its-template-200-items-qwen3-17b). |
@@ -64,12 +72,21 @@ Use paper numbers during the review. The filenames below use experiment numbers.
 | Fig. 8 | Live controller time versus the best eligible fixed method on fixed links | [Live comparisons](results/archive/ext/ext_run_all_pairs/data/fig12_live_controller_vs_best_method.csv). |
 | Fig. 9 | Cost of disabling individual controller features in simulation | [Ablations](results/archive/ext/ext_run_all_pairs/data/fig14_ablations.csv). |
 
-To rebuild from measurements, [the final analysis](scripts/analyze_final.sh) covers Figures 2–4, 6–7 and Table 1. Its [plotting instructions](results/archive/README.md#regenerating) regenerate the plotted tables from the analysis summary. For Figures 8–9, use the [extension regeneration instructions](results/archive/ext/README.md#regenerating). These paths use saved runs. The [GPU experiment guide](docs/experiments.md) covers collecting fresh measurements.
+## Rebuild the analysis from raw runs
+
+Run these from the repository root with uv installed. Outputs go in a separate local directory so the committed reference data stays available for comparison.
+
+```bash
+OUT=results/rebuilt/final scripts/analyze_final.sh
+OUT=results/rebuilt/ext RESTORE=0 scripts/analyze_ext.sh
+uv run python -m kvnet.simgrid --out results/rebuilt/ext/sim
+scripts/reproduce-paper --summary results/rebuilt/final/summary.md --extension results/rebuilt/ext
+```
+
+The first command analyzes the original GPU measurements. The second analyzes the extension runs, including the live comparisons and extension simulation grid. The third rebuilds the simulation grid for the original setups. The last renders the figures and Table 1. See the [experiment guide](docs/experiments.md) for collecting fresh GPU measurements.
 
 ## Other paper results
 
-- **Cache transfer versus re-reading.** The break-even model predicted the faster method in all 12 tested comparisons. On long documents, sending the full cache preserved all 4,644 paired answers. [Measurements and figures](results/archive/RESULTS.md)
+- **Cache transfer versus re-reading.** The break-even model predicted the faster method in all 12 tested comparisons. On long documents, sending the full cache preserved all 4,644 paired answers. [Final analysis tables](results/archive/analysis/summary.md)
 - **GSM8K is a different workload.** Agents can exchange written reasoning or latent model state. With Qwen3-1.7B on T4, dropping the Critic's prompt span raised accuracy from 81% to 90% on the single-draw comparison. The same-size random-span control reached 83%. [Causal comparison](results/archive/data/fig01_causal_template_copying.csv)
-- **Historical correction.** The older 18% busy-T4 result compared runs with different delivered bandwidth. Figure 5 uses the later measurements with corrected link shaping. [Measurement correction](results/archive/ext/README.md#a-correction-to-the-final-run-its-busy-unshaped-document-runs-were-capped)
-
-For full GPU reruns, see the [experiment guide](docs/experiments.md) and [measurement scripts](scripts/README.md). The [midterm snapshot](MIDTERM.md) contains the earlier tables, repo map, and model-based loopback examples.
+- **Historical correction.** The older 18% busy-T4 result compared runs with different delivered bandwidth. Figure 5 uses the later measurements with corrected link shaping. The earlier T4 fixed-cache run delivered about 2 Gbps while the controller run delivered about 4 Gbps. That difference accounts for the apparent 18% gain. [Measured link rates](results/ext/live/final_links.csv) · [Busy-receiver comparison](results/ext/live/final_busy.csv)

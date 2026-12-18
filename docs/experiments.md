@@ -3,7 +3,7 @@
 Every measurement runs on a pair of AWS GPU machines: **a** is the sender (Planner, Critic, Refiner) and **b** the
 receiver (Judger). The midterm used one pair of `g4dn.xlarge` (NVIDIA T4); the final session adds an L4 pair
 (`g6.xlarge`) and an L40S pair (`g6e.xlarge`). You drive them from your laptop with the scripts in
-[`scripts/`](../scripts/README.md); results come back to `results/` (the midterm's to `results/aws/{a,b}/`, the final
+[`scripts/`](../scripts/); results come back to `results/` (the midterm's to `results/aws/{a,b}/`, the final
 session's to `results/final_raw*/{a,b}/`), and `kvnet.analyze` turns them into tables and figures. Nothing here needs a
 GPU on the laptop.
 
@@ -412,7 +412,7 @@ that are not committed (e.g. logs); commit only what an analysis reads.
 | `results/aws/a/controller_live_bw*.jsonl` | the controller live on GSM8K |
 | `results/aws/a/longqa_bw{0,1000}.jsonl` | long-document pilot |
 | `results/jev.jsonl` | Jev's per-question scores (`kvnet.jev`) |
-| `results/midterm/` | the midterm's tables (`summary.md`) and figures |
+| `results/midterm/` | historical midterm output path; regenerate with `scripts/analyze_midterm.sh` (default output `results/midterm_check/`) |
 
 Not read by any analysis (kept as the raw record): `results/aws/{a,b}/bench_{a,b}.jsonl` and
 `results/aws/a/bench_link.jsonl` (benchmark run 1, superseded by run 2; see section 5) and
@@ -505,7 +505,7 @@ scripts/analyze_ext.sh                                   # the analysis (results
   - the GSM8K drift check;
   - the changing schedule.
 
-`uv run python -m kvnet.analyze.extension_plots` then draws fig12 onward into `results/archive/ext/ext_run_all_pairs/` (its README).
+`uv run python -m kvnet.analyze.extension_plots` then draws fig12 onward into `results/archive/ext/ext_run_all_pairs/`.
 Smoke run: `PAIRS=T4=results/ext_smoke_raw OUT=$TMPDIR/ext_smoke RESTORE=0 scripts/analyze_ext.sh`.
 
 **What keeps the final runs' results safe:**

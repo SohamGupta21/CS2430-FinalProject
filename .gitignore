@@ -3,7 +3,9 @@ __pycache__/
 *.pyc
 /results/*
 !/results/archive/
-!/results/README.md
+/results/archive/**/*.png
+/results/archive/**/*.pdf
+!/results/archive/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png
 .aws_hosts
 .aws_hosts.*
 .aws_pair

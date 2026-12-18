@@ -87,7 +87,7 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | receiver under GPU load (`kvnet.gpu_load` next to the hand-off) | `measure.sh` (stress) | 12 min | `bench_load_{a,b}.jsonl`, `stress_{a,b}.jsonl` | `--bench`, `--stress` |
 | sustained 8-stream bandwidth | `measure.sh` (sustain) | 6 min | `iperf_sustain_P8.json` | `--sustain` |
 | the controller live on GSM8K | `measure.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
-| long-document QA pilot (20 documents, 2 links) | `longqa_pilot.sh` | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
+| archived long-document QA pilot (20 documents, 2 links) | archived measurements | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
 
 **Original final GPU session (completed).** The later extension is described in section 8.
 (order, commands and times in [section 4](#4-the-final-runs-in-order); outputs in `results/final_raw/{a,b}/`):
@@ -139,8 +139,7 @@ scripts/aws.sh sync
 # phase 2 (~20 min): the live controller with that profile
 PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/measure.sh
 
-# long-document QA pilot (~21 min): formats notes, doc_text, doc_kv, doc_kv_noinstr; unshaped and 1 Gbps
-scripts/longqa_pilot.sh
+# Fit the controller from the archived pilot measurements at unshaped and 1 Gbps.
 uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
     --out profiles/qwen3-1.7b_t4_longqa.json
 

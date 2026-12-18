@@ -180,9 +180,7 @@ above which the format's end-to-end time is lower than text's.
   (McNemar, Holm-adjusted) are trusted. LatentMAS samples at temperature 0.6; runs are seeded, and documents are
   answered greedily.
 
-## Interactive document simulator
+## Interactive controller demo
 
-Run `uv run --no-project --with numpy==2.2.6 python -m kvnet.sim_ui` and open http://127.0.0.1:8765.
-Choose measured T4, L4 or L40S document runs and edit the two-phase link and load schedule. Each run uses the production controller in `dynsim.compare`, comparing token IDs with full cache on held-out documents. Time is simulated, including controller probe time; inference and GPU provisioning are not run.
-
-For the code review, run `git submodule update --init` and `uv run --frozen python -m kvnet.live_demo`, then open http://127.0.0.1:8765 for the one-document controller decision demo. Change the link estimate or apply a simulated transfer observation. At `/live`, **Run live agents** loads Qwen3-0.6B, runs one math question with the production sender and receiver sharing model weights, and transfers the full cache over local TCP. The first run needs the model downloaded. The optional GPU simulator is at `/simulation`.
+Run `uv run --no-project --with numpy==2.2.6 python -m kvnet.controller_demo` and open http://127.0.0.1:8765.
+Adjust document length, quality budget, GPU calibration, or receiver load. Each send runs the production controller with simulated timing feedback. To demonstrate link recovery, send on a 2 Gbps link, change the world to 20 Gbps, then choose **Wait 31 simulated seconds & send**. A stale estimate triggers a measured-in-simulation probe before format selection.

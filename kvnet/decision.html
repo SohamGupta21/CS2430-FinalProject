@@ -4,16 +4,16 @@
 *{box-sizing:border-box}body{margin:0;background:#eff3f3;color:#163249;font:16px system-ui,sans-serif}main{max-width:840px;margin:auto;padding:26px 20px}header,.line,footer{display:flex;justify-content:space-between;align-items:center;gap:12px}header{border-bottom:1px solid #bdcdd1;padding-bottom:12px}a{color:#235d70}h1{font:clamp(32px,5vw,48px) Georgia,serif;margin:24px 0 5px}p{line-height:1.45}section,details{padding:18px 22px;background:white;border:1px solid #c8d4da;border-radius:9px;margin:12px 0}button{background:#edf4f3;color:#12595d;border:1px solid #abc5c6;border-radius:5px;padding:6px 10px;cursor:pointer}input{width:100%;accent-color:#166764;margin:14px 0}output{font:600 22px ui-monospace,monospace}.winner{color:#0f6662}h2{font-size:22px;margin:0 0 6px}.row{display:grid;align-items:center;grid-template-columns:96px 63px 1fr 78px;gap:8px;padding:7px 0;border-bottom:1px solid #e4eaed;font-size:14px}.row>strong:last-child{text-align:right}.track{height:13px;display:flex}.compute{background:#38617e}.wire{background:#e19843}.muted{color:#5b6973}.muted em{grid-column:3/5}.key{font-size:13px;color:#4f626b}.key i{display:inline-block;width:12px;height:10px;margin:0 3px}summary{cursor:pointer}footer{font-size:13px;margin-top:16px;flex-wrap:wrap}#error{color:#933} @media(max-width:500px){section,details{padding:12px}.row{grid-template-columns:70px 44px 1fr 58px;font-size:12px}.line{flex-wrap:wrap}}
 .knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:18px;margin-bottom:12px}.knobs label{font-size:14px;font-weight:600}.knobs output{font:600 15px monospace}.knobs input[type=number]{display:block}input[type=number],select{width:auto;max-width:100%;padding:5px 8px;border:1px solid #abc5c6;border-radius:4px}#tip:empty{display:none}#tip,#calInfo{margin:8px 0 0;font-size:14px}button:disabled{opacity:.5;cursor:default}#feedback{border-top:4px solid #166764}#observe{background:#155e62;color:white}#log{width:100%;border-collapse:collapse;font-size:13px}#log th,#log td{text-align:left;border-bottom:1px solid #dde6e7;padding:6px 3px}#estimate{color:#155e62}</style>
 <main><header><b>KVNet</b><small>Document hand-off · Qwen3-1.7B</small></header><h1>What should the reader send?</h1><p>Change one condition and watch the production controller rank six formats for one document.</p>
-<section id="feedback"><h2>Live feedback loop</h2><p>Change the simulated world, then send a document. The controller chooses using its last estimate. The completed transfer supplies an ACK and receiver timings for its next decision.</p>
+<section id="feedback"><h2>Live feedback loop</h2><p>Change the simulated world, then send a document. The controller chooses using its last estimate. Simulated bytes, transfer duration, and receiver timings feed the next decision. After 30 simulated seconds without a bandwidth sample, the controller probes before choosing.</p>
 <div class="line"><label>Actual link (Gbps) <input id="actual" type="number" min=".25" max="20" step=".25" value="2"></label><label>Actual prefill slowdown <input id="worldLoad" type="number" min="1" max="4" step=".1" value="1"></label></div>
-<p><button id="observe">Send next document</button> <button id="reset">Reset history</button></p><b id="estimate"></b><p id="observation" aria-live="polite"></p>
-<table id="log" hidden><thead><tr><th>Send</th><th>Format sent</th><th>World</th><th>Link estimate before → after</th><th>Prefill estimate</th></tr></thead><tbody></tbody></table></section>
+<p><button id="observe">Send next document</button> <button id="idle">Wait 31 simulated seconds &amp; send</button> <button id="reset">Reset history</button></p><b id="estimate"></b><p id="observation" aria-live="polite"></p>
+<table id="log" hidden><thead><tr><th>Send</th><th>Format sent</th><th>World link / prefill</th><th>Link estimate before → after</th><th>Prefill estimate</th></tr></thead><tbody></tbody></table></section>
 <section><div class="line"><label for="speed"><b>Starting link estimate</b></label><output id="speedValue">12 Gbps</output></div><input type="range" id="speed" min=".25" max="20" step=".25" value="12"><div class="line"><small>2 ms link latency</small><div><button data-speed="12">Fast · 12 Gbps</button> <button data-speed="2">Slow · 2 Gbps</button></div></div></section>
 <section><div class="knobs"><label>Quality budget (F1) <output id="budgetValue"></output><input id="budget" type="range" min="0" max=".20" step=".01" value=".05"></label><label>Starting prefill estimate <output id="loadValue"></output><input id="load" type="range" min="1" max="4" step=".1" value="1"></label><label>Document length (tokens)<input id="tokens" type="number" min="1000" max="16000" value="1301"></label></div>
 <small>Try a pair of settings:</small> <button data-case="quality">Quality budget</button> <button data-case="load">Busy receiver</button> <button data-case="length">Longer document</button><p id="tip"></p></section>
 <section><label for="gpu"><b>GPU pair</b></label> <select id="gpu"><option>T4</option><option>L4</option><option>L40S</option></select> <button id="calibrate" disabled>Apply measured calibration</button><p id="calInfo">Using the measured T4 profile.</p></section>
 <section><h2 id="winner" class="winner">Ranking formats…</h2><div id="rule"></div><p class="key"><i class="compute"></i>Compute time　<i class="wire"></i>Transfer time　·　predicted seconds</p><div id="rows"></div><p id="error" role="alert"></p></section>
-<footer><a href="https://github.com/SohamGupta21/CS2430-FinalProject/blob/135d457/kvnet/controller.py#L475">Inspect the scoring code ↗</a><a href="/live">Local agent run</a><a href="/simulation">Multi-message replay</a></footer></main>
+<footer><a href="https://github.com/SohamGupta21/CS2430-FinalProject/blob/135d457/kvnet/controller.py#L475">Inspect the scoring code ↗</a></footer></main>
 <script>
 const el=id=>document.getElementById(id), speed=el('speed');
 const names={doc_text:'Token IDs',doc_kv:'Full cache',doc_kv_int8:'INT8 cache',doc_kv_int4:'INT4 cache',doc_kv_topk:'Top-k cache',notes:'Notes'};
@@ -34,9 +34,9 @@ async function rank(){
  el('rows').innerHTML=d.rows.map(r=>'<div class="row '+(r.total===null?'muted':'')+'"><b>'+names[r.fmt]+'</b><small>'+r.f1.toFixed(3)+' F1</small>'+(r.total===null?'<em>Below quality cutoff</em>':'<div class="track" title="Compute '+r.compute.toFixed(3)+' s; transfer '+r.transfer.toFixed(3)+' s"><i class="compute" style="width:'+100*r.compute/limit+'%"></i><i class="wire" style="width:'+100*r.transfer/limit+'%"></i></div><strong>'+r.total.toFixed(3)+' s</strong>')+'</div>').join('');
  el('estimate').textContent='Current estimate: '+d.estimate.toFixed(2)+' Gbps · prefill '+d.prefill_estimate.toFixed(2)+'× · next: '+names[d.winner];
  const last=d.trace.at(-1);
- el('observation').textContent=last?'ACK received for '+names[last.fmt]+': '+(last.bytes/1e6).toFixed(3)+' MB in '+(1000*last.seconds).toFixed(2)+' simulated ms. '+(last.bytes<65536?'This small payload informs latency; it does not refresh bandwidth.':'The completed transfer feeds the bandwidth estimator.'):'No transfers yet. The first choice uses the starting estimates below.';
+ el('observation').textContent=last?'Simulated transfer completed for '+names[last.fmt]+': '+(last.bytes/1e6).toFixed(3)+' MB in '+(1000*last.seconds).toFixed(2)+' simulated ms. '+(last.bytes<65536?'This small payload informs latency; it does not refresh bandwidth.':(last.bytes>=1048576?'The transfer updates bandwidth.':'Mid-sized payload: bandwidth estimate retained.')):'No transfers yet. The first choice uses the starting estimates below.';
  el('log').hidden=!last;
- el('log').tBodies[0].innerHTML=d.trace.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+names[r.fmt]+'</td><td>'+r.actual+' Gbps</td><td>'+r.before.toFixed(2)+' → '+r.after.toFixed(2)+' Gbps</td><td>'+r.load_before.toFixed(2)+' → '+r.load_after.toFixed(2)+'×</td></tr>').reverse().join('');
+ el('log').tBodies[0].innerHTML=d.trace.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+names[r.fmt]+'</td><td>'+r.actual+' Gbps / '+r.world_prefill.toFixed(2)+'×</td><td>'+(r.probe_ms?'Probe '+r.prior.toFixed(2)+' → '+r.before.toFixed(2)+' Gbps ('+r.probe_ms.toFixed(0)+' ms); ':'')+r.before.toFixed(2)+' → '+r.after.toFixed(2)+' Gbps</td><td>'+r.load_before.toFixed(2)+' → '+r.load_after.toFixed(2)+'×</td></tr>').reverse().join('');
  }catch(err){if(id===version)el('error').textContent=err.message}}
 function update(){historySteps=[];rank()}
 for(const key of ['speed','budget','load'])el(key).oninput=update;
@@ -46,14 +46,14 @@ el('calibrate').onclick=()=>{calibrated=!calibrated;update()};
 document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed.value=b.dataset.speed;update()});
 const cases={quality:[2,'Move quality budget from 0.05 to 0.07 to admit INT4.'],load:[2,'Move prefill slowdown from 1× to 2× to make re-reading costlier.'],length:[3,'Change document length from 1,301 to 4,000 tokens.']};
 document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>{const [g,tip]=cases[b.dataset.case];speed.value=g;el('gpu').value='T4';calibrated=false;el('budget').value=.05;el('load').value=1;el('tokens').value=1301;el('tip').textContent=tip;update()});
-el('observe').onclick=async()=>{
+async function send(idle){
  if(busy||!el('actual').reportValidity()||!el('worldLoad').reportValidity())return;
  if(historySteps.length>=60){el('observation').textContent='Reset the history to start another run.';return}
- const initial=version, step=[Number(el('actual').value),Number(el('worldLoad').value)];
- busy=true;el('observe').disabled=true;el('observation').textContent='Transfer in flight (illustrative playback). Estimate held until the reply arrives…';
+ const initial=version, step=[Number(el('actual').value),Number(el('worldLoad').value),idle];
+ busy=true;el('idle').disabled=el('observe').disabled=true;el('observation').textContent='Simulating the pre-send probe check, transfer, and receiver reply…';
  await new Promise(resolve=>setTimeout(resolve,700));
  if(initial===version){historySteps.push(step);await rank()}
- busy=false;el('observe').disabled=false;
+ busy=false;el('idle').disabled=el('observe').disabled=false;
 };
-el('reset').onclick=update;rank();
+el('observe').onclick=()=>send(0);el('idle').onclick=()=>send(31);el('reset').onclick=update;rank();
 </script></html>

@@ -37,7 +37,7 @@ def handoff():
     return {**row, "device": args.device}
 
 
-def decision(speed, observe=False, *, n=1301, budget=0.05, prefill=1.0, actual=2.0, gpu="T4", calibrate=False):
+def decision(speed, observe=False, *, n=1301, budget=0.05, prefill=1.0, actual=2.0, gpu="T4", calibrate=False, history=()):
     """Rank one held-out document using its run's T4 profile and a supplied link estimate."""
     if not 0.25 <= speed <= 20 or not 0.25 <= actual <= 20:
         raise ValueError("Link speed must be between 0.25 and 20 Gbps.")
@@ -67,15 +67,32 @@ def decision(speed, observe=False, *, n=1301, budget=0.05, prefill=1.0, actual=2
                        "tuned": tuned, "tuned_s": pred["pred_e2e"][tuned],
                        "items": len({r["item_id"] for r in measured}), "formats": list(factors)}
 
-    before, details = controller.choose(n)
-    winner = before
-    sample = None
-    if observe:
-        payload = profile.fmts[before].payload(n)
-        elapsed = latency + 8 * payload / (actual * 1e9)
-        controller.observe(payload, elapsed)
-        winner, details = controller.choose(n)
-        sample = {"bytes": payload, "seconds": elapsed, "previous": before}
+    online_load = ctl.OnlineLoad()
+    online_load.ratio = prefill
+    controller.load = online_load
+    trace = []
+    samples = list(history) + ([(actual, prefill)] if observe else [])
+    if len(samples) > 60:
+        raise ValueError("Reset after 60 hand-offs.")
+    for world_speed, world_prefill in samples:
+        if not (0.25 <= world_speed <= 20 and 1 <= world_prefill <= 4):
+            raise ValueError("Invalid world conditions.")
+        before, choice = controller.choose(n)
+        fit = profile.fmts[before]
+        payload = fit.payload(n)
+        elapsed = latency + 8 * payload / (world_speed * 1e9)
+        pre, answer = fit.receiver_parts(n, None)
+        receiver_pre = pre * world_prefill
+        estimate_before = link.goodput * 8 / 1e9
+        load_before = online_load.factor
+        controller.observe(payload, elapsed, {"fmt": before, "task": "longqa", "doc_tokens": n,
+                           "t_recv_prefill": receiver_pre, "t_recv_gen": receiver_pre + answer})
+        trace.append({"fmt": before, "bytes": payload, "seconds": elapsed, "actual": world_speed,
+                      "before": estimate_before, "after": link.goodput * 8 / 1e9,
+                      "load_before": load_before, "load_after": online_load.factor,
+                      "predicted": choice["pred_e2e"][before]})
+    winner, details = controller.choose(n)
+    load = online_load.factors
     rows = []
     for fmt in choices:
         fit = profile.fmts[fmt]
@@ -83,7 +100,7 @@ def decision(speed, observe=False, *, n=1301, budget=0.05, prefill=1.0, actual=2
         rows.append({"fmt": fmt, "f1": fit.acc, "total": total, "compute": fit.compute(n, load),
                      "transfer": link.t(fit.payload(n))})
     return {"winner": winner, "rows": rows, "cutoff": max(r["f1"] for r in rows) - budget,
-            "estimate": link.goodput * 8 / 1e9, "sample": sample, "calibration": calibration}
+            "estimate": link.goodput * 8 / 1e9, "trace": trace, "prefill_estimate": online_load.factor, "calibration": calibration}
 
 
 class LiveHandler(Handler):
@@ -97,7 +114,9 @@ class LiveHandler(Handler):
                 result = decision(float(val("speed", 12)), val("observe", "0") == "1",
                                   n=int(val("tokens", 1301)), budget=float(val("budget", .05)),
                                   prefill=float(val("load", 1)), actual=float(val("actual", 2)),
-                                  gpu=val("gpu", "T4"), calibrate=val("calibrate", "0") == "1")
+                                  gpu=val("gpu", "T4"), calibrate=val("calibrate", "0") == "1",
+                                  history=[tuple(map(float, step.split(":"))) for step in
+                                           val("history", "").split(",") if step])
             except ValueError as exc:
                 return self.send_error(400, str(exc))
             return self.respond(json.dumps(result, allow_nan=False).encode(), "application/json")

@@ -2,7 +2,7 @@
 const charts = {decision: null, recorded: null, segments: 1};
 const teal = '#077369', blue = '#3569a0', rust = '#a64725';
 const formatColors = {doc_text:blue, doc_kv:'#8063aa', doc_kv_int8:'#c06830',
-  doc_kv_int4:'#695538', doc_kv_topk:'#8d6d84', notes:'#657785'};
+  doc_kv_int4:'#695538', doc_kv_topk:'#8d6d84'};
 const num = v => Number(v).toLocaleString('en-US', {maximumFractionDigits:2});
 const series = (label, color, points, dotsOnly=false) => ({label,color,points,dotsOnly});
 
@@ -75,7 +75,7 @@ function renderFigures() {
     chart('chart4','Recorded cache to re-read ratio','Delivered bandwidth (Gbps)','Cache / re-read time',[measured],{atY:1});
     el('caption4').textContent='Measured across documents on this GPU. Below 1 favors full cache.';
     const panel=archive.schedules[gpu], rows=panel.segments.slice(0,charts.segments);
-    const lines=panel.formats.map(f=>series(names[f],formatColors[f],rows.map((r,i)=>[i+1,r['fixed:'+f]])));
+    const lines=panel.formats.filter(f=>f in formatColors).map(f=>series(names[f],formatColors[f],rows.map((r,i)=>[i+1,r['fixed:'+f]])));
     lines.push(series('Recorded controller',teal,rows.map((r,i)=>[i+1,r.live])));
     chart('chart5','Measured time by schedule segment','Schedule segment (12 documents each)','Mean seconds/document',lines,{integral:true});
     const r=rows.at(-1);
@@ -95,7 +95,7 @@ function renderFigures() {
   const lines=Object.keys(formatColors).map(f=>series(names[f],formatColors[f],trace.map((r,i)=>[i+1,r.fixed[f]])));
   lines.push(series('Simulated controller',teal,trace.map((r,i)=>[i+1,r.total])));
   chart('chart5','Simulated times for the documents sent','Document sent','Simulated seconds',lines,{integral:true});
-  if(!trace.length){el('caption5').textContent='Each send adds the selected format and six fixed-format comparisons under the same simulated conditions.';return}
+  if(!trace.length){el('caption5').textContent='Each send adds the selected format and five fixed-format comparisons under the same simulated conditions.';return}
   const means=f=>trace.reduce((s,r)=>s+r.fixed[f],0)/trace.length;
   const best=d.rows.filter(r=>r.f1>=d.cutoff).reduce((a,b)=>means(a.fmt)<=means(b.fmt)?a:b).fmt;
   const avg=trace.reduce((s,r)=>s+r.total,0)/trace.length;

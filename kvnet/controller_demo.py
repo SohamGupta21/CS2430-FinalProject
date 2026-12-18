@@ -72,7 +72,7 @@ def decision(speed, *, n=1301, budget=0.05, prefill=1.0, gpu="T4", calibrate=Fal
     profile, _, _ = ctl.load_profile(root / "results/ext_raw/a/qwen3-1.7b_t4_longqa_ext.json")
     latency = 0.002
     load = (prefill, 1.0)
-    choices = ["doc_text", "doc_kv", "doc_kv_int8", "doc_kv_int4", "doc_kv_topk", "notes"]
+    choices = ["doc_text", "doc_kv", "doc_kv_int8", "doc_kv_int4", "doc_kv_topk"]
     wire = SimulatedLink(latency)
     link = ctl.OnlineLink(jump=2, clock=lambda: wire.now)
     link.observe(0, latency)
@@ -89,7 +89,7 @@ def decision(speed, *, n=1301, budget=0.05, prefill=1.0, gpu="T4", calibrate=Fal
         tuned, pred = controller.choose(n)
         calibration = {"prior": prior_fmt, "prior_s": prior["pred_e2e"][prior_fmt],
                        "tuned": tuned, "tuned_s": pred["pred_e2e"][tuned],
-                       "items": len({r["item_id"] for r in measured}), "formats": list(factors)}
+                       "items": len({r["item_id"] for r in measured}), "formats": [f for f in choices if f in factors]}
 
     online_load = ctl.OnlineLoad()
     online_load.ratio = prefill

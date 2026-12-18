@@ -35,7 +35,6 @@ add() {  # add FLAG FILE...: the flag with the files that exist; else note what 
   for f in "$@"; do [[ -f $f ]] && have+=("$f"); done
   if ((${#have[@]})); then args+=("$flag" "${have[@]}"); else missing+=("$flag"); fi
 }
-add --jev "$RAW/jev.jsonl"  # kvnet.jev --first ... --out results/final_raw/jev.jsonl (laptop, needs the Jev key)
 add --spot "$A"/spot_bw*.jsonl
 add --bench "$A/bench_final_a.jsonl" "$B/bench_final_b.jsonl" "$A/bench_link_final.jsonl" "$A/bench_link_final_rtt50.jsonl" \
   "$A/bench_load_a.jsonl" "$B/bench_load_b.jsonl"

@@ -50,21 +50,6 @@ KV format f beats text above bw* = 8(B_f - B_text) / (C_text - C_f).
 | kv_topk | 15.48 MB | 42.8 s | 2.9 Mbps |
 | kv_latent_only | 1.61 MB | 35.0 s | 0.4 Mbps |
 
-## Jev fidelity signal
-
-AUC of Jev P(needs full fidelity) for predicting a wrong answer (all items):
-
-| format | AUC | error rate |
-|---|---|---|
-| text | 0.77 | 0.14 |
-| kv_full | 0.73 | 0.20 |
-| kv_int8 | 0.71 | 0.20 |
-| kv_int4 | 0.62 | 0.41 |
-| kv_topk | 0.78 | 0.14 |
-| kv_latent_only | 0.78 | 0.14 |
-
-Jev latency: median 115 ms (charged to every jev@ decision).
-
 ## Controller replay (profile: 100 even items; eval: 100 odd items)
 
 cost@tol keeps formats within tol of the best profiled accuracy, then picks the fastest predicted. Allowed: cost@0: kv_drop_prompts; cost@0.1: text, kv_full, kv_int8, kv_topk, kv_latent_only, kv_drop_critic, kv_drop_planner, kv_drop_prompts; cost@0.2: text, kv_full, kv_int8, kv_topk, kv_latent_only, kv_drop_critic, kv_drop_planner, kv_drop_prompts; cost@1: text, kv_full, kv_int8, kv_int4, kv_topk, kv_latent_only, kv_drop_critic, kv_drop_planner, kv_drop_prompts.
@@ -78,10 +63,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 10 | cost@0.1 | 42.8 s | 0.86 | 5.7 | {'kv_topk': 20, 'kv_latent_only': 7, 'kv_drop_prompts': 73} |
 | 2 | 10 | cost@0.2 | 42.8 s | 0.86 | 5.7 | {'kv_topk': 20, 'kv_latent_only': 7, 'kv_drop_prompts': 73} |
 | 2 | 10 | cost@1 | 43.8 s | 0.70 | 11.1 | {'kv_int4': 59, 'kv_latent_only': 7, 'kv_drop_prompts': 34} |
-| 2 | 10 | jev@top20% | 44.3 s | 0.71 | 10.0 | {'kv_int4': 50, 'kv_latent_only': 6, 'kv_drop_prompts': 44} |
-| 2 | 10 | random@top20% | 43.2 s | 0.73 | 9.6 | {'kv_int4': 46, 'kv_latent_only': 5, 'kv_drop_prompts': 49} |
-| 2 | 10 | jev@top40% | 44.8 s | 0.73 | 9.4 | {'kv_int4': 45, 'kv_latent_only': 2, 'kv_drop_prompts': 53} |
-| 2 | 10 | random@top40% | 43.3 s | 0.80 | 7.3 | {'kv_int4': 28, 'kv_latent_only': 4, 'kv_drop_prompts': 68} |
 | 2 | 10 | oracle | 31.6 s | 0.94 | 8.1 | {'kv_int8': 3, 'kv_int4': 6, 'kv_topk': 6, 'kv_latent_only': 50, 'kv_drop_critic': 4, 'kv_drop_planner': 2, 'kv_drop_prompts': 29} |
 | 2 | 25 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 25 | fixed:kv_full | 46.2 s | 0.76 | 64.4 |  |
@@ -90,10 +71,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 25 | cost@0.1 | 37.0 s | 0.85 | 16.1 | {'kv_topk': 100} |
 | 2 | 25 | cost@0.2 | 37.0 s | 0.85 | 16.1 | {'kv_topk': 100} |
 | 2 | 25 | cost@1 | 33.2 s | 0.58 | 18.1 | {'kv_int4': 100} |
-| 2 | 25 | jev@top20% | 36.4 s | 0.67 | 14.0 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 2 | 25 | random@top20% | 34.4 s | 0.67 | 14.2 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 2 | 25 | jev@top40% | 38.2 s | 0.72 | 10.8 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
-| 2 | 25 | random@top40% | 35.3 s | 0.72 | 11.4 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
 | 2 | 25 | oracle | 26.6 s | 0.94 | 15.9 | {'kv_int8': 5, 'kv_int4': 13, 'kv_topk': 15, 'kv_latent_only': 28, 'kv_drop_critic': 15, 'kv_drop_planner': 3, 'kv_drop_prompts': 21} |
 | 2 | 50 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 50 | fixed:kv_full | 35.8 s | 0.76 | 64.4 |  |
@@ -102,10 +79,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 50 | cost@0.1 | 27.5 s | 0.92 | 37.7 | {'kv_topk': 13, 'kv_drop_critic': 87} |
 | 2 | 50 | cost@0.2 | 27.5 s | 0.92 | 37.7 | {'kv_topk': 13, 'kv_drop_critic': 87} |
 | 2 | 50 | cost@1 | 30.3 s | 0.58 | 18.1 | {'kv_int4': 100} |
-| 2 | 50 | jev@top20% | 34.2 s | 0.67 | 14.0 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 2 | 50 | random@top20% | 32.1 s | 0.67 | 14.2 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 2 | 50 | jev@top40% | 36.5 s | 0.72 | 10.8 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
-| 2 | 50 | random@top40% | 33.4 s | 0.72 | 11.4 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
 | 2 | 50 | oracle | 23.2 s | 0.94 | 29.7 | {'kv_full': 1, 'kv_int8': 7, 'kv_int4': 11, 'kv_topk': 14, 'kv_latent_only': 10, 'kv_drop_critic': 40, 'kv_drop_planner': 10, 'kv_drop_prompts': 7} |
 | 2 | 100 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 100 | fixed:kv_full | 30.6 s | 0.76 | 64.4 |  |
@@ -114,10 +87,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 100 | cost@0.1 | 24.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 100 | cost@0.2 | 24.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 100 | cost@1 | 27.5 s | 0.76 | 31.5 | {'kv_int4': 38, 'kv_drop_critic': 62} |
-| 2 | 100 | jev@top20% | 31.3 s | 0.84 | 25.2 | {'kv_int4': 21, 'kv_drop_critic': 52, 'kv_drop_prompts': 27} |
-| 2 | 100 | random@top20% | 29.8 s | 0.82 | 24.8 | {'kv_int4': 24, 'kv_drop_critic': 49, 'kv_drop_prompts': 27} |
-| 2 | 100 | jev@top40% | 33.9 s | 0.88 | 20.8 | {'kv_int4': 6, 'kv_drop_critic': 47, 'kv_drop_prompts': 47} |
-| 2 | 100 | random@top40% | 31.1 s | 0.80 | 17.9 | {'kv_int4': 23, 'kv_drop_critic': 30, 'kv_drop_prompts': 47} |
 | 2 | 100 | oracle | 20.5 s | 0.94 | 36.1 | {'kv_full': 3, 'kv_int8': 7, 'kv_int4': 8, 'kv_topk': 14, 'kv_latent_only': 3, 'kv_drop_critic': 53, 'kv_drop_planner': 12} |
 | 2 | 250 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 250 | fixed:kv_full | 27.5 s | 0.76 | 64.4 |  |
@@ -126,10 +95,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 250 | cost@0.1 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 250 | cost@0.2 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 250 | cost@1 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 2 | 250 | jev@top20% | 30.3 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 250 | random@top20% | 26.9 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 250 | jev@top40% | 32.9 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 2 | 250 | random@top40% | 28.1 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 2 | 250 | oracle | 18.7 s | 0.94 | 39.6 | {'kv_full': 8, 'kv_int8': 5, 'kv_int4': 4, 'kv_topk': 10, 'kv_latent_only': 3, 'kv_drop_critic': 54, 'kv_drop_planner': 16} |
 | 2 | 500 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 500 | fixed:kv_full | 26.4 s | 0.76 | 64.4 |  |
@@ -138,10 +103,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 500 | cost@0.1 | 22.0 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 500 | cost@0.2 | 22.0 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 500 | cost@1 | 22.0 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 2 | 500 | jev@top20% | 29.8 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 500 | random@top20% | 26.4 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 500 | jev@top40% | 32.5 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 2 | 500 | random@top40% | 27.8 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 2 | 500 | oracle | 18.1 s | 0.94 | 41.0 | {'kv_full': 8, 'kv_int8': 5, 'kv_int4': 4, 'kv_topk': 8, 'kv_latent_only': 1, 'kv_drop_critic': 56, 'kv_drop_planner': 18} |
 | 2 | 1000 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 1000 | fixed:kv_full | 25.9 s | 0.76 | 64.4 |  |
@@ -150,10 +111,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 1000 | cost@0.1 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 1000 | cost@0.2 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 1000 | cost@1 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 2 | 1000 | jev@top20% | 29.6 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 1000 | random@top20% | 26.1 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 1000 | jev@top40% | 32.4 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 2 | 1000 | random@top40% | 27.6 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 2 | 1000 | oracle | 17.7 s | 0.94 | 42.1 | {'kv_full': 11, 'kv_int8': 5, 'kv_int4': 3, 'kv_topk': 8, 'kv_drop_critic': 55, 'kv_drop_planner': 18} |
 | 2 | 2500 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 2 | 2500 | fixed:kv_full | 25.6 s | 0.76 | 64.4 |  |
@@ -162,10 +119,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 2 | 2500 | cost@0.1 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 2500 | cost@0.2 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 2 | 2500 | cost@1 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 2 | 2500 | jev@top20% | 29.4 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 2500 | random@top20% | 26.0 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 2 | 2500 | jev@top40% | 32.3 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 2 | 2500 | random@top40% | 27.4 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 2 | 2500 | oracle | 17.5 s | 0.94 | 42.1 | {'kv_full': 11, 'kv_int8': 5, 'kv_int4': 3, 'kv_topk': 8, 'kv_drop_critic': 55, 'kv_drop_planner': 18} |
 | 50 | 10 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 10 | fixed:kv_full | 77.3 s | 0.76 | 64.4 |  |
@@ -174,10 +127,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 10 | cost@0.1 | 42.9 s | 0.86 | 5.7 | {'kv_topk': 20, 'kv_latent_only': 7, 'kv_drop_prompts': 73} |
 | 50 | 10 | cost@0.2 | 42.9 s | 0.86 | 5.7 | {'kv_topk': 20, 'kv_latent_only': 7, 'kv_drop_prompts': 73} |
 | 50 | 10 | cost@1 | 43.8 s | 0.70 | 11.1 | {'kv_int4': 59, 'kv_latent_only': 7, 'kv_drop_prompts': 34} |
-| 50 | 10 | jev@top20% | 44.3 s | 0.71 | 10.0 | {'kv_int4': 50, 'kv_latent_only': 6, 'kv_drop_prompts': 44} |
-| 50 | 10 | random@top20% | 43.3 s | 0.73 | 9.6 | {'kv_int4': 46, 'kv_latent_only': 5, 'kv_drop_prompts': 49} |
-| 50 | 10 | jev@top40% | 44.8 s | 0.73 | 9.4 | {'kv_int4': 45, 'kv_latent_only': 2, 'kv_drop_prompts': 53} |
-| 50 | 10 | random@top40% | 43.3 s | 0.80 | 7.3 | {'kv_int4': 28, 'kv_latent_only': 4, 'kv_drop_prompts': 68} |
 | 50 | 10 | oracle | 31.6 s | 0.94 | 8.1 | {'kv_int8': 3, 'kv_int4': 6, 'kv_topk': 6, 'kv_latent_only': 50, 'kv_drop_critic': 4, 'kv_drop_planner': 2, 'kv_drop_prompts': 29} |
 | 50 | 25 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 25 | fixed:kv_full | 46.2 s | 0.76 | 64.4 |  |
@@ -186,10 +135,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 25 | cost@0.1 | 37.0 s | 0.85 | 16.1 | {'kv_topk': 100} |
 | 50 | 25 | cost@0.2 | 37.0 s | 0.85 | 16.1 | {'kv_topk': 100} |
 | 50 | 25 | cost@1 | 33.2 s | 0.58 | 18.1 | {'kv_int4': 100} |
-| 50 | 25 | jev@top20% | 36.5 s | 0.67 | 14.0 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 50 | 25 | random@top20% | 34.5 s | 0.67 | 14.2 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 50 | 25 | jev@top40% | 38.3 s | 0.72 | 10.8 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
-| 50 | 25 | random@top40% | 35.3 s | 0.72 | 11.4 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
 | 50 | 25 | oracle | 26.7 s | 0.94 | 15.9 | {'kv_int8': 5, 'kv_int4': 13, 'kv_topk': 15, 'kv_latent_only': 28, 'kv_drop_critic': 15, 'kv_drop_planner': 3, 'kv_drop_prompts': 21} |
 | 50 | 50 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 50 | fixed:kv_full | 35.8 s | 0.76 | 64.4 |  |
@@ -198,10 +143,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 50 | cost@0.1 | 27.5 s | 0.92 | 37.7 | {'kv_topk': 13, 'kv_drop_critic': 87} |
 | 50 | 50 | cost@0.2 | 27.5 s | 0.92 | 37.7 | {'kv_topk': 13, 'kv_drop_critic': 87} |
 | 50 | 50 | cost@1 | 30.3 s | 0.58 | 18.1 | {'kv_int4': 100} |
-| 50 | 50 | jev@top20% | 34.2 s | 0.67 | 14.0 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 50 | 50 | random@top20% | 32.2 s | 0.67 | 14.2 | {'kv_int4': 73, 'kv_drop_prompts': 27} |
-| 50 | 50 | jev@top40% | 36.5 s | 0.72 | 10.8 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
-| 50 | 50 | random@top40% | 33.5 s | 0.72 | 11.4 | {'kv_int4': 53, 'kv_drop_prompts': 47} |
 | 50 | 50 | oracle | 23.3 s | 0.94 | 29.7 | {'kv_full': 1, 'kv_int8': 7, 'kv_int4': 11, 'kv_topk': 14, 'kv_latent_only': 10, 'kv_drop_critic': 40, 'kv_drop_planner': 10, 'kv_drop_prompts': 7} |
 | 50 | 100 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 100 | fixed:kv_full | 30.6 s | 0.76 | 64.4 |  |
@@ -210,10 +151,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 100 | cost@0.1 | 24.8 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 100 | cost@0.2 | 24.8 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 100 | cost@1 | 27.5 s | 0.76 | 31.5 | {'kv_int4': 38, 'kv_drop_critic': 62} |
-| 50 | 100 | jev@top20% | 31.4 s | 0.84 | 25.2 | {'kv_int4': 21, 'kv_drop_critic': 52, 'kv_drop_prompts': 27} |
-| 50 | 100 | random@top20% | 29.8 s | 0.82 | 24.8 | {'kv_int4': 24, 'kv_drop_critic': 49, 'kv_drop_prompts': 27} |
-| 50 | 100 | jev@top40% | 34.0 s | 0.88 | 20.8 | {'kv_int4': 6, 'kv_drop_critic': 47, 'kv_drop_prompts': 47} |
-| 50 | 100 | random@top40% | 31.1 s | 0.80 | 17.9 | {'kv_int4': 23, 'kv_drop_critic': 30, 'kv_drop_prompts': 47} |
 | 50 | 100 | oracle | 20.6 s | 0.94 | 36.1 | {'kv_full': 3, 'kv_int8': 7, 'kv_int4': 8, 'kv_topk': 14, 'kv_latent_only': 3, 'kv_drop_critic': 53, 'kv_drop_planner': 12} |
 | 50 | 250 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 250 | fixed:kv_full | 27.5 s | 0.76 | 64.4 |  |
@@ -222,10 +159,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 250 | cost@0.1 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 250 | cost@0.2 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 250 | cost@1 | 22.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 50 | 250 | jev@top20% | 30.4 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 250 | random@top20% | 26.9 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 250 | jev@top40% | 33.0 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 50 | 250 | random@top40% | 28.2 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 50 | 250 | oracle | 18.8 s | 0.94 | 39.6 | {'kv_full': 8, 'kv_int8': 5, 'kv_int4': 4, 'kv_topk': 10, 'kv_latent_only': 3, 'kv_drop_critic': 54, 'kv_drop_planner': 16} |
 | 50 | 500 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 500 | fixed:kv_full | 26.5 s | 0.76 | 64.4 |  |
@@ -234,10 +167,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 500 | cost@0.1 | 22.1 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 500 | cost@0.2 | 22.1 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 500 | cost@1 | 22.1 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 50 | 500 | jev@top20% | 29.9 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 500 | random@top20% | 26.4 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 500 | jev@top40% | 32.6 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 50 | 500 | random@top40% | 27.8 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 50 | 500 | oracle | 18.1 s | 0.94 | 41.0 | {'kv_full': 8, 'kv_int8': 5, 'kv_int4': 4, 'kv_topk': 8, 'kv_latent_only': 1, 'kv_drop_critic': 56, 'kv_drop_planner': 18} |
 | 50 | 1000 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 1000 | fixed:kv_full | 26.0 s | 0.76 | 64.4 |  |
@@ -246,10 +175,6 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 1000 | cost@0.1 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 1000 | cost@0.2 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 1000 | cost@1 | 21.7 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 50 | 1000 | jev@top20% | 29.6 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 1000 | random@top20% | 26.2 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 1000 | jev@top40% | 32.4 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 50 | 1000 | random@top40% | 27.6 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 50 | 1000 | oracle | 17.8 s | 0.94 | 42.1 | {'kv_full': 11, 'kv_int8': 5, 'kv_int4': 3, 'kv_topk': 8, 'kv_drop_critic': 55, 'kv_drop_planner': 18} |
 | 50 | 2500 | fixed:text | 72.9 s | 0.87 | 0.0 |  |
 | 50 | 2500 | fixed:kv_full | 25.7 s | 0.76 | 64.4 |  |
@@ -258,34 +183,7 @@ cost@tol keeps formats within tol of the best profiled accuracy, then picks the 
 | 50 | 2500 | cost@0.1 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 2500 | cost@0.2 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
 | 50 | 2500 | cost@1 | 21.5 s | 0.91 | 41.9 | {'kv_drop_critic': 100} |
-| 50 | 2500 | jev@top20% | 29.5 s | 0.91 | 31.0 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 2500 | random@top20% | 26.0 s | 0.90 | 31.5 | {'kv_drop_critic': 73, 'kv_drop_prompts': 27} |
-| 50 | 2500 | jev@top40% | 32.3 s | 0.90 | 22.5 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
-| 50 | 2500 | random@top40% | 27.5 s | 0.92 | 24.1 | {'kv_drop_critic': 53, 'kv_drop_prompts': 47} |
 | 50 | 2500 | oracle | 17.6 s | 0.94 | 42.1 | {'kv_full': 11, 'kv_int8': 5, 'kv_int4': 3, 'kv_topk': 8, 'kv_drop_critic': 55, 'kv_drop_planner': 18} |
-
-## Jev vs random routing of the same number of items (held-out items, RTT 2 ms)
-
-Jev sends the items it scores above the training items' top-q quantile to the most accurate format (cost@0) and the rest to the fastest (cost@1); random sends the same number of items, drawn 2000 times. P(random at least as accurate / fast) = share of random draws with accuracy >= Jev's / mean e2e <= Jev's (its call time included). Jev beats chance only where both are small.
-
-| bw | q | items routed | Jev: accuracy, e2e | random: accuracy (5-95%) | random: e2e (5-95%) | P(random at least as accurate) | P(random at least as fast) |
-|---|---|---|---|---|---|---|---|
-| 10 | 20% | 27 | 0.71, 44.3 s | 0.75 (0.72-0.78) | 43.3 s (42.3-44.6) | 1.00 | 0.90 |
-| 10 | 40% | 47 | 0.73, 44.8 s | 0.78 (0.75-0.82) | 43.0 s (41.7-44.3) | 1.00 | 0.99 |
-| 25 | 20% | 27 | 0.67, 36.4 s | 0.66 (0.63-0.70) | 35.1 s (32.9-37.3) | 0.45 | 0.84 |
-| 25 | 40% | 47 | 0.72, 38.2 s | 0.72 (0.68-0.76) | 36.5 s (34.1-39.0) | 0.60 | 0.87 |
-| 50 | 20% | 27 | 0.67, 34.2 s | 0.66 (0.63-0.70) | 32.8 s (30.6-35.0) | 0.45 | 0.85 |
-| 50 | 40% | 47 | 0.72, 36.5 s | 0.72 (0.68-0.76) | 34.6 s (32.2-37.1) | 0.60 | 0.88 |
-| 100 | 20% | 27 | 0.84, 31.3 s | 0.79 (0.77-0.82) | 30.6 s (28.4-32.9) | 0.01 | 0.70 |
-| 100 | 40% | 47 | 0.88, 33.9 s | 0.82 (0.79-0.85) | 33.0 s (30.5-35.6) | 0.00 | 0.73 |
-| 250 | 20% | 27 | 0.91, 30.3 s | 0.90 (0.88-0.92) | 27.1 s (24.7-29.6) | 0.42 | 0.98 |
-| 250 | 40% | 47 | 0.90, 32.9 s | 0.90 (0.87-0.92) | 30.4 s (27.8-33.1) | 0.51 | 0.94 |
-| 500 | 20% | 27 | 0.91, 29.8 s | 0.90 (0.88-0.92) | 26.6 s (24.1-29.0) | 0.42 | 0.99 |
-| 500 | 40% | 47 | 0.90, 32.5 s | 0.90 (0.87-0.92) | 30.0 s (27.4-32.7) | 0.51 | 0.94 |
-| 1000 | 20% | 27 | 0.91, 29.6 s | 0.90 (0.88-0.92) | 26.3 s (23.9-28.8) | 0.42 | 0.99 |
-| 1000 | 40% | 47 | 0.90, 32.4 s | 0.90 (0.87-0.92) | 29.8 s (27.2-32.5) | 0.51 | 0.94 |
-| 2500 | 20% | 27 | 0.91, 29.4 s | 0.90 (0.88-0.92) | 26.2 s (23.7-28.6) | 0.42 | 0.99 |
-| 2500 | 40% | 47 | 0.90, 32.3 s | 0.90 (0.87-0.92) | 29.7 s (27.1-32.4) | 0.51 | 0.94 |
 
 ## Validation: measured e2e vs compute-pass + link model
 

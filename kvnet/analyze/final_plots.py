@@ -539,60 +539,6 @@ def fig09_load():
          ["tokens", "reprefill_idle_ms", "reprefill_busy_ms", "breakeven_idle_gbps", "breakeven_busy_gbps"])
 
 
-# ---------------------------------------------------------------- fig10: Jev fidelity signal
-
-
-def fig10_jev():
-    auc = table_with(section("Jev fidelity signal"), "AUC")
-    route = table_with(section("Jev vs random routing"), "P(random at least as accurate)")
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.3), gridspec_kw={"wspace": 0.3, "width_ratios": [1, 1.35]})
-    rows = []
-    ys = list(range(len(auc)))[::-1]
-    for y, r in zip(ys, auc):
-        v, err = num(r["AUC"]), num(r["error rate"])
-        a1.barh(y, v, height=0.55, color=BLUE)
-        a1.text(v + 0.01, y, f"{v:.2f}", va="center", fontsize=9.5)
-        rows.append(["auc", r["format"], v, err, "", "", "", ""])
-    a1.axvline(0.5, color=INK, lw=1.2)
-    a1.text(0.505, ys[0] + 0.45, "chance = 0.5", fontsize=9, color=INK)
-    a1.set_yticks(ys, [r["format"] for r in auc])
-    a1.set_xlim(0.4, 0.9)
-    a1.set_xlabel("AUC: Jev's score predicting a wrong answer")
-    a1.set_title("Jev's signal is real")
-    a1.grid(axis="y", visible=False)
-
-    bws = sorted({int(num(r["bw"])) for r in route})
-    for i, (q, c) in enumerate((("20%", BLUE), ("40%", ORANGE))):
-        for j, bw in enumerate(bws):
-            r = next(r for r in route if int(num(r["bw"])) == bw and r["q"] == q)
-            jev = num(r["Jev: accuracy, e2e"])
-            rnd, lo, hi = (num(r["random: accuracy (5-95%)"], k) for k in range(3))
-            p = num(r["P(random at least as accurate)"])
-            x = j + (i - 0.5) * 0.3
-            d, dlo, dhi = 100 * (jev - rnd), 100 * (jev - hi), 100 * (jev - lo)
-            a2.errorbar(x, d, yerr=[[d - dlo], [dhi - d]], fmt="o", color=c, ms=7, capsize=3,
-                        label=f"Jev routes its top {q}" if j == 0 else None)
-            if p <= 0.05:
-                a2.annotate("p<0.01" if p < 0.01 else f"p={p:.2f}", (x, dhi), xytext=(0, 4), textcoords="offset points", ha="center", fontsize=8.5)
-            rows.append(["routing", f"q={q}", bw, jev, rnd, lo, hi, p])
-    a2.axhline(0, color=INK, lw=1.2)
-    a2.set_xticks(range(len(bws)), [f"{b / 1000:g} G" if b >= 1000 else f"{b} M" for b in bws])
-    a2.set_xlabel("link (bits/s)")
-    a2.set_ylabel("accuracy: Jev routing minus random routing\n(points; bar = random draws' 5-95%)")
-    a2.set_title("but routing on it beats chance only at 100 Mbps")
-    a2.legend(loc="lower right", fontsize=9)
-    a2.grid(axis="x", visible=False)
-    lat = re.search(r"median (\d+) ms", "\n".join(section("Jev fidelity signal"))).group(1)
-    fig.suptitle("Jev predicts which questions will fail, but sending them to the safest format rarely beats chance",
-                 x=0.01, ha="left", fontsize=13, fontweight="bold", y=1.04)
-    note(fig, "GSM8K items 101-300, Qwen3-1.7B, T4. Routing (held-out half, RTT 2 ms): items Jev scores above the training "
-              "half's top-q quantile go to the most accurate format, the rest to the fastest; random routes as many items "
-              f"(2000 draws). Jev's call (median {lat} ms) is charged to every decision. p = share of random draws at least "
-              "as accurate.", y=-0.03)
-    save(fig, "fig10_jev_signal_and_routing", rows,
-         ["kind", "format_or_q", "value_or_bw_mbps", "error_rate_or_jev_acc", "random_acc", "random_p5", "random_p95", "p"])
-
-
 # ---------------------------------------------------------------- fig11: GSM8K over three draws, 1.7B vs 8B
 
 
@@ -642,5 +588,5 @@ if __name__ == "__main__":
     FIG.mkdir(exist_ok=True)
     DATA.mkdir(exist_ok=True)
     for f in (fig01_causal, fig02_breakeven, fig03_speedup, fig04_docs, fig05_dynamic, fig06_live_docs, fig07_gsm8k,
-              fig08_replay, fig09_load, fig10_jev, fig11_seeds_models):
+              fig08_replay, fig09_load, fig11_seeds_models):
         f()

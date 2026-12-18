@@ -7,7 +7,7 @@ e2e(item, fmt, link) = measured compute (sender gen + encode + decode + judger) 
 
   --compute, --bw   GSM8K core (gsm8k.py): per-format summary, link model, crossover, fig1-3, controller replay (fit on
                     even item ids, evaluated on odd ones; fig4); chain_* records add KV-of-text (fig5)
-  --jev, --spot     Jev as a router (in the replay); spot check: measured e2e vs compute + link model
+  --spot            spot check: measured e2e vs compute + link model
   --live            the controller live vs its replay on the same items (--profile: re-check against another profile)
   --bench, --iperf  send state vs recompute (handoff.py): break-even per context length (fig6), measured hand-offs
                     (fig7), pipelined hand-off, per-message replay and sweep (fig8), the two-panel midterm figure; bench
@@ -42,7 +42,6 @@ def main():
     p = argparse.ArgumentParser(prog="python -m kvnet.analyze", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--compute", nargs="+", required=True)
     p.add_argument("--bw", required=True)
-    p.add_argument("--jev", default=None, help="kvnet.jev output: per-item P(needs full fidelity) + call latency")
     p.add_argument("--spot", nargs="*", default=[], help="spot_check.sh outputs: measured e2e under netem")
     p.add_argument("--bench", nargs="*", default=[], help="kvnet.handoff_bench outputs (local and link rows, any hosts)")
     p.add_argument("--bench_extra", nargs="*", default=[],
@@ -108,7 +107,7 @@ def main():
     gsm8k.latency_figure(out, by, fmts, items, link, bws, rtts)
     gsm8k.accuracy_figure(out, by, fmts, items)
     gsm8k.breakdown_figure(out, by, fmts, items, link, bws, rtts)
-    prof = gsm8k.controller_replay(md, out, by, fmts, items, link, bws, rtts, args.jev, args.acc_tol)
+    prof = gsm8k.controller_replay(md, out, by, fmts, items, link, bws, rtts, args.acc_tol)
     gsm8k.spot_section(md, by, link, args.spot)
     chain = [f for f in CHAIN_STYLE if f in {r["fmt"] for r in recs}]
     if {"chain_text", "chain_kv"} <= set(chain):

@@ -179,3 +179,8 @@ above which the format's end-to-end time is lower than text's.
 - GSM8K accuracy moves by up to 4.5 points between draws (1.7B), so only paired contrasts over three seeds
   (McNemar, Holm-adjusted) are trusted. LatentMAS samples at temperature 0.6; runs are seeded, and documents are
   answered greedily.
+
+## Interactive document simulator
+
+Run `uv run --no-project --with numpy==2.2.6 python -m kvnet.sim_ui` and open http://127.0.0.1:8765.
+Choose measured T4, L4 or L40S document runs and edit the two-phase link and load schedule. Each run uses the production controller in `dynsim.compare`, comparing token IDs with full cache on held-out documents. Time is simulated, including controller probe time; inference and GPU provisioning are not run.

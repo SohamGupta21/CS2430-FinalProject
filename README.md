@@ -1,22 +1,95 @@
-# A Network-Aware Transport for KV-Cache Communication Between LLM Agents
+# Transport Cache or Re-read Text?
 
-CS2430 final project (Harvard, Prof. Minlan Yu): Dhruv Patel, Soham Gupta, Yash Ravipati.
+CS 2430 final project · Soham Gupta, Dhruv Patel, Yash Ravipati
 
-Multi-agent LLM systems such as [LatentMAS](https://github.com/Gen-Verse/LatentMAS) can pass their
-**internal state (the KV cache)** between agents instead of text. That skips re-generating and
-re-reading reasoning, but a KV cache is tens of MB to GBs per message. **We put two agents on
-two real machines, connect them over a shaped network, and measure when each message format wins**,
-then build a controller that picks the format per message.
+Two machines run the same language model. The sender has already processed a document. It can send token IDs and let the receiver read it again, or send the model's cached keys and values (KV cache) so the receiver can start answering immediately. The cache saves GPU work but costs more bytes. The controller chooses a format per document using the estimated link speed, receiver load, and answer quality.
 
-**Status:** final. Everything below was measured on three pairs of AWS GPU machines (`g4dn.xlarge` NVIDIA T4,
-`g6.xlarge` L4, `g6e.xlarge` L40S) with Qwen3 0.6B–8B, on GSM8K test items 101–300 (none used during the midterm)
-and LongBench-E long documents (148 MultiFieldQA, 250 HotpotQA). Final run:
-[`final_results/RESULTS.md`](final_results/RESULTS.md) (full tables in
-[`final_results/analysis/summary.md`](final_results/analysis/summary.md)). The controller on every method and both
-tasks, all three pairs: [`final_results/ext/RESULTS_EXT.md`](final_results/ext/RESULTS_EXT.md). The midterm's results
-(2× T4, 99 GSM8K questions) are kept in [`results/midterm/`](results/midterm/summary.md).
+The [results directory](results/) holds raw runs, reference tables, and local paper outputs.
 
----
+## Where the architecture comes from
+
+[LatentMAS](third_party/LatentMAS) supplies the Planner, Critic, Refiner and Judger roles and their reasoning methods. We kept the upstream model code pinned so we could compare answers with the original system. Our code splits the pipeline at the Judger hand-off: the first three roles run on one host and the Judger on another. For document QA we use the same split between a reader and an answerer.
+
+We implemented the [two-host hand-off](kvnet/agent.py), [cache formats](kvnet/codec.py), [low-copy TCP transport](kvnet/fastkv.py), and [per-message controller](kvnet/controller.py). Sending token IDs and sending the corresponding full cache lets us measure the cost of recomputing the same context. The sender measures transfer time through the receiver's acknowledgment so the two host clocks need no synchronization.
+
+## Reproduce the whole paper on a laptop
+
+From the repository root, run:
+
+```bash
+scripts/reproduce-paper
+```
+
+Open `results/paper/` for **figure1.png through figure9.png** and **table1.csv**, numbered to match the submission. Figure 1 redraws the architecture. Figures 2 and 5 use the raw experiment logs. Figures 3, 4, 6, 7 and Table 1 use the archived final analysis summary. Figures 8 and 9 use the saved live comparisons and simulation results. Plots use the repository’s chart styling. This command requires uv and downloads plotting dependencies on its first run.
+
+The [paper figure index](#paper-figure-index) explains each output. To use freshly recomputed intermediate results, supply `--summary PATH/summary.md --extension DIR`; the extension directory must contain `live/live.csv`, `sim/rows.csv`, and `sim_ext/rows.csv`. See [Rebuild the analysis from raw runs](#rebuild-the-analysis-from-raw-runs).
+
+## Reproduce Figure 5 alone
+
+From the repository root, with [uv](https://docs.astral.sh/uv/) on your path:
+
+```bash
+scripts/reproduce-figure5
+```
+
+This reads the six committed measurement logs from the live two-machine runs. The first invocation downloads the Python plotting dependencies. Repeat runs use the local cache. No AWS account, model weights, or GPU required. Open **`results/paper/figure5.png`** for the chart and **`results/paper/figure5.csv`** for its controller and baseline times.
+
+Each GPU pair saw the same 72 held-out documents in six segments. Link speed and receiver load changed every 12 documents. The colored line is the live controller. Each gray line uses one format throughout. The darker baseline is the fastest fixed format whose mean answer F1 across all 72 documents is within 0.05 of the best fixed format's F1. The baseline gets to use hindsight.
+
+| GPU pair | Controller, s/document | Best eligible fixed format | Fixed, s/document | Controller time |
+| --- | ---: | --- | ---: | ---: |
+| T4 | 4.721 | INT4 cache | 4.933 | 4.31% lower |
+| L4 | 2.741 | Token IDs | 2.929 | 6.40% lower |
+| L40S | 1.292 | Token IDs | 1.291 | 0.07% higher |
+
+![Paper Figure 5. Live controller and fixed methods across six network and load conditions.](results/archive/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png)
+
+On the L40S the controller chose token IDs for 65 of 72 documents. A fast receiver makes re-reading cheap, leaving little room to improve on always sending IDs.
+
+## Read the code in 20 minutes
+
+| Time | Open | Follow one question |
+| --- | --- | --- |
+| 0–3 min | This page and the Figure 5 chart | When is moving a large cache cheaper than sending IDs and recomputing? Distinguish the fixed winner over the whole run from the winner of any one segment. |
+| 3–9 min | [agent.py](kvnet/agent.py) | Follow one live document: `run_sender` asks `Controller.choose` for a format, `sender_message` prepares IDs and cache, then `send_one` hands one to `Wire.send`. In `serve`, the receiver rebuilds the cache if it got IDs, calls `longqa.solve`, and sends back its answer and timings. |
+| 9–14 min | [controller.py](kvnet/controller.py) | Start at `Controller.choose`. Follow `_rank_formats`: filter formats by quality, predict time for each eligible format, pick the fastest. After the reply, `Controller.observe` updates the estimates for the next document. |
+| 14–20 min | [figure5.py](kvnet/analyze/figure5.py) | Follow `read_study` → `dynamic_rows` → `rank_schedule`: match the logs, average the measurements, then pick the best fixed format across the whole schedule. Compare the regenerated output to the [archive PNG](results/archive/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png) and [CSV](results/archive/ext/ext_run_all_pairs/data/fig19_live_changing_schedule.csv). |
+
+## Paper figure index
+
+Use paper numbers during the review. The filenames below use experiment numbers. Figures 2–5 and Table 1 are the main evaluation. Figures 6–9 are appendix checks.
+
+| Paper | What it shows | Reproduction evidence in this repo |
+| --- | --- | --- |
+| Fig. 1 | How the sender chooses a format and the receiver answers | Architecture diagram. Trace the code above. |
+| Fig. 2 | GSM8K latency versus bandwidth on T4 at 2 ms RTT | [Latency calculation](kvnet/analyze/paper.py) from the compute and link measurements. |
+| Fig. 3 | Link speed at which sending the cache beats re-reading, by GPU, model and context length | [Break-even data](results/archive/data/fig02_breakeven_across_gpus.csv). |
+| Fig. 4 | Cache time divided by re-read time on long documents | [Document measurements](results/archive/data/fig04_long_docs_cache_vs_reread.csv). Below one favors cache. |
+| Table 1 | How removing the Critic prompt changes template copying and GSM8K accuracy | [Six formats](results/archive/data/fig01_causal_template_copying.csv) and [paired wins, losses and adjusted p-values](results/archive/analysis/summary.md#causal-test-does-the-critics-prompt-make-the-judger-copy-its-template-200-items-qwen3-17b). |
+| Fig. 5 | Live controller versus fixed methods as bandwidth and receiver load change | `scripts/reproduce-figure5`. The [three extension plans](scripts/session.sh) specify the actual measurement settings in their `docs_dynamic` steps. |
+| Fig. 6 | Measured cache hand-off speedup on each GPU pair | [Hand-off measurements](results/archive/data/fig03_measured_handoff_speedup.csv). Above one favors cache. |
+| Fig. 7 | GSM8K accuracy over three draws, with 95% intervals, for 1.7B and 8B models | [Three-draw results](results/archive/data/fig11_gsm8k_three_draws_by_model.csv). |
+| Fig. 8 | Live controller time versus the best eligible fixed method on fixed links | [Live comparisons](results/archive/ext/ext_run_all_pairs/data/fig12_live_controller_vs_best_method.csv). |
+| Fig. 9 | Cost of disabling individual controller features in simulation | [Ablations](results/archive/ext/ext_run_all_pairs/data/fig14_ablations.csv). |
+
+## Rebuild the analysis from raw runs
+
+Run these from the repository root with uv installed. Outputs go in a separate local directory so the committed reference data stays available for comparison.
+
+```bash
+OUT=results/rebuilt/final scripts/analyze_final.sh
+OUT=results/rebuilt/ext RESTORE=0 scripts/analyze_ext.sh
+uv run python -m kvnet.simgrid --out results/rebuilt/ext/sim
+scripts/reproduce-paper --summary results/rebuilt/final/summary.md --extension results/rebuilt/ext
+```
+
+The first command analyzes the original GPU measurements. The second analyzes the extension runs, including the live comparisons and extension simulation grid. The third rebuilds the simulation grid for the original setups. The last renders the figures and Table 1. See the [experiment guide](docs/experiments.md) for collecting fresh GPU measurements.
+
+## Other paper results
+
+- **Cache transfer versus re-reading.** The break-even model predicted the faster method in all 12 tested comparisons. On long documents, sending the full cache preserved all 4,644 paired answers. [Final analysis tables](results/archive/analysis/summary.md)
+- **GSM8K is a different workload.** Agents can exchange written reasoning or latent model state. With Qwen3-1.7B on T4, dropping the Critic's prompt span raised accuracy from 81% to 90% on the single-draw comparison. The same-size random-span control reached 83%. [Causal comparison](results/archive/data/fig01_causal_template_copying.csv)
+- **Historical correction.** The older 18% busy-T4 result compared runs with different delivered bandwidth. Figure 5 uses the later measurements with corrected link shaping. The earlier T4 fixed-cache run delivered about 2 Gbps while the controller run delivered about 4 Gbps. That difference accounts for the apparent 18% gain. [Measured link rates](results/ext/live/final_links.csv) · [Busy-receiver comparison](results/ext/live/final_busy.csv)
 
 ## Headline results
 
@@ -34,7 +107,6 @@ above which the format's end-to-end time is lower than text's.
 | `kv_drop_critic` | full KV minus the Critic's prompt | **0.90** | 40.3 MB | (same generation) | |
 | `kv_drop_prompts` | full KV minus every agent's prompt | 0.89 | 3.9 MB | (same generation) | |
 
-![Break-even link speed across GPUs](final_results/figures/fig02_breakeven_across_gpus.png)
 
 1. **Sending the cache vs recomputing it is a race between the network and the receiver's GPU.** A break-even model
    built from local timings, `G*(n) = 8(B - 4n) / (t_prefill(n) - t_floor(n))`, predicted the measured cross-machine
@@ -62,47 +134,18 @@ above which the format's end-to-end time is lower than text's.
    method within its quality budget: 4.3% faster than the best one on the T4, 6.4% on the L4, and level with
    re-reading on the L40S. Its profile has to match the receiver's GPU: a 22 s self-calibration at connect cuts the
    L40S penalty of the T4's profile on fast links from 4.0–6.8% to 0.6–3.7% (12.3% → 8.6% with a busy receiver).
-7. **Jev does not help as a router.** Its "needs full fidelity" score predicts wrong answers (AUC 0.62–0.78), but
-   equally for text, so it flags hard questions rather than fidelity need; routing on it beats random only at 100 Mbps.
-8. **The link and the measurement method hold up.** Eight TCP streams sustained a median 14.9 (T4), 9.1 (L4) and
+7. **The link and the measurement method hold up.** Eight TCP streams sustained a median 14.9 (T4), 9.1 (L4) and
    18.8 Gbps (L40S) for five minutes; one stream caps at ~5 Gbps (AWS per-flow limit). Compute-pass + link-model
    predictions match real runs on shaped links within 0–3%.
 
-![The controller under a changing link and receiver load](final_results/ext/ext_run_all_pairs/figures/fig19_live_changing_schedule.png)
 
 > **Caveat when reading accuracy:** `text` and `kv_*` run *different reasoning* on the sender
 > (written chain of thought vs LatentMAS latent steps), so the GSM8K time and accuracy gaps against text are mostly
 > the reasoning method, not the network or information lost in transit. `kv_full` transfer is bit-exact
 > (see the parity test), and the KV-of-text run above isolates the pure network trade-off.
 
----
+## Measurement methodology
 
-## How it works
-
-```
- machine a (sender)                                         machine b (receiver)
- Planner -> Critic -> Refiner                               Judger
- (LatentMAS agents, Qwen3 0.6B-8B)                          (same model)
-   |  text: write reasoning (~52 s on a T4)                    ^
-   |  kv_*: 30 silent latent steps (~1 s)                      |
-   v                                                           |
- controller.choose(format) -> low-copy send, 8 TCP streams ==(tc netem: bandwidth, RTT)==> decode -> answer
-                                                               |
- sender writes 1 JSONL record per message  <==== reply: answer + receiver timings and load
-```
-
-- **We cut LatentMAS at the agent boundary.** Upstream passes `past_key_values` between agents
-  inside one process; we serialize it, ship it over TCP, and rebuild it on the other machine. LatentMAS
-  itself is an unmodified git submodule, and with the full cache our networked path reproduces upstream's answers.
-- **Formats** (`kvnet/codec.py`): text; full KV in native dtype; int8/int4 quantization; top-k
-  attention-based eviction (with attention sinks); latent-only; and, for the causal test, the full KV minus one agent's
-  prompt span or every prompt (`kv_drop_*`, with size-matched random drops as controls). Formats that drop positions
-  **re-rotate kept keys (RoPE)** to contiguous positions; without that, output is gibberish (0% accuracy). On long
-  documents the sender reads a 1k–16k-token document and hands over its token ids (`doc_text`, the receiver
-  re-prefills), its cache (`doc_kv`, and int8/int4/top-k versions) or its own notes (`notes`).
-- **KV-of-text** (`chain_*`): the sender agents write text into one shared cache, so its KV is a free
-  by-product of writing. The same reasoning is shipped as token ids (`chain_text`, Judger re-prefills)
-  or as the cache (`chain_kv`, `chain_kv_int8`): the pure send-state vs recompute trade-off.
 - **Low-copy transport** (`kvnet/fastkv.py`): each layer is copied from the sender's GPU into a reusable pinned
   buffer, sent straight into the receiver's buffer and copied onto its GPU, striped over 8 TCP streams (AWS caps one
   flow at ~5 Gbps) and pipelined in 4 MB chunks. At 16k tokens on a T4 this cuts encode + decode from 4.8 s to 0.6 s,
@@ -124,106 +167,6 @@ above which the format's end-to-end time is lower than text's.
   afterwards. Changing links and loads are also replayed in simulation (`kvnet/dynsim.py`, `kvnet/simgrid.py`) from
   measured components, for ablations over 21 schedules.
 
----
-
-## Repo map
-
-**The system** (`kvnet/`)
-
-| file | what |
-|---|---|
-| `agent.py` | the two agents: `--role sender` (Planner, Critic, Refiner) and `--role receiver` (Judger); `--policy cost` lets the controller pick the format per message |
-| `codec.py` | message formats: encode/decode, quantization, top-k, RoPE re-rotation, `kv_drop_*` (causal test) |
-| `transport.py` | length-prefixed TCP frames with ack-based timing (the original path, `--transport codec`) |
-| `fastkv.py` | low-copy KV hand-off, the default transport: pinned buffers, optional multi-stream TCP, pipelined on CUDA |
-| `controller.py` | cost-model controller: profile fit (`python -m kvnet.controller fit`), link and receiver-load estimates, the per-message choice |
-| `longqa.py` | long-document QA workload (LongBench-E: single-document MultiFieldQA, multi-passage HotpotQA / 2WikiMQA): loader, prompts, F1/EM, answer confidence |
-| `lm.py` | import shim for LatentMAS (Mac/CPU support, model choice) |
-| `constants.py` | names shared by the torch modules and the torch-free ones (drop formats, document-length buckets) |
-| `grading.py` | GSM8K grading: the boxed answer's number against gold (and LatentMAS's string match, kept alongside) |
-
-**Measurement and analysis** (`kvnet/`)
-
-| file | what |
-|---|---|
-| `bwpass.py` | transfer time vs payload size over the shaped link |
-| `handoff_bench.py` | send state vs recompute per context length: local timings, or measured hand-offs across machines |
-| `gpu_load.py` | GPU stressor for receiver-load runs (another Judger request in a loop) |
-| `jev.py` | Jev (TypeSafe System One) fidelity signal, cached per question |
-| `dynsim.py` | the controller under changing link and receiver load, simulated on measured hand-offs |
-| `simgrid.py` | the simulation grid: `dynsim` over every measured task, GPU and model, offline (quality budgets, ablations, sensitivity) |
-| `verify.py`, `records.py` | check pulled results before analysis; JSONL reading and appending that survive a run killed mid-write |
-| `gate.py` | health gates on each step's results during the run (accuracy and F1 floors, out of memory, delivered link, drift): a major problem stops the session |
-| `prefetch.py`, `smoke.py` | every download and the free disk checked at a session's start; the smoke run's report (READY or what to fix) |
-| `analyze/` | results → `summary.md` + figures (`python -m kvnet.analyze`): one module per topic (GSM8K, hand-offs, causal test, draws, long documents, the controller's second run in `ext.py`) |
-| `tests/` | self-checks; `scripts/selftest.sh` runs them all |
-
-**Everything else**
-
-| path | what |
-|---|---|
-| [`scripts/`](scripts/README.md) | the final session (`run_pairs.sh`, `session.sh`, `aws.sh`), one script per measurement (`measure.sh` and the rest), `analyze_final.sh` / `analyze_ext.sh` / `analyze_midterm.sh`, `selftest.sh` |
-| [`docs/experiments.md`](docs/experiments.md) | how to run every experiment on AWS, where outputs go, how they are analyzed, the record format |
-| [`PLAN.md`](PLAN.md) | design decisions, what changed from the proposal and why, status of the post-midterm work |
-| `profiles/` | controller profiles, each fit on one fold of a pass (the other fold stays held out) |
-| [`final_results/`](final_results/README.md) | the final results: digest (`RESULTS.md`), figures and the data behind each, the full analysis; `ext/` for the controller's second run |
-| `results/final_raw*/`, `results/ext_raw*/` | committed raw results of the final run and the controller's second run, per GPU pair (T4, `_l4`, `_l40s`) |
-| `results/aws/`, `results/midterm/` | committed raw midterm results, and the tables and figures made from them |
-| `third_party/LatentMAS` | upstream LatentMAS (git submodule, unmodified) |
-
----
-
-## Quickstart (laptop, no GPU needed)
-
-Requires Python 3.10–3.12 and [uv](https://docs.astral.sh/uv/).
-
-```bash
-git clone --recurse-submodules https://github.com/SohamGupta21/CS2430-FinalProject
-cd CS2430-FinalProject
-uv sync
-scripts/selftest.sh          # ~1 min: codecs, both transports, controller, its simulation (`all`: + both agents, ~4 min)
-
-# two agents over loopback, small model (--device mps on Apple Silicon, cpu elsewhere)
-uv run python -m kvnet.agent --role receiver --port 5555 --device mps --model_name Qwen/Qwen3-0.6B &
-uv run python -m kvnet.agent --role sender --port 5555 --device mps --model_name Qwen/Qwen3-0.6B \
-    --fmt kv_int8 --max_samples 3 --out results/demo.jsonl
-
-# long-document QA on short documents (downloads LongBench's data.zip, 114 MB, once)
-uv run python -m kvnet.agent --role receiver --port 5556 --device mps --model_name Qwen/Qwen3-0.6B &
-uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name Qwen/Qwen3-0.6B --task longqa \
-    --fmt doc_text doc_kv doc_kv_noinstr notes --doc_tokens 1000 2000 --max_samples 4 --out results/longqa_demo.jsonl
-# the same, with the controller choosing per document (the committed profile is for Qwen3-1.7B on a T4, so on a
-# laptop its load estimate rises: the receiver really is slower than profiled)
-uv run python -m kvnet.agent --role sender --port 5556 --device mps --model_name Qwen/Qwen3-0.6B --task longqa \
-    --policy cost --profile profiles/qwen3-1.7b_t4_longqa.json --choices doc_text doc_kv --acc_tol 1 \
-    --recv_load online --reprobe_s 30 --link_jump 2 --doc_tokens 1000 2500 --max_samples 4 --out results/longqa_ctl_demo.jsonl
-
-# the controller under changing link and load, simulated on the committed pilot (~1 s; --sweep tunes its settings)
-uv run python -m kvnet.dynsim --longqa results/aws/a/longqa_bw0.jsonl results/aws/a/longqa_bw1000.jsonl
-
-# the final run's tables and figures from the committed raw results, into results/final/
-scripts/analyze_final.sh
-# the controller's second run (every method, both tasks, three GPU pairs), into results/ext/
-scripts/analyze_ext.sh
-# the midterm's tables and figures from the committed results, into results/midterm_check/
-scripts/analyze_midterm.sh
-```
-
-Already cloned without submodules? `git submodule update --init`.
-
-**Running on AWS:** [`docs/experiments.md`](docs/experiments.md) covers access, every experiment, the final
-runs (in order), and the analysis.
-
----
-
-## Extending it
-
-- **New format:** add a name to `BASE` in `kvnet/codec.py` and a branch in `encode`/`decode`; add a
-  round-trip assertion to `kvnet/tests/test_transport_codec.py`. Any KV format gets `+zstd` for free.
-- **New controller policy:** add a function next to `choose_cost` in `kvnet/controller.py` and a
-  `policies[...]` entry in `controller_replay` in `kvnet/analyze/gsm8k.py`.
-- **Different model:** `--model_name` (Qwen family; LatentMAS prompts assume Qwen). On a T4 keep fp16.
-
 ## Known limitations
 
 - Links are emulated with `tc netem` between machines in one AWS availability zone, not a wide-area network.
@@ -236,5 +179,3 @@ runs (in order), and the analysis.
 - GSM8K accuracy moves by up to 4.5 points between draws (1.7B), so only paired contrasts over three seeds
   (McNemar, Holm-adjusted) are trusted. LatentMAS samples at temperature 0.6; runs are seeded, and documents are
   answered greedily.
-
-See [`PLAN.md`](PLAN.md) for next steps.

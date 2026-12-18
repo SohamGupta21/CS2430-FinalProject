@@ -80,14 +80,6 @@ def link_name(bw, rtt):  # a netem setting: "4000 Mbps, RTT 2 ms" / "unshaped, R
     return f"{'unshaped' if bw == 0 else f'{bw:g} Mbps'}, RTT {rtt:g} ms"
 
 
-def auc(scores, labels):  # P(score of a positive > score of a negative), ties = 1/2
-    pos = [s for s, y in zip(scores, labels) if y]
-    neg = [s for s, y in zip(scores, labels) if not y]
-    if not pos or not neg:
-        return float("nan")
-    return sum((a > b) + 0.5 * (a == b) for a in pos for b in neg) / (len(pos) * len(neg))
-
-
 def compute_s(r):
     return r["t_sender_gen"] + r["t_encode"] + r["t_decode"] + r["t_recv_gen"]
 

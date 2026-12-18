@@ -480,8 +480,18 @@ def predict(profile, link, fmt, n_ctx, bw, rtt, load=1.0):
 ACC_TOL = 0.2  # the live default (scripts/controller_check.sh); the replays show 0, 0.1, 0.2 and 1
 
 
+def _rank_formats(profile, link, n_ctx, bw, rtt, acc_tol, load, choices):
+    """Fastest eligible format and its alternatives' predicted seconds, in profile order for ties."""
+    times = {}
+    for fmt in profile.allowed(acc_tol, choices):
+        factors = load.factors_for(fmt) if isinstance(load, OnlineLoad) else load
+        times[fmt] = predict(profile, link, fmt, n_ctx, bw, rtt, factors)
+    return min(times, key=times.get), times
+
+
 def choose_cost(profile, link, n_ctx, bw, rtt, acc_tol=ACC_TOL, load=1.0, choices=None):
-    return min(profile.allowed(acc_tol, choices), key=lambda f: predict(profile, link, f, n_ctx, bw, rtt, load))
+    fmt, _ = _rank_formats(profile, link, n_ctx, bw, rtt, acc_tol, load, choices)
+    return fmt
 
 
 class Controller:
@@ -508,12 +518,8 @@ class Controller:
 
     def choose(self, n_ctx):
         t0 = time.perf_counter()
-        allowed = self.profile.allowed(self.acc_tol, self.choices)
-        load = self.load_factor()
-        per = isinstance(self.load, OnlineLoad) and self.load.sender is not None
-        pred = {f: predict(self.profile, self.link, f, n_ctx, self.bw, self.rtt, self.load.factors_for(f) if per else load)
-                for f in allowed}  # fmt: skip
-        fmt = min(pred, key=pred.get)
+        load = self.load if isinstance(self.load, OnlineLoad) else self.load_factor()
+        fmt, pred = _rank_formats(self.profile, self.link, n_ctx, self.bw, self.rtt, self.acc_tol, load, self.choices)
         explored = False
         if self.explore and isinstance(self.load, OnlineLoad) and self.load.since_prefill >= self.explore:
             pre = [f for f in pred if self.profile.fmts[f].parts and poly(self.profile.fmts[f].parts["recv_prefill"], n_ctx) > 1e-3]

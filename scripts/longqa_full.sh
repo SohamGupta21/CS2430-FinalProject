@@ -55,25 +55,20 @@ for s in $STEPS; do
 done
 echo "plan: $N documents ($PARITY), steps: $STEPS (links: $BWS Mbps; load at $LOAD_BWS), stripes $STRIPES, ~$est min ($(date +%H:%M:%S))"
 
-# pkill in its own command: the receiver command below contains "kvnet.agent", so one shell would match and kill itself
-$BB "pkill -f '[k]vnet.agent'; true"
-$BB "pkill -f '[k]vnet.gpu_load'; true"
-$BB "cd kvnet && (setsid nohup $AGENT --role receiver --bind 0.0.0.0 --port $PORT >> results/${TAG}_receiver.log 2>&1 < /dev/null &) && sleep 25"
-cleanup() {
-  unshape
-  $BB "pkill -f '[k]vnet.gpu_load'; true"
-  $BB "pkill -f '[k]vnet.agent'; true"
-}
-trap cleanup EXIT
+start_receiver "$AGENT" "$PORT" "${TAG}"
 
-run() {  # run BW FORMATS OUT [extra sender args]: one sender pass on that link
-  local bw=$1 fmts=$2 out=$3
-  shift 3
+run() {  # run BW FORMATS OUT [LOAD]: one sender pass on that link
+  local bw=$1 fmts=$2 out=$3 load=${4:-} rc=0
   echo "bw=$bw Mbps: $fmts -> $out ($(date +%H:%M:%S))"
   shape $bw $RTT
   # grep may find nothing on a resumed, finished pass: the agent's own exit status decides failure (pipefail)
-  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens $DOC_MIN $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --parity $PARITY --max_samples $N --bw_mbps $bw --rtt_ms $RTT $* --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
-    || { echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"; exit 1; }
+  $A "set -o pipefail; cd kvnet && $AGENT --role sender --host $B --port $PORT --task longqa --lq_subset $SUBSET --doc_tokens $DOC_MIN $DOC_MAX --fmt $fmts --transport fast --stripes $STRIPES --parity $PARITY --max_samples $N --bw_mbps $bw --rtt_ms $RTT ${load:+--load_label $load} --out results/$out 2>&1 | tee -a results/${TAG}.log | { grep --line-buffered '^item' || true; }" \
+    || rc=$?
+  if [[ -n $load ]]; then check_receiver_load "$out"; fi
+  if [[ $rc != 0 ]]; then
+    echo "failed at bw=$bw ($fmts); see kvnet/results/${TAG}.log on a, ${TAG}_receiver.log on b"
+    exit 1
+  fi
   gate a docs "results/$out" || exit $?  # F1, out of memory, what the link delivered (kvnet.gate; 3 stops the session)
 }
 
@@ -82,27 +77,12 @@ for s in $STEPS; do
     all) run 0 "$ALL_FMTS" "${TAG}_bw0.jsonl" ;;
     links) for bw in $BWS; do run "$bw" "$LINK_FMTS" "${TAG}_bw$bw.jsonl"; done ;;
     load)
-      n0=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-      $BB "cd kvnet && (setsid nohup ~/.local/bin/uv run python -m kvnet.gpu_load --model_name $MODEL --out results/${TAG}_stress.jsonl >> results/${TAG}_stress.log 2>&1 < /dev/null &)"
-      for _ in $(seq 30); do  # wait (up to 5 min) for the stressor's first throughput report
-        n=$($BB "wc -l 2>/dev/null < kvnet/results/${TAG}_stress.jsonl || echo 0")
-        [[ ${n:-0} -gt ${n0:-0} ]] && break
-        sleep 10
-      done
-      [[ ${n:-0} -gt ${n0:-0} ]] || { echo "stressor never reported; see kvnet/results/${TAG}_stress.log on b"; exit 1; }
+      start_receiver_load "$TAG" "$MODEL"
       for bw in $LOAD_BWS; do
         out=${TAG}_bw${bw}_prefill-loop.jsonl
-        run "$bw" "$LINK_FMTS" "$out" --load_label prefill-loop
-        gone=0; $BB "pgrep -f '[k]vnet.gpu_load' >/dev/null" || gone=$?  # 1: no stressor (255: ssh failed, not that)
-        if [[ $gone == 1 ]]; then  # some of these rows ran without the load they claim
-          stamp=$(date -u +%Y%m%dT%H%M%SZ)
-          $A "mv kvnet/results/$out kvnet/results/$out.partial-$stamp"
-          echo "the stressor died during the loaded pass at bw=$bw (see kvnet/results/${TAG}_stress.log on b):"
-          echo "results/$out moved aside to $out.partial-$stamp; rerun to measure it again"
-          exit 1
-        fi
+        run "$bw" "$LINK_FMTS" "$out" prefill-loop
       done
-      $BB "pkill -f '[k]vnet.gpu_load'; true" >/dev/null
+      stop_receiver_load >/dev/null
       ;;
   esac
 done

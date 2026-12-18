@@ -3,7 +3,7 @@
 Every measurement runs on a pair of AWS GPU machines: **a** is the sender (Planner, Critic, Refiner) and **b** the
 receiver (Judger). The midterm used one pair of `g4dn.xlarge` (NVIDIA T4); the final session adds an L4 pair
 (`g6.xlarge`) and an L40S pair (`g6e.xlarge`). You drive them from your laptop with the scripts in
-[`scripts/`](../scripts/README.md); results come back to `results/` (the midterm's to `results/aws/{a,b}/`, the final
+[`scripts/`](../scripts/); results come back to `results/` (the midterm's to `results/aws/{a,b}/`, the final
 session's to `results/final_raw*/{a,b}/`), and `kvnet.analyze` turns them into tables and figures. Nothing here needs a
 GPU on the laptop.
 
@@ -35,8 +35,7 @@ nobody shares keys.
   managed policy `kvnet-gpu-only` attached (plus `kvnet-coordinator-launch` if they launch the coordinator);
   send the access key privately. `kvnet-gpu-only` allows
   only: describe/quotas/budget reads; launch `g4dn.xlarge`, `g6.xlarge` or `g6e.xlarge` tagged `Project=kvnet`; start/stop/terminate
-  `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group;
-  reading the Jev key from SSM (`/kvnet/jev_key`). `kvnet-coordinator-launch` adds: launch a `t3.micro`
+  `kvnet`-tagged instances; Instance Connect SSH as `ubuntu`; opening SSH on the `kvnet` security group. `kvnet-coordinator-launch` adds: launch a `t3.micro`
   tagged `Project=kvnet` and pass it the `kvnet-coordinator` role.
 - **Always-on coordinator (optional):** IAM role + instance profile `kvnet-coordinator` (EC2 trust) carries the same
   `kvnet-gpu-only` policy, so a `t3.micro` launched with `--iam-instance-profile Name=kvnet-coordinator`,
@@ -67,10 +66,6 @@ scripts/aws.sh stop                  # always stop when done; `down` deletes the
   `up` tries each zone until both machines fit in one (g4dn capacity varies).
 - Every pass is **resumable**: rerun the same command after a crash or a dropped connection, and finished
   items are skipped. Each script prints its plan and time estimate first.
-- **Jev key** (only for `kvnet.jev`): set `JEV_API_KEY` or put it in `~/.config/kvnet/jev_key`; never commit it.
-  Teammates fetch it from SSM with their own IAM login:
-  `mkdir -p ~/.config/kvnet && aws ssm get-parameter --region us-east-1 --name /kvnet/jev_key --with-decryption --query Parameter.Value --output text > ~/.config/kvnet/jev_key && chmod 600 ~/.config/kvnet/jev_key`
-  Ask Soham privately.
 
 ---
 
@@ -92,9 +87,9 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | receiver under GPU load (`kvnet.gpu_load` next to the hand-off) | `measure.sh` (stress) | 12 min | `bench_load_{a,b}.jsonl`, `stress_{a,b}.jsonl` | `--bench`, `--stress` |
 | sustained 8-stream bandwidth | `measure.sh` (sustain) | 6 min | `iperf_sustain_P8.json` | `--sustain` |
 | the controller live on GSM8K | `measure.sh` (controller) | 20 min | `controller_live_bw{10,100,1000}.jsonl` | `--live` |
-| long-document QA pilot (20 documents, 2 links) | `longqa_pilot.sh` | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
+| archived long-document QA pilot (20 documents, 2 links) | archived measurements | 21 min | `longqa_bw{0,1000}.jsonl` | `--longqa` |
 
-**Final (built and tested off AWS, not run yet): a fresh session that re-runs everything the final report shows**
+**Original final GPU session (completed).** The later extension is described in section 8.
 (order, commands and times in [section 4](#4-the-final-runs-in-order); outputs in `results/final_raw/{a,b}/`):
 
 | experiment | script | output | analyze flag |
@@ -111,7 +106,6 @@ Output files are written on the host (a unless noted) and land in `results/aws/<
 | HotpotQA (multi-passage); Qwen3-4B and 0.6B on documents | `longqa_full.sh` (SUBSET; MODEL) | `hotpot_bw*.jsonl`; `lqfull4b_bw*`, `lqfull06b_bw*` | `--longqa_extra` |
 | L4 and L40S pairs: send state vs recompute, documents (1.7B; 8B on L40S), the controller live with the T4 profile | `bench_pass.sh`, `longqa_full.sh`, `longqa_controller.sh` | `results/final_raw_<pair>/` | `--bench_extra`, `--longqa_extra`, `--longqa_live` |
 | GSM8K with Qwen3-8B (L40S pair) | `measure.sh` (gsm8k, MODEL, GSM8K_TAG=gsm8k8b) | `gsm8k8b_{a,b}.jsonl` | `--compute_extra` |
-| Jev on the same GSM8K items | `kvnet.jev` (laptop) | `jev.jsonl` | `--jev` |
 
 ---
 
@@ -145,8 +139,7 @@ scripts/aws.sh sync
 # phase 2 (~20 min): the live controller with that profile
 PROFILE=profiles/qwen3-1.7b_t4_causal.json STEPS=controller scripts/measure.sh
 
-# long-document QA pilot (~21 min): formats notes, doc_text, doc_kv, doc_kv_noinstr; unshaped and 1 Gbps
-scripts/longqa_pilot.sh
+# Fit the controller from the archived pilot measurements at unshaped and 1 Gbps.
 uv run python -m kvnet.controller fit --compute results/aws/a/longqa_bw0.jsonl,results/aws/a/longqa_bw1000.jsonl \
     --out profiles/qwen3-1.7b_t4_longqa.json
 
@@ -226,7 +219,6 @@ SMOKE=1 caffeinate -is scripts/run_pairs.sh                  # first: the smoke 
 uv run python -m kvnet.smoke results/smoke_raw*              # READY, or what to fix (then smoke again)
 caffeinate -is scripts/run_pairs.sh                          # the real run: T4, L4, L40S, one after another (~64 h)
 PAIR=t4 scripts/aws.sh ssh a 'cd kvnet && scripts/session.sh status'   # any time: the running pair's steps and log
-uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl   # laptop, needs the Jev key
 scripts/analyze_final.sh
 ```
 
@@ -272,7 +264,6 @@ scripts/session.sh start p'`; when its status says every step is done, `PAIR=p s
 | 13 | HotpotQA (multi-passage), all 251 documents of 1k-16k tokens: every format unshaped, text vs cache at 4 Gbps | `SUBSET=hotpotqa_e TAG=hotpot N=251 STEPS="all links" scripts/longqa_full.sh "4000"` | 145 |
 | 14 | Qwen3-4B on MultiFieldQA, all 149 documents, at 4 / 2 / 1 Gbps (around 4B's lower break-even; no loaded pass: two copies do not fit a T4) | `MODEL=Qwen/Qwen3-4B TAG=lqfull4b STEPS="all links" scripts/longqa_full.sh "4000 2000 1000"` | 265 |
 | 14b | Qwen3-0.6B on MultiFieldQA, all 149 documents (as 1.7B and 4B), at 6 Gbps (the same cache bytes per token as 1.7B, less compute per token) | `MODEL=Qwen/Qwen3-0.6B TAG=lqfull06b STEPS="all links" scripts/longqa_full.sh "6000"` | 60 |
-| 15 | Jev on the same GSM8K items (laptop, any time; needs the key) | `uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl` | 5 |
 | 15b | sustained bandwidth, last (300 s at full rate may spend the NIC's burst credits, which no later step then needs) | `STEPS=sustain scripts/measure.sh` | 6 |
 | 16 | pull; stop the T4 pair (the L4 pair takes its on-demand quota) | `PAIR=t4 scripts/aws.sh pull`, `PAIR=t4 scripts/aws.sh stop` | 10 |
 
@@ -346,8 +337,7 @@ document as cache and as re-read text, across links, under load, live vs fixed; 
 an answer stopped at its token cap. The GSM8K pass goes into both `--compute` and
 `--causal`: its causal variants share each item's generation with every other KV format. The HotpotQA and Qwen3-4B
 runs go into `--longqa_extra` (one section per dataset and model, plus whether the MultiFieldQA profile carries over).
-`analyze_midterm.sh` regenerates the midterm's sections; since the midterm, the Jev comparison was corrected (random
-routing now sends the same number of items) and sections were added.
+`analyze_midterm.sh` regenerates the midterm's sections; later sections extend the original analysis.
 
 Rules the scripts follow, if you call `kvnet.analyze` by hand:
 
@@ -411,8 +401,7 @@ that are not committed (e.g. logs); commit only what an analysis reads.
 | `results/aws/a/iperf_sustain_P8.json` | sustained bandwidth |
 | `results/aws/a/controller_live_bw*.jsonl` | the controller live on GSM8K |
 | `results/aws/a/longqa_bw{0,1000}.jsonl` | long-document pilot |
-| `results/jev.jsonl` | Jev's per-question scores (`kvnet.jev`) |
-| `results/midterm/` | the midterm's tables (`summary.md`) and figures |
+| `results/midterm/` | historical midterm output path; regenerate with `scripts/analyze_midterm.sh` (default output `results/midterm_check/`) |
 
 Not read by any analysis (kept as the raw record): `results/aws/{a,b}/bench_{a,b}.jsonl` and
 `results/aws/a/bench_link.jsonl` (benchmark run 1, superseded by run 2; see section 5) and
@@ -426,7 +415,7 @@ The professor's feedback: test the controller on every Figure 1a method on both 
 cache. The ext runs measure the lossy document caches (`doc_kv_int8`, `doc_kv_int4`, `doc_kv_topk`) next to
 `doc_text`, `doc_kv` and `notes` (the compressed-text method for documents). They also run the controller live over all
 of them, and over every GSM8K format, on held-out items. Everything they write is new: the final runs' files stay as
-they are (section 7, `final_results/`).
+they are (section 7, `results/archive/`).
 
 **What each pair runs** (`scripts/session.sh plan ext_t4` etc. print the exact steps):
 - **Documents (Qwen3-1.7B, MultiFieldQA):**
@@ -505,7 +494,7 @@ scripts/analyze_ext.sh                                   # the analysis (results
   - the GSM8K drift check;
   - the changing schedule.
 
-`uv run python final_results/ext/make_figures.py` then draws fig12 onward into `final_results/ext/` (its README).
+`uv run python -m kvnet.analyze.extension_plots` then draws fig12 onward into `results/archive/ext/ext_run_all_pairs/`.
 Smoke run: `PAIRS=T4=results/ext_smoke_raw OUT=$TMPDIR/ext_smoke RESTORE=0 scripts/analyze_ext.sh`.
 
 **What keeps the final runs' results safe:**

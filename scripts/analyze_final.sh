@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every table and figure of the final report from the final session alone: the files `DEST=results/final_raw
+# Analyze the original final session (the extension has its own analyze_ext.sh): the files `DEST=results/final_raw
 # scripts/aws.sh pull` brings back after `scripts/aws.sh fresh` (docs/experiments.md, section 4). Nothing comes from the
 # midterm's results. The GSM8K pass and the bandwidth pass are required; every other input is passed when its files
 # exist, and the ones missing are listed (their sections are left out). Prints the command, then runs it.
@@ -35,7 +35,6 @@ add() {  # add FLAG FILE...: the flag with the files that exist; else note what 
   for f in "$@"; do [[ -f $f ]] && have+=("$f"); done
   if ((${#have[@]})); then args+=("$flag" "${have[@]}"); else missing+=("$flag"); fi
 }
-add --jev "$RAW/jev.jsonl"  # kvnet.jev --first ... --out results/final_raw/jev.jsonl (laptop, needs the Jev key)
 add --spot "$A"/spot_bw*.jsonl
 add --bench "$A/bench_final_a.jsonl" "$B/bench_final_b.jsonl" "$A/bench_link_final.jsonl" "$A/bench_link_final_rtt50.jsonl" \
   "$A/bench_load_a.jsonl" "$B/bench_load_b.jsonl"

@@ -177,5 +177,5 @@ if [[ ${SMOKE:-0} == 1 ]]; then  # the smoke-fit profiles must not reach the rea
 elif [[ $EXT == 1 ]]; then
   notify "every ext pair done (results in $RAW*). On the laptop: scripts/analyze_ext.sh"
 else
-  notify "every pair done. On the laptop: uv run python -m kvnet.jev --first 101 --max_samples 301 --out results/final_raw/jev.jsonl (needs the Jev key), then scripts/analyze_final.sh"
+  notify "every pair done. On the laptop: scripts/analyze_final.sh"
 fi

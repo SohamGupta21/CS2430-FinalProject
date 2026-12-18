@@ -20,7 +20,7 @@ From the repository root, run:
 scripts/reproduce-paper
 ```
 
-Open `results/paper/` for **figure1.png through figure9.png** and **table1.csv**, numbered to match the submission. Figure 1 redraws the architecture. Figures 2 and 5 use the raw experiment logs. Figures 3, 4, 6, 7 and Table 1 use the archived final analysis summary. Figures 8 and 9 use the saved live comparisons and simulation results. Plots use the repository’s chart styling. This command requires uv and downloads plotting dependencies on its first run.
+Open `results/paper/` for **figure1.png through figure9.png** and **table1.csv**, numbered to match the submission. Figure 1 redraws the architecture. Figures 2 and 5 use the raw experiment logs. Figures 3, 4, 6, 7 and Table 1 use the archived final analysis summary. Figures 8 and 9 use the saved live comparisons and simulation results. Plots use the repository's chart styling. This command requires uv and downloads plotting dependencies on its first run.
 
 The [paper figure index](#paper-figure-index) explains each output. To use freshly recomputed intermediate results, supply `--summary PATH/summary.md --extension DIR`; the extension directory must contain `live/live.csv`, `sim/rows.csv`, and `sim_ext/rows.csv`. See [Rebuild the analysis from raw runs](#rebuild-the-analysis-from-raw-runs).
 
@@ -107,7 +107,6 @@ above which the format's end-to-end time is lower than text's.
 | `kv_drop_critic` | full KV minus the Critic's prompt | **0.90** | 40.3 MB | (same generation) | |
 | `kv_drop_prompts` | full KV minus every agent's prompt | 0.89 | 3.9 MB | (same generation) | |
 
-
 1. **Sending the cache vs recomputing it is a race between the network and the receiver's GPU.** A break-even model
    built from local timings, `G*(n) = 8(B - 4n) / (t_prefill(n) - t_floor(n))`, predicted the measured cross-machine
    winner on **12 of 12** points across three GPUs. With Qwen3-1.7B the cache needs 7.3–8.1 Gbps on a T4 for contexts
@@ -137,7 +136,6 @@ above which the format's end-to-end time is lower than text's.
 7. **The link and the measurement method hold up.** Eight TCP streams sustained a median 14.9 (T4), 9.1 (L4) and
    18.8 Gbps (L40S) for five minutes; one stream caps at ~5 Gbps (AWS per-flow limit). Compute-pass + link-model
    predictions match real runs on shaped links within 0–3%.
-
 
 > **Caveat when reading accuracy:** `text` and `kv_*` run *different reasoning* on the sender
 > (written chain of thought vs LatentMAS latent steps), so the GSM8K time and accuracy gaps against text are mostly

@@ -13,10 +13,13 @@ MODEL = "Qwen/Qwen3-0.6B"
 
 
 def handoff():
+    import torch
     from kvnet import agent, transport
 
     args = agent.parse_args(["--role", "sender", "--model_name", MODEL, "--fmt", "kv_full",
                              "--judge_tokens", "128", "--stripes", "1"])
+    if torch.backends.mps.is_available():
+        args.device = "mps"
     model = agent.load_model(args)
     with transport.listen(0) as server, ThreadPoolExecutor(max_workers=1) as executor:
         args.host, args.port = server.getsockname()

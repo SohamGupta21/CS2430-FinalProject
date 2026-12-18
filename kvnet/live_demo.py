@@ -5,6 +5,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.server import HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from kvnet import controller as ctl
 
 from kvnet.sim_ui import Handler
 
@@ -34,12 +37,54 @@ def handoff():
     return {**row, "device": args.device}
 
 
+def decision(speed, observe=False):
+    """Rank one held-out document using its run's T4 profile and a supplied link estimate."""
+    if not 0.25 <= speed <= 20:
+        raise ValueError("Link speed must be between 0.25 and 20 Gbps.")
+    root = Path(__file__).resolve().parents[1]
+    profile, _, _ = ctl.load_profile(root / "results/ext_raw/a/qwen3-1.7b_t4_longqa_ext.json")
+    n, budget, latency = 1301, 0.05, 0.002
+    choices = ["doc_text", "doc_kv", "doc_kv_int8", "doc_kv_int4", "doc_kv_topk", "notes"]
+    link = ctl.OnlineLink(jump=2)
+    link.observe(0, latency)
+    probe_bytes = 1 << 20
+    link.seed(probe_bytes, latency + 8 * probe_bytes / (speed * 1e9))
+    controller = ctl.Controller(profile, link, budget, choices=choices)
+    before, details = controller.choose(n)
+    winner = before
+    sample = None
+    if observe:
+        payload = profile.fmts[before].payload(n)
+        elapsed = latency + 8 * payload / 2e9
+        controller.observe(payload, elapsed)
+        winner, details = controller.choose(n)
+        sample = {"bytes": payload, "seconds": elapsed, "previous": before}
+    rows = []
+    for fmt in choices:
+        fit = profile.fmts[fmt]
+        total = details["pred_e2e"].get(fmt)
+        rows.append({"fmt": fmt, "f1": fit.acc, "total": total, "compute": fit.compute(n, 1.0),
+                     "transfer": link.t(fit.payload(n))})
+    return {"winner": winner, "rows": rows, "cutoff": max(r["f1"] for r in rows) - budget,
+            "estimate": link.goodput * 8 / 1e9, "sample": sample}
+
+
 class LiveHandler(Handler):
     def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/decision":
+            params = parse_qs(url.query)
+            try:
+                result = decision(float(params.get("speed", ["12"])[0]), params.get("observe") == ["1"])
+            except ValueError as exc:
+                return self.send_error(400, str(exc))
+            return self.respond(json.dumps(result, allow_nan=False).encode(), "application/json")
+        if self.path == "/":
+            return self.respond(Path(__file__).with_name("decision.html").read_bytes(), "text/html; charset=utf-8")
         if self.path == "/simulation":
             self.path = "/"
             return super().do_GET()
-        if self.path != "/":
+        if self.path != "/live":
             return super().do_GET()
         page = Path(__file__).with_name("live_demo.html").read_text().replace("{{QUESTION}}", QUESTION)
         self.respond(page.encode(), "text/html; charset=utf-8")

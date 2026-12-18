@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KVNet · Controller decision</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f3;color:#163249;font:16px system-ui,sans-serif}main{max-width:840px;margin:auto;padding:26px 20px}header,.line,footer{display:flex;justify-content:space-between;align-items:center;gap:12px}header{border-bottom:1px solid #bdcdd1;padding-bottom:12px}a{color:#235d70}h1{font:clamp(32px,5vw,48px) Georgia,serif;margin:24px 0 5px}p{line-height:1.45}section,details{padding:18px 22px;background:white;border:1px solid #c8d4da;border-radius:9px;margin:12px 0}button{background:#edf4f3;color:#12595d;border:1px solid #abc5c6;border-radius:5px;padding:6px 10px;cursor:pointer}input{width:100%;accent-color:#166764;margin:14px 0}output{font:600 22px ui-monospace,monospace}.winner{color:#0f6662}h2{font-size:22px;margin:0 0 6px}.row{display:grid;align-items:center;grid-template-columns:96px 63px 1fr 78px;gap:8px;padding:7px 0;border-bottom:1px solid #e4eaed;font-size:14px}.row>strong:last-child{text-align:right}.track{height:13px;display:flex}.compute{background:#38617e}.wire{background:#e19843}.muted{color:#5b6973}.muted em{grid-column:3/5}.key{font-size:13px;color:#4f626b}.key i{display:inline-block;width:12px;height:10px;margin:0 3px}summary{cursor:pointer}footer{font-size:13px;margin-top:16px;flex-wrap:wrap}#error{color:#933} @media(max-width:500px){section,details{padding:12px}.row{grid-template-columns:70px 44px 1fr 58px;font-size:12px}.line{flex-wrap:wrap}}
+</style>
+<main><header><b>KVNet</b><small>Document hand-off · T4 pair</small></header><h1>What should the reader send?</h1><p>One 1,301-token document. The production controller ranks six formats using a measured T4 profile.</p>
+<section><div class="line"><label for="speed"><b>Estimated link speed</b></label><output id="speedValue">12 Gbps</output></div><input type="range" id="speed" min=".25" max="20" step=".25" value="12"><div class="line"><small>Idle receiver · 2 ms latency</small><div><button data-speed="12">Fast · 12 Gbps</button> <button data-speed="2">Slow · 2 Gbps</button></div></div></section>
+<section><h2 id="winner" class="winner">Ranking formats…</h2><div id="rule"></div><p class="key"><i class="compute"></i>Compute time　<i class="wire"></i>Transfer time　·　predicted seconds</p><div id="rows"></div><p id="error" role="alert"></p></section>
+<details><summary>How would it learn about a slowdown?</summary><p>Keep the starting estimate above. Simulate one transfer of the chosen format on a 2 Gbps link, feed its bytes and duration to <code>Controller.observe()</code>, then choose again.</p><button id="observe">Observe one transfer</button><p id="observation" aria-live="polite"></p></details>
+<footer><a href="https://github.com/SohamGupta21/CS2430-FinalProject/blob/135d457/kvnet/controller.py#L475">Inspect the scoring code ↗</a><a href="/live">Local agent run</a><a href="/simulation">Multi-message replay</a></footer></main>
+<script>
+const el=id=>document.getElementById(id), speed=el('speed');
+const names={doc_text:'Token IDs',doc_kv:'Full cache',doc_kv_int8:'INT8 cache',doc_kv_int4:'INT4 cache',doc_kv_topk:'Top-k cache',notes:'Notes'};
+let version=0;
+async function rank(observe=false){
+ const id=++version;el('speedValue').textContent=speed.value+' Gbps';el('observation').textContent='';
+ try{const response=await fetch('/decision?speed='+speed.value+'&observe='+(observe?1:0));if(!response.ok)throw Error('Could not rank formats.');
+ const d=await response.json();if(id!==version)return;el('error').textContent='';
+ el('winner').textContent='Send '+names[d.winner].toLowerCase();
+ el('rule').textContent='Keep formats within 0.05 F1 of the best (cutoff '+d.cutoff.toFixed(3)+'). Choose the lowest predicted time at '+d.estimate.toFixed(2)+' Gbps.';
+ const limit=Math.max(...d.rows.map(r=>r.total||0));
+ el('rows').innerHTML=d.rows.map(r=>'<div class="row '+(r.total===null?'muted':'')+'"><b>'+names[r.fmt]+'</b><small>'+r.f1.toFixed(3)+' F1</small>'+(r.total===null?'<em>Below quality cutoff</em>':'<div class="track" title="Compute '+r.compute.toFixed(3)+' s; transfer '+r.transfer.toFixed(3)+' s"><i class="compute" style="width:'+100*r.compute/limit+'%"></i><i class="wire" style="width:'+100*r.transfer/limit+'%"></i></div><strong>'+r.total.toFixed(3)+' s</strong>')+'</div>').join('');
+ if(d.sample)el('observation').textContent=names[d.sample.previous]+' sent '+(d.sample.bytes/1e6).toFixed(3)+' MB in '+(d.sample.seconds*1000).toFixed(2)+' simulated ms. Updated estimate: '+d.estimate.toFixed(2)+' Gbps. Next choice: '+names[d.winner]+'.';
+ }catch(err){if(id===version)el('error').textContent=err.message}}
+speed.oninput=()=>rank();document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed.value=b.dataset.speed;rank()});el('observe').onclick=()=>rank(true);rank();
+</script></html>

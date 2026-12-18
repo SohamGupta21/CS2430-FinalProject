@@ -37,25 +37,42 @@ def handoff():
     return {**row, "device": args.device}
 
 
-def decision(speed, observe=False):
+def decision(speed, observe=False, *, n=1301, budget=0.05, prefill=1.0, actual=2.0, gpu="T4", calibrate=False):
     """Rank one held-out document using its run's T4 profile and a supplied link estimate."""
-    if not 0.25 <= speed <= 20:
+    if not 0.25 <= speed <= 20 or not 0.25 <= actual <= 20:
         raise ValueError("Link speed must be between 0.25 and 20 Gbps.")
+    if not (1000 <= n <= 16000 and 0 <= budget <= 1 and 1 <= prefill <= 4):
+        raise ValueError("Document length, quality budget or prefill load is out of range.")
+    if gpu not in ("T4", "L4", "L40S"):
+        raise ValueError("Unknown device pair")
     root = Path(__file__).resolve().parents[1]
     profile, _, _ = ctl.load_profile(root / "results/ext_raw/a/qwen3-1.7b_t4_longqa_ext.json")
-    n, budget, latency = 1301, 0.05, 0.002
+    latency = 0.002
+    load = (prefill, 1.0)
     choices = ["doc_text", "doc_kv", "doc_kv_int8", "doc_kv_int4", "doc_kv_topk", "notes"]
     link = ctl.OnlineLink(jump=2)
     link.observe(0, latency)
     probe_bytes = 1 << 20
     link.seed(probe_bytes, latency + 8 * probe_bytes / (speed * 1e9))
-    controller = ctl.Controller(profile, link, budget, choices=choices)
+    controller = ctl.Controller(profile, link, budget, load=load, choices=choices)
+    calibration = None
+    if calibrate and gpu != "T4":
+        prior_fmt, prior = controller.choose(n)
+        path = root / f"results/ext_raw_{gpu.lower()}/a/extlqcal_calib.jsonl"
+        measured = [r for r in ctl.load_jsonl(str(path)) if r["item_id"] > 0 and not r.get("oom")]
+        profile, factors = ctl.calibrated(profile, measured)
+        controller.profile = profile
+        tuned, pred = controller.choose(n)
+        calibration = {"prior": prior_fmt, "prior_s": prior["pred_e2e"][prior_fmt],
+                       "tuned": tuned, "tuned_s": pred["pred_e2e"][tuned],
+                       "items": len({r["item_id"] for r in measured}), "formats": list(factors)}
+
     before, details = controller.choose(n)
     winner = before
     sample = None
     if observe:
         payload = profile.fmts[before].payload(n)
-        elapsed = latency + 8 * payload / 2e9
+        elapsed = latency + 8 * payload / (actual * 1e9)
         controller.observe(payload, elapsed)
         winner, details = controller.choose(n)
         sample = {"bytes": payload, "seconds": elapsed, "previous": before}
@@ -63,10 +80,10 @@ def decision(speed, observe=False):
     for fmt in choices:
         fit = profile.fmts[fmt]
         total = details["pred_e2e"].get(fmt)
-        rows.append({"fmt": fmt, "f1": fit.acc, "total": total, "compute": fit.compute(n, 1.0),
+        rows.append({"fmt": fmt, "f1": fit.acc, "total": total, "compute": fit.compute(n, load),
                      "transfer": link.t(fit.payload(n))})
     return {"winner": winner, "rows": rows, "cutoff": max(r["f1"] for r in rows) - budget,
-            "estimate": link.goodput * 8 / 1e9, "sample": sample}
+            "estimate": link.goodput * 8 / 1e9, "sample": sample, "calibration": calibration}
 
 
 class LiveHandler(Handler):
@@ -75,7 +92,12 @@ class LiveHandler(Handler):
         if url.path == "/decision":
             params = parse_qs(url.query)
             try:
-                result = decision(float(params.get("speed", ["12"])[0]), params.get("observe") == ["1"])
+                def val(name, default):
+                    return params.get(name, [default])[0]
+                result = decision(float(val("speed", 12)), val("observe", "0") == "1",
+                                  n=int(val("tokens", 1301)), budget=float(val("budget", .05)),
+                                  prefill=float(val("load", 1)), actual=float(val("actual", 2)),
+                                  gpu=val("gpu", "T4"), calibrate=val("calibrate", "0") == "1")
             except ValueError as exc:
                 return self.send_error(400, str(exc))
             return self.respond(json.dumps(result, allow_nan=False).encode(), "application/json")

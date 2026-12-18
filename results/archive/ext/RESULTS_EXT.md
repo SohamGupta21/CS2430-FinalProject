@@ -16,7 +16,7 @@ and self-calibrated; the L40S fits its own 8B profile.
 
 ## How these numbers were checked
 
-1. **`kvnet.verify`** over the three pulls: 0 problems, 3 warnings ([verify.txt](../../results/ext/verify.txt)). Every planned file is
+1. **`kvnet.verify`** over the three pulls: 0 problems, 3 warnings ([verify.txt](../../ext/verify.txt)). Every planned file is
    there, complete and from the right model. All three warnings are the known `uncommitted_changes: true` in the
    session manifests: `scripts/aws.sh sync` leaves out the tracked PDFs, so the hosts' checkouts look dirty. The code
    that ran is exactly c4df91a on every pair.
@@ -272,7 +272,7 @@ Source: `results/ext/live/dynamic.csv`.
 The worst single segment for a fixed method is the slowest link with a busy receiver (500 Mbps on the T4 and L4,
 1000 Mbps on the L40S). There `doc_kv` takes 13.7 s on the T4, 12.6 s on the L4 and 6.2 s on the L40S. The
 controller takes 5.3 s, 2.6 s and 0.9 s, choosing `doc_text` on 11, 12 and 12 of the 12 documents. The per-segment
-rows are in [live/summary.md](../../results/ext/live/summary.md).
+rows are in [live/summary.md](../../ext/live/summary.md).
 
 ## GSM8K: every method (the compute pass)
 
@@ -419,7 +419,7 @@ of warm rows. The code was left unchanged so all three pairs ran the same code.
 
 `results/ext/sim_ext/` has six setups: T4 MultiFieldQA, T4 HotpotQA, L4 MultiFieldQA, L4 8B MultiFieldQA, L40S
 MultiFieldQA and L40S 8B MultiFieldQA. Each has 20 random changing schedules plus the first, and 10 per sensitivity
-variant. Full tables are in [sim_ext/summary.md](../../results/ext/sim_ext/summary.md). At the 5-point budget, own profile:
+variant. Full tables are in [sim_ext/summary.md](../../ext/sim_ext/summary.md). At the 5-point budget, own profile:
 
 **Against the best method the controller's own profile allows** (what choosing per message adds):
 
@@ -475,7 +475,7 @@ messages raise it to +2.0%.
 | L40S MFQA | 10 points | 1.331 | 1.334 | 1.481 | 1.298 | 21.3 | -0.4 |
 
 Seconds per message. The simulator's calibration saves at most 3 s over a schedule and costs 12-25 s, so in the grid
-it does not pay for itself (the fixed-link tables in [sim_ext/summary.md](../../results/ext/sim_ext/summary.md) include that cost, which is why
+it does not pay for itself (the fixed-link tables in [sim_ext/summary.md](../../ext/sim_ext/summary.md) include that cost, which is why
 "T4's, calibrated" is +7% to +28% over the best allowed method there). Live, calibration is paid once per session
 and reused, and the tables above leave it out. With the GPU's own profile (not available live for 1.7B), the
 controller would be 0-14% faster than with the T4's on the L4, and 2-3% (5 and 10 points) to 41% (2 points) on the
@@ -585,18 +585,18 @@ measured on a fit half where its lead is larger, only `notes` is allowed: hence 
 | `results/ext/live/` | `kvnet.analyze.ext` over the three pairs: `summary.md` and 8 CSVs |
 | `results/ext/sim_ext/` | `kvnet.simgrid --ext` over the six ext setups (23,388 rows) |
 | `results/ext/verify.txt` | `kvnet.verify` over the three pulls |
-| `final_results/ext/ext_run_all_pairs/` | fig12-fig19 and their data, drawn from the three pairs (2026-12-12) |
-| `final_results/ext/analysis/` | independent cross-check script and its output |
+| `results/archive/ext/ext_run_all_pairs/` | fig12-fig19 and their data, drawn from the three pairs (2026-12-12) |
+| `results/archive/ext/analysis/` | independent cross-check script and its output |
 
 To reproduce:
 
 ```
 RESTORE=0 scripts/analyze_ext.sh
-python3 -I final_results/ext/analysis/crosscheck.py > final_results/ext/analysis/crosscheck.md
+python3 -I results/archive/ext/analysis/crosscheck.py > results/archive/ext/analysis/crosscheck.md
 ```
 
 `RESTORE=0` was used because the profiles the sessions fit are read from the pulls' `a/` folders; `profiles/` was not
 touched.
 
 **Figures.** `ext_run_all_pairs/figures/` (fig12-fig19) is drawn from these outputs, all three pairs:
-`uv run python final_results/ext/make_figures.py`.
+`uv run python -m kvnet.analyze.extension_plots`.

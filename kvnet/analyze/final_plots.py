@@ -1,8 +1,8 @@
 """Presentation figures for the final run, built from the analysis report.
 
-Run from the repo root:  uv run python final_results/make_figures.py
-Input:  final_results/analysis/summary.md (a copy of results/final/summary.md, written by scripts/analyze_final.sh)
-Output: final_results/figures/figNN_*.png and final_results/data/figNN_*.csv (the numbers behind each figure)
+Run from the repo root:  uv run python -m kvnet.analyze.final_plots
+Input:  results/archive/analysis/summary.md (a copy of results/final/summary.md, written by scripts/analyze_final.sh)
+Output: results/archive/figures/figNN_*.png and results/archive/data/figNN_*.csv (the numbers behind each figure)
 
 Every number is parsed from summary.md, so re-running analyze_final.sh (e.g. once the L40S pair is in), copying its
 summary.md here and re-running this script refreshes every figure.
@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[2] / "results" / "archive"
 SUMMARY = HERE / "analysis" / "summary.md"
 FIG, DATA = HERE / "figures", HERE / "data"
 

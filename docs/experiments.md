@@ -426,7 +426,7 @@ The professor's feedback: test the controller on every Figure 1a method on both 
 cache. The ext runs measure the lossy document caches (`doc_kv_int8`, `doc_kv_int4`, `doc_kv_topk`) next to
 `doc_text`, `doc_kv` and `notes` (the compressed-text method for documents). They also run the controller live over all
 of them, and over every GSM8K format, on held-out items. Everything they write is new: the final runs' files stay as
-they are (section 7, `final_results/`).
+they are (section 7, `results/archive/`).
 
 **What each pair runs** (`scripts/session.sh plan ext_t4` etc. print the exact steps):
 - **Documents (Qwen3-1.7B, MultiFieldQA):**
@@ -505,7 +505,7 @@ scripts/analyze_ext.sh                                   # the analysis (results
   - the GSM8K drift check;
   - the changing schedule.
 
-`uv run python final_results/ext/make_figures.py` then draws fig12 onward into `final_results/ext/ext_run_all_pairs/` (its README).
+`uv run python -m kvnet.analyze.extension_plots` then draws fig12 onward into `results/archive/ext/ext_run_all_pairs/` (its README).
 Smoke run: `PAIRS=T4=results/ext_smoke_raw OUT=$TMPDIR/ext_smoke RESTORE=0 scripts/analyze_ext.sh`.
 
 **What keeps the final runs' results safe:**

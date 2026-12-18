@@ -1,6 +1,6 @@
 # ext_run_all_pairs/: the ext run's figures, from all three GPU pairs
 
-Drawn 2026-12-12 by `uv run python final_results/ext/make_figures.py` from
+Drawn 2026-12-12 by `uv run python -m kvnet.analyze.extension_plots` from
 `results/ext/` (`scripts/analyze_ext.sh` over the T4, L4 and L40S pulls, main 845047e). These are the figures to use.
 
 - `figures/fig12..fig19_*.png`: one claim each; each title is computed from the data.

@@ -1,6 +1,6 @@
-# final_results/ext/: the ext run, the controller over every method
+# results/archive/ext/: the ext run, the controller over every method
 
-This folder holds what the ext run adds to the final run's results (`final_results/`, read only). The ext run answers
+This folder holds what the ext run adds to the final run's results (`results/archive/`, read only). The ext run answers
 the professor's feedback: test the controller on every Figure 1a method, on both tasks, not only on text against the
 full cache. It covers figures fig12 onward, the data behind each one, and the digest
 `RESULTS_EXT.md`. The plan and how to run it are in `docs/experiments.md`, section 8.
@@ -22,9 +22,9 @@ full cache. It covers figures fig12 onward, the data behind each one, and the di
 |---|---|
 | `ext_run_all_pairs/figures/fig12..fig19_*.png` | **the current figures** (2026-12-12): drawn from the ext run's T4, L4 and L40S data; one claim each, title = the takeaway, computed from the data |
 | `ext_run_all_pairs/data/fig12..fig19_*.csv` | the numbers plotted in each current figure |
-| `make_figures.py` | draws the figures from `results/ext/`: `uv run python final_results/ext/make_figures.py` (use `--out` to choose another directory); a figure whose input is missing is skipped |
+| `kvnet.analyze.extension_plots` | draws the figures from `results/ext/`: `uv run python -m kvnet.analyze.extension_plots` (use `--out` to choose another directory); a figure whose input is missing is skipped |
 | `RESULTS_EXT.md` | the digest: what is new, each figure's numbers, caveats |
-| [Run outputs](../../results/ext/) | [Live measurements](../../results/ext/live/summary.md), [simulation](../../results/ext/sim_ext/summary.md), and [verification](../../results/ext/verify.txt) |
+| [Run outputs](../../ext/) | [Live measurements](../../ext/live/summary.md), [simulation](../../ext/sim_ext/summary.md), and [verification](../../ext/verify.txt) |
 | [Independent cross-check](analysis/crosscheck.md) | Results recomputed separately from the raw logs |
 
 ## Figures
@@ -71,7 +71,7 @@ Found while analyzing the ext smoke run.
     L40S. Their pairs' idle unshaped runs delivered 11.0, 9.0 and 10.0.
   - **The live controller with a busy receiver** (`lqctl_bw0_prefill-loop`) delivered 3.96, 3.97 and 7.69 Gbps. So the
     controller and its baselines ran on different links.
-  - **The headline it affects.** `final_results/RESULTS.md` item 5 says the controller is "1.27 s (18%) faster with a
+  - **The headline it affects.** `results/archive/RESULTS.md` item 5 says the controller is "1.27 s (18%) faster with a
     busy T4 receiver". There, the controller sent the cache for 67 of 74 documents. Those transfers took 1.74 s on the
     same documents where the fixed `doc_kv` took 3.47 s: 1.57 s per message over the run, more than the whole 1.27 s.
     That result is the link difference, not the controller. The L4 and L40S busy unshaped rows carry 0.41 s and 0.15 s
@@ -110,7 +110,7 @@ Found while analyzing the ext smoke run.
 ```bash
 scripts/analyze_ext.sh                                   # results/ext/{verify.txt,sim_ext,live} from the pulls
 uv run python -m kvnet.simgrid                           # results/ext/sim (the final run's setups; ~10 min, done)
-uv run python final_results/ext/make_figures.py
+uv run python -m kvnet.analyze.extension_plots
 ```
 
 ## Rules for anyone (person or agent) using this folder
@@ -126,5 +126,5 @@ uv run python final_results/ext/make_figures.py
     link, and it is left out of the busy baselines.
   - The simulator charges the calibration's own seconds, about a minute, over each changing schedule. Live, a session
     calibrates once and reuses it.
-- The final run's results (`final_results/`, `results/final_raw*`) are never changed by anything here.
+- The final run's results (`results/archive/`, `results/final_raw*`) are never changed by anything here.
 - Never commit the report itself (`report/overleaf/` is excluded on purpose).

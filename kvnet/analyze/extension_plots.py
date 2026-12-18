@@ -1,17 +1,16 @@
 """Figures for the ext run (fig12 onward): the controller over every Figure 1a method, both tasks, three GPU pairs.
 
-Run from the repo root:  uv run python final_results/ext/make_figures.py
+Run from the repo root:  uv run python -m kvnet.analyze.extension_plots
 Input:  results/ext/ (scripts/analyze_ext.sh): sim/rows.csv (the simulation grid over the final run's setups),
         sim_ext/rows.csv (the ext run's document setups, every method), live/*.csv (the live runs, kvnet.analyze.ext)
-Output: final_results/ext/ext_run_all_pairs/{figures/figNN_*.png,data/figNN_*.csv} (the numbers behind each figure)
+Output: results/archive/ext/ext_run_all_pairs/{figures/figNN_*.png,data/figNN_*.csv} (the numbers behind each figure)
 
-The style is final_results/make_figures.py's (palette, fonts, title = the takeaway, computed from the data). A figure
+The style is kvnet.analyze.final_plots' (palette, fonts, title = the takeaway, computed from the data). A figure
 whose input is not there yet is skipped, and the script says which.
 """
 
 import argparse
 import csv
-import sys
 import statistics as st
 from pathlib import Path
 
@@ -23,17 +22,13 @@ from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm  # noqa: E40
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 
-# Direct execution from final_results/ext also supports imports from the repo root.
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
 from kvnet.analyze import figure5
 from kvnet.analyze.chart_style import (
     AQUA, BLUE, CHART_STYLE, INK, INK2, NEUTRAL, ORANGE, PAIR_COLOR, PALE,
     header, link_label, load_label, note, save_plot, sp, spread,
 )
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[2] / "results" / "archive" / "ext"
 
 # diverging: faster than the baseline (below 0) blue, slower orange, a neutral midpoint; tints, so cell text stays legible
 DIVERGE = LinearSegmentedColormap.from_list("ext", ["#7fb3ee", "#f4f4f4", "#f9ae86"])

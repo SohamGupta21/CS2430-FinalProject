@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 
 from matplotlib import pyplot as plt, rc_context
 
-from final_results import make_figures as final
-from final_results.ext import make_figures as extension
+from kvnet.analyze import final_plots as final
+from kvnet.analyze import extension_plots as extension
 from kvnet.analyze import common, figure5, gsm8k
 from kvnet.controller import LinkModel, load_jsonl
 

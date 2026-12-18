@@ -179,3 +179,8 @@ above which the format's end-to-end time is lower than text's.
 - GSM8K accuracy moves by up to 4.5 points between draws (1.7B), so only paired contrasts over three seeds
   (McNemar, Holm-adjusted) are trusted. LatentMAS samples at temperature 0.6; runs are seeded, and documents are
   answered greedily.
+
+## Interactive controller demo
+
+Run `uv run --no-project --with numpy==2.2.6 python -m kvnet.controller_demo` and open http://127.0.0.1:8765.
+Adjust document length, quality budget, GPU calibration, or receiver load. Each send runs the production controller with simulated timing feedback. To demonstrate link recovery, send on a 2 Gbps link, change the world to 20 Gbps, then choose **Wait 31 simulated seconds & send**. A stale estimate triggers a measured-in-simulation probe before format selection.

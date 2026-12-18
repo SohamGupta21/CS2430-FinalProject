@@ -2,20 +2,75 @@
 <title>KVNet · Document hand-off simulator</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f4ed;color:#182e26;font:16px system-ui}main{max-width:1160px;margin:auto;padding:36px 4vw}header{border-bottom:2px solid #233f33;display:flex;align-items:baseline;gap:18px;margin-bottom:25px}h1{font:clamp(30px,4vw,53px) Georgia,serif;margin:.3em 0}header strong{color:#007153}h2{font:27px Georgia,serif;margin:0 0 13px}p,small{color:#4c5e53}section,form{background:#fffefa;border:1px solid #cbd4c9;border-radius:9px;padding:20px}article{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}section{margin-bottom:14px}label{display:block;font-size:13px}select,input,button{font:inherit;width:100%;padding:7px;border:1px solid #a4b5a8;border-radius:4px}fieldset{margin:16px 0;border:0;border-top:1px solid #cbd4c9;padding:10px 0 0}legend{font-weight:700;padding-right:8px}.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}button{margin-top:16px;background:#15523d;color:white;font-weight:700;cursor:pointer}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px;border-bottom:1px solid #dbe1d8}th:first-child,td:first-child{text-align:left}.scroll{max-height:240px;overflow:auto}thead{position:sticky;top:0;background:#fffefa}.band{display:flex;height:30px;gap:1px;margin:16px 0 6px}.band i{flex:1;background:#287859}.band .ids{background:#d58b43}.key{font-size:13px}.cache{color:#13704c}.idsText{color:#9c5010}output{display:block;margin-top:8px;font-size:13px}.metric{font:32px Georgia,serif}.totals{display:flex;flex-wrap:wrap;gap:18px}.totals small{display:block}@media(max-width:760px){article{grid-template-columns:1fr}main{padding:15px}header{display:block}}
+
+body{background:#edf1f3;color:#182d42}main{max-width:1300px}header{border-color:#91a4b0}header strong,.cache{color:#006b7c}h1,h2,h3{font-family:system-ui;letter-spacing:-.04em}h1{font-weight:650;font-size:clamp(27px,3.4vw,46px)}h2{font-size:22px;font-weight:620}section,form{border-color:#c7d2da;background:#fff}button{background:#244e70;color:white}button:disabled{opacity:.45}article{grid-template-columns:minmax(238px,275px) minmax(0,1fr)}article>div{min-width:0}.studio{background:#172d43;color:#f6fbff;padding:0;overflow:hidden}.studio-head,.playbar,.steps{display:flex;align-items:center;gap:8px}.studio-head{justify-content:space-between;padding:17px 20px}.studio-head h2{margin:0}.studio-head span,.host,.wire,.machine>span{font:12px ui-monospace,monospace}.scene{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.72fr) minmax(0,1fr);align-items:center;padding:24px 20px;background-color:#1e384e;background-image:radial-gradient(#516979 1px,transparent 1px);background-size:14px 14px}.machine{background:#203c54;border:1px solid #7890a2;border-radius:8px;padding:14px 10px;min-width:0}.machine.active{border-color:#89e8dc;box-shadow:0 0 0 2px #89e8dc55}.host{color:#bfd4e1;display:flex;justify-content:space-between}.machine h3{margin:8px 0 12px;font-size:20px}.machine>span{display:block;margin-top:10px;color:#dfecf6;min-height:28px}.rack{height:13px;background:linear-gradient(95deg,#7d94a5,#4f677c);margin:3px 0;border-radius:2px;display:flex;align-items:center;gap:3px;padding:0 5px}.rack:before{content:"";width:32%;height:6px;background:repeating-linear-gradient(90deg,#213d53 0 2px,transparent 2px 4px)}.rack:after{content:"";margin-left:auto;width:5px;height:5px;border-radius:50%;background:#9be2ce}.wire{text-align:center;color:#d6e6ef}.wire b,.wire span{display:block}.track{height:2px;background:#92aabd;position:relative;margin:16px 0}.track i{position:absolute;display:none;width:13px;height:9px;border-radius:3px;background:#8befde;top:-4px}.scene.transfer .track i,.scene.feedback .track i{display:block;animation:travel 1.35s linear infinite}.scene.feedback .track i{animation-direction:reverse}.scene.ids .track i{width:6px;background:#ffc38c}@keyframes travel{from{left:0}to{left:calc(100% - 13px)}}.steps{padding:14px 18px 0;flex-wrap:wrap}.steps button,.playbar button{width:auto;margin:0;padding:5px 10px;border-color:#627b8d;background:#263f55;color:#dfecf6}.steps button[aria-pressed=true],.playbar #play{background:#9ce4da;color:#15383d}.studio #explain{color:#e2eef6;margin:12px 20px;min-height:44px;line-height:1.4}.playbar{padding:0 20px 16px}.playbar label{display:flex;align-items:center;gap:8px;flex:1}.playbar input{padding:0;min-width:20px;accent-color:#8de0d6}.band{height:22px}.band button{flex:1;min-width:0;padding:0;margin:0;border:0;border-radius:0;background:#18788a}.band .ids{background:#db914c}.band button.selected{outline:2px solid #152e46;outline-offset:1px;z-index:1}.band .boundary{margin-left:4px}.idsText{color:#a75817}.selectedRow{background:#e2f2f4}.metric{font:600 28px ui-monospace,monospace}.key b:before{content:"● ";}#rows tr{cursor:pointer}@media(max-width:800px){article{grid-template-columns:1fr}article>div{grid-row:1}.scene{padding:14px 8px}.machine{padding:10px 6px}.machine h3{font-size:16px}.wire,.host,.machine>span{font-size:10px}.playbar{flex-wrap:wrap}.steps button{font-size:13px}.studio-head span{font-size:11px}}@media(prefers-reduced-motion:reduce){.scene .track i{animation:none!important;left:50%}}
 </style>
 <main><header><strong>KVNet</strong><h1>Document hand-off simulator</h1></header><article><form id="controls"><h2>World settings</h2><label>Measured GPU pair<select name="gpu"><option>T4</option><option>L4</option><option>L40S</option></select></label><div id="phases"></div>
 <div class="fields"><label>RTT (ms)<input name="rtt" type="number" required min=".01" max="500" step="any" value="2"></label><label>Noise σ<input name="noise" type="number" required min="0" max="1" step="any" value=".1"></label><label>Seed<input name="seed" type="number" required min="0" max="100000" value="0"></label></div>
-<button>Run simulation</button><output id="status" aria-live="polite"></output></form><div><section><h2>Simulated time</h2><p id="context">Running the default world…</p><div id="totals" class="totals"></div></section><section><h2>Format per message</h2><div class="key"><b class="cache">Green · Full cache</b>　<b class="idsText">Orange · Token IDs</b></div><div class="band" id="band"></div><small id="phaseCaption"></small></section><section><h2>Controller decisions</h2><div class="scroll"><table><thead><tr><th>Message</th><th>Phase</th><th>Tokens</th><th>Choice</th><th>Time (s)</th></tr></thead><tbody id="rows"></tbody></table></div></section></div></article></main>
+<button>Run simulation</button><output id="status" aria-live="polite"></output></form><div><section class="studio" aria-label="Interactive server replay">
+<div class="studio-head"><h2>Hand-off replay</h2><span id="position">Loading…</span></div>
+<div class="scene" id="scene">
+<div class="machine" id="sender"><div class="host">HOST A <b class="gpu"></b></div><h3>Reader agent</h3><div class="chassis" aria-hidden="true"></div><span id="readerState"></span></div>
+<div class="wire"><b id="payload"></b><div class="track"><i></i></div><span id="linkState"></span></div>
+<div class="machine" id="receiver"><div class="host">HOST B <b class="gpu"></b></div><h3>Solver agent</h3><div class="chassis" aria-hidden="true"></div><span id="solverState"></span></div>
+</div>
+<div class="steps" id="steps" aria-label="Hand-off stages"></div>
+<p id="explain"></p><div class="playbar"><button type="button" id="play">Play replay</button><button type="button" id="back" aria-label="Previous stage">←</button><button type="button" id="next" aria-label="Next stage">→</button><label>Message <input type="range" id="scrub" value="1" min="1" max="1"></label></div>
+</section><section><h2>Message timeline</h2><div class="key"><b class="cache">Full cache</b>　<b class="idsText">Token IDs</b></div><div class="band" id="band"></div><small id="phaseCaption"></small></section><section><h2>Simulated time</h2><p id="context">Running the default world…</p><div id="totals" class="totals"></div></section><section><h2>Controller decisions</h2><div class="scroll"><table><thead><tr><th>Message</th><th>Phase</th><th>Tokens</th><th>Choice</th><th>Time (s)</th></tr></thead><tbody id="rows"></tbody></table></div></section></div></article></main>
 <script>
 const el=id=>document.getElementById(id), form=el('controls');
 for(const [i,bw,load] of [[1,10,1],[2,2,1.9]]){let field=(label,name,min,max,v,step)=>'<label>'+label+'<input required type="number" name="'+name+i+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"></label>';el('phases').insertAdjacentHTML('beforeend','<fieldset><legend>Phase '+i+'</legend><div class="fields">'+field('Messages','n',1,100,20,1)+field('Link (Gbps)','bw',.01,100,bw,'any')+field('Load (×)','load',.25,8,load,'any')+'</div></fieldset>')}
 const format=r=>r.fmt==='doc_kv'?'Full cache':'Token IDs';
-async function run(e){e?.preventDefault();form.querySelector('button').disabled=true;el('status').textContent='Running…';try{let res=await fetch('/run?'+new URLSearchParams(new FormData(form)));if(!res.ok)throw Error('Simulation failed ('+res.status+')');let d=await res.json();
+const stages=['Choose','Transfer','Answer','Feedback'];
+let runData=null, message=0, stage=0, timer=null;
+for(const rack of document.querySelectorAll('.chassis')){
+  for(let i=0;i<3;i++)rack.appendChild(Object.assign(document.createElement('div'),{className:'rack'}));
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Play replay'}
+function jump(index,step){if(!runData)return;stop();message=index;stage=step;draw()}
+function advance(delta){
+  const last=runData.rows.length*4-1;
+  const pos=Math.min(last,Math.max(0,message*4+stage+delta));
+  message=Math.floor(pos/4);stage=pos%4;if(pos===last)stop();draw();
+}
+function draw(){
+  const r=runData.rows[message],ids=r.fmt==='doc_text';
+  const label=format(r);
+  el('position').textContent='Message '+(message+1)+' / '+runData.rows.length+' · Phase '+(r.seg+1);
+  document.querySelectorAll('.gpu').forEach(node=>node.textContent=runData.gpu);
+  el('scene').className='scene '+['choose','transfer','answer','feedback'][stage]+(ids?' ids':'');
+  el('sender').classList.toggle('active',stage!==2);el('receiver').classList.toggle('active',stage!==0);
+  el('payload').textContent=stage===3?'Timing reply':label;
+  el('linkState').textContent=r.gbps+' Gbps';
+  el('readerState').textContent=['Select format','Send payload','Await reply','Update estimates'][stage];
+  el('solverState').textContent=['Ready','Receive payload',ids?'Re-prefill → answer':'Load cache → answer','Report timings'][stage];
+  const description=[
+    'The controller selects '+label.toLowerCase()+' for document '+r.item+' ('+r.n.toLocaleString()+' tokens). Its link estimate is '+r.g_est.toFixed(2)+' Gbps; the world is set to '+r.gbps+' Gbps.',
+    ids?'The reader sends compact token IDs. The solver must compute the document’s cached state locally.':'The reader sends the full KV cache. This larger payload lets the solver reuse the document state.',
+    'Receiver load is '+r.load+'×. '+(ids?'The solver spends simulated GPU time rebuilding the cache before answering.':'The solver reuses the transferred cache and spends simulated GPU time answering.'),
+    'Simulated end-to-end time: '+r.t_e2e.toFixed(3)+' s. The controller observes the transfer and receiver timings before its next choice.'
+  ];
+  el('explain').textContent=description[stage];
+  el('scrub').value=message+1;el('back').disabled=message===0&&stage===0;
+  el('next').disabled=message===runData.rows.length-1&&stage===3;
+  [...el('steps').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===stage));
+  el('band').querySelector('.selected')?.classList.remove('selected');
+  el('band').children[message].classList.add('selected');
+  el('rows').querySelector('.selectedRow')?.classList.remove('selectedRow');
+  el('rows').children[message].classList.add('selectedRow');
+}
+stages.forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>jump(message,i);el('steps').append(b)});
+el('play').onclick=()=>{if(!runData)return;if(timer){stop();return}if(el('next').disabled)jump(0,0);el('play').textContent='Pause';timer=setInterval(()=>advance(1),1600)};
+el('back').onclick=()=>{if(runData){stop();advance(-1)}};el('next').onclick=()=>{if(runData){stop();advance(1)}};
+el('scrub').oninput=e=>jump(Number(e.target.value)-1,0);
+el('band').onclick=e=>{if(e.target.dataset.index!==undefined)jump(Number(e.target.dataset.index),0)};
+el('rows').onclick=e=>{const tr=e.target.closest('tr');if(tr)jump(tr.sectionRowIndex,0)};
+async function run(e){e?.preventDefault();stop();form.querySelector('button').disabled=true;el('status').textContent='Running…';try{let res=await fetch('/run?'+new URLSearchParams(new FormData(form)));if(!res.ok)throw Error('Simulation failed ('+res.status+')');let d=await res.json();
 el('context').textContent=d.gpu+' pair · Qwen3-1.7B · '+d.docs+' held-out documents. Times use archived measurements and a simulated link. Oracle picks the fastest format for each message with hindsight.';
 el('totals').innerHTML=Object.entries(d.times).map(([k,v])=>'<div><small>'+k+'</small><span class="metric">'+v.toFixed(1)+' s</span></div>').join('');
-el('band').innerHTML=d.rows.map((r,i)=>'<i title="Message '+(i+1)+': '+format(r)+'" class="'+(r.fmt==='doc_text'?'ids':'')+'" style="'+(i===d.split?'border-left:4px solid #182e26':'')+'"></i>').join('');
+el('band').innerHTML=d.rows.map((r,i)=>'<button data-index="'+i+'" title="Message '+(i+1)+': '+format(r)+'" aria-label="Inspect message '+(i+1)+'" class="'+(r.fmt==='doc_text'?'ids ':'')+(i===d.split?'boundary':'')+'"></button>').join('');
 el('phaseCaption').textContent='Phase 2 starts at message '+(d.split+1)+'. Load scales receiver compute time.';
-el('rows').innerHTML=d.rows.map(r=>'<tr><td>'+ (r.j+1)+'</td><td>'+(r.seg+1)+'</td><td>'+r.n+'</td><td>'+format(r)+'</td><td>'+r.t_e2e.toFixed(3)+'</td></tr>').join('');el('status').textContent=d.rows.length+' messages simulated.';
+el('rows').innerHTML=d.rows.map(r=>'<tr><td>'+ (r.j+1)+'</td><td>'+(r.seg+1)+'</td><td>'+r.n+'</td><td>'+format(r)+'</td><td>'+r.t_e2e.toFixed(3)+'</td></tr>').join('');runData=d;el('scrub').max=d.rows.length;jump(0,0);el('status').textContent=d.rows.length+' messages simulated.';
 }catch(err){el('status').textContent=err.message}finally{form.querySelector('button').disabled=false}}
 form.onsubmit=run;form.oninput=()=>el('status').textContent='Settings changed. Run to update.';run();
 </script></html>
